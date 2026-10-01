@@ -1,0 +1,90 @@
+{
+  "board": {
+    "id": "7:20",
+    "w": 3120,
+    "h": 5551
+  },
+  "scenes": [
+    {
+      "id": "7:120",
+      "name": "01 / Loading / 1440×900"
+    },
+    {
+      "id": "7:134",
+      "name": "02 / First light / 1440×900"
+    },
+    {
+      "id": "7:226",
+      "name": "03 / Assembly / 1440×900"
+    },
+    {
+      "id": "7:584",
+      "name": "04 / Home planet / 1440×900"
+    },
+    {
+      "id": "7:682",
+      "name": "05 / AI / 1440×900"
+    },
+    {
+      "id": "16:776",
+      "name": "06 / Digital Products — ceramic world / 1440×900"
+    },
+    {
+      "id": "16:883",
+      "name": "07 / Automation — orbital mechanism / 1440×900"
+    },
+    {
+      "id": "16:994",
+      "name": "08 / Hyperspace — transition / 1440×900"
+    },
+    {
+      "id": "16:1267",
+      "name": "09 / Instagram — sphere playground / 1440×900"
+    }
+  ],
+  "proto": [
+    {
+      "id": "16:2079",
+      "name": "V2 prototype / 01 / Loading / 1440×900"
+    },
+    {
+      "id": "16:2090",
+      "name": "V2 prototype / 02 / First light / 1440×900"
+    },
+    {
+      "id": "16:2178",
+      "name": "V2 prototype / 03 / Assembly / 1440×900"
+    },
+    {
+      "id": "16:2587",
+      "name": "V2 prototype / 04 / Home planet / 1440×900"
+    },
+    {
+      "id": "16:2681",
+      "name": "V2 prototype / 05 / AI / 1440×900"
+    },
+    {
+      "id": "16:2780",
+      "name": "V2 prototype / 06 / Digital Products — ceramic world / 1440×900"
+    },
+    {
+      "id": "16:2873",
+      "name": "V2 prototype / 07 / Automation — orbital mechanism / 1440×900"
+    },
+    {
+      "id": "16:2969",
+      "name": "V2 prototype / 08 / Hyperspace — transition / 1440×900"
+    },
+    {
+      "id": "16:3228",
+      "name": "V2 prototype / 09 / Instagram — sphere playground / 1440×900"
+    }
+  ],
+  "home": {
+    "w": 632
+  },
+  "fonts": [
+    "Manrope",
+    "IBM Plex Mono"
+  ]
+}
