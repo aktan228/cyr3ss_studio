@@ -1,0 +1,19 @@
+.empty-menu{position:fixed;inset:0;background:#000;opacity:0;transition:opacity 1.2s ease;overflow:hidden}
+.empty-menu.is-visible{opacity:1}
+.first-light-stars{position:absolute;inset:0;pointer-events:none}
+.first-light-stars i{position:absolute;display:block;background:#c1c8d2;border-radius:50%}
+.empty-menu-header,.empty-menu-footer{position:absolute;left:1.5%;right:1.5%;display:flex;align-items:center;justify-content:space-between;z-index:1}
+.empty-menu-header{top:0;height:40px}
+.menu-wordmark{position:relative;font-size:12px;font-weight:400;letter-spacing:-.3px;color:#f3f5fa;text-decoration:none;line-height:24px}
+.menu-wordmark::before,.menu-wordmark::after{content:attr(data-text);position:absolute;inset:0;opacity:0;pointer-events:none}
+.menu-wordmark::before{color:#2464ff}.menu-wordmark::after{color:#f14d80}
+.menu-wordmark:hover::before{opacity:.8;animation:brand-glitch .22s steps(2,end) 2}
+.menu-wordmark:hover::after{opacity:.7;animation:brand-glitch .22s steps(2,end) 2 reverse}
+@keyframes brand-glitch{0%,100%{transform:translate(0);clip-path:inset(0 0 65%)}30%{transform:translate(-2px,1px);clip-path:inset(35% 0 30%)}70%{transform:translate(2px,-1px);clip-path:inset(70% 0 0)}}
+.empty-menu-header nav{display:flex;gap:22px;align-items:center;font-family:Consolas,'Courier New',monospace;font-size:6px;color:#83858d}
+.empty-menu-header nav a,.menu-projects{font:inherit;color:inherit;text-decoration:none;background:none;border:0;padding:12px 0;letter-spacing:.1px}
+.menu-projects:disabled{opacity:1;cursor:default}.empty-menu-header nav a:hover{color:#f3f5fa}
+.empty-menu-footer{bottom:0;height:40px;font-family:Consolas,'Courier New',monospace;font-size:6px;line-height:1.5;letter-spacing:.1px;color:#7d8089}
+.empty-menu a:focus-visible{outline:1px solid #2464ff;outline-offset:5px}
+@media(max-width:600px){.empty-menu-header,.empty-menu-footer{left:18px;right:18px}.empty-menu-header{height:56px}.empty-menu-header nav{gap:17px;font-size:7px}.empty-menu-header nav a,.menu-projects{min-height:44px;display:flex;align-items:center}.menu-wordmark{font-size:13px}.empty-menu-footer{height:48px;font-size:6px;gap:16px}.empty-menu-footer>span:last-child{text-align:right;max-width:160px}}
+@media(prefers-reduced-motion:reduce){.empty-menu{transition:none}.menu-wordmark:hover::before,.menu-wordmark:hover::after{animation:none;opacity:0}}
