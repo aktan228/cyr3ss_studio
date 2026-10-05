@@ -12,9 +12,9 @@ export function renderEmptyMenu() {
     <div class="first-light-stars" aria-hidden="true">${stars}</div>
     <header class="empty-menu-header">
       <a class="menu-wordmark" href="/" aria-label="CYR3S.com — back to start">
-        <img class="menu-logo" src="/brand/cyr3s-logo.png" alt="CYR3S.com" width="100" height="100" />
-        <img class="menu-logo-copy logo-cyan" src="/brand/cyr3s-logo.png" alt="" aria-hidden="true" width="100" height="100" />
-        <img class="menu-logo-copy logo-red" src="/brand/cyr3s-logo.png" alt="" aria-hidden="true" width="100" height="100" />
+        <img class="header-wordmark" src="/brand/cyr3s-wordmark-only.png" alt="CYR3S.com" width="180" height="60" />
+        <img class="header-wordmark-copy header-cyan" src="/brand/cyr3s-wordmark-only.png" alt="" aria-hidden="true" width="180" height="60" />
+        <img class="header-wordmark-copy header-red" src="/brand/cyr3s-wordmark-only.png" alt="" aria-hidden="true" width="180" height="60" />
       </a>
       <nav aria-label="Main navigation">
         <button class="menu-projects" disabled title="Projects coming soon">PROJECTS</button>
