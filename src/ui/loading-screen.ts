@@ -1,9 +1,10 @@
-import logo from '../../design/assets/cyr3s-monolith-v1.svg?url';
-
 export function renderLoading() {
+  // Crop the displayed reference to the C3 symbol; keep the source image intact.
+  const symbol = (className: string) => `<svg class="${className}" viewBox="12 28 200 132" aria-hidden="true" focusable="false"><image href="/brand/cyr3s-logo.png" width="221" height="221" /></svg>`;
   return `<div id="load-status" class="loading-screen"><div class="loading-content">
-    <img class="loading-logo" src="${logo}" alt="CYR3S" width="100" height="58" />
-    <p class="loading-title">CYR3S.com</p>
+    <div class="loading-mark" tabindex="0" role="img" aria-label="CYR3S logo">
+      ${symbol('loading-logo')}${symbol('loading-logo-copy loading-cyan')}${symbol('loading-logo-copy loading-red')}
+    </div>
     <div class="loading-track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="loading-fill"></span></div>
     <p class="loading-caption" aria-hidden="true">LOADING <span class="loading-separator">·</span> <span id="load-percentage">0%</span></p>
     <p id="load-message" class="loading-sr-only" role="status">Loading</p>
