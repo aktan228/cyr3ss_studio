@@ -1,0 +1,181 @@
+{
+  "packagedOn": "2026-10-05",
+  "sourceRevisionDate": "2026-10-01",
+  "files": [
+    {
+      "file": "models/Home_Planet.glb",
+      "source": "public/models/home-ridges-v3-20261001-234326/Home_Planet_Ridges_V3.glb",
+      "bytes": 14500488,
+      "sha256": "617eacd0bea0cd523a011985106850e8061a6d81a7cee06e370f9804c1d919dc",
+      "meshes": 3,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "models/Mechanical_Planet.glb",
+      "source": "public/models/mechanical-v2-20261001-235616/Mechanical_Planet_V2.glb",
+      "bytes": 25076312,
+      "sha256": "8cc33ad09a7a17195cdac78abf9db4a14b4642161d6ef494b3387c2c8f1a6551",
+      "meshes": 10,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "models/Ice_Planet.glb",
+      "source": "public/models/planets-v2-20261001-231603/Ice_Planet_V2.packed.glb",
+      "bytes": 2180304,
+      "sha256": "80a91876c84639e8cf103198c39d49e3abebd7b6b2d3d2cd1e8e65acbb10eeed",
+      "meshes": 3,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "models/Ringed_Planet.glb",
+      "source": "public/models/planets-v2-20261001-231603/Ringed_Planet_V2.packed.glb",
+      "bytes": 10452844,
+      "sha256": "0cc12d91d6e3926ffb4469a2a007504d4b579dd68e01db553f38406cf4a7f594",
+      "meshes": 3,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "models/CYR3S_Monolith.glb",
+      "source": "public/models/socket-20261001-225435/CYR3S_Monolith.glb",
+      "bytes": 22796,
+      "sha256": "a2422fc92c9a2a919df3d5419d0998ae2c8bbe054a1ca4ff091e10c7997ceddb",
+      "meshes": 2,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "models/Instagram_Beads.glb",
+      "source": "public/models/socket-20261001-225435/Instagram_Beads.glb",
+      "bytes": 881312,
+      "sha256": "d27aeb4bbdd5ebea2433626b88b0895a453b405a472ab71b11f942ff5f64d5f6",
+      "meshes": 1,
+      "animations": 1,
+      "selfContained": true
+    },
+    {
+      "file": "data/instagram-beads.json",
+      "source": "public/models/socket-20261001-225435/instagram-beads.json",
+      "bytes": 85814,
+      "sha256": "9737ec1493511c4e79fcdaba8fbf2c42c3f74f9eb72ce9565f41524fa5678a0e"
+    },
+    {
+      "file": "pending-update/Home_Fragments_V2.glb",
+      "source": "public/models/planets-v2-20261001-231603/Home_Fragments_V2.packed.glb",
+      "bytes": 6272272,
+      "sha256": "a0409c939632d9b8e90e05168254e5e0a90aaad79d2e628f7f45a4e7f4c8cbae",
+      "meshes": 72,
+      "animations": 0,
+      "selfContained": true
+    },
+    {
+      "file": "blender/CYR3S_All_Assets.blend",
+      "source": "design/mechanical-v2-20261001-235616/CYR3S_mechanical_v2_all_assets.blend",
+      "bytes": 70039245,
+      "sha256": "727e8ed9ffb4e7f98f09130200985dbc676612727fc057b6c7071261e830c329"
+    },
+    {
+      "file": "previews/Home_Planet.png",
+      "source": "design/home-ridges-v3-20261001-234326/home-ridges-front.png",
+      "bytes": 1167891,
+      "sha256": "d9e273f2025571264402e62dfe8006552b0a6afdee0902aa195496694f8a9d07"
+    },
+    {
+      "file": "previews/Mechanical_Planet.png",
+      "source": "design/mechanical-v2-20261001-235616/mechanical-planet-v2.png",
+      "bytes": 1524518,
+      "sha256": "65773265645acad60615cfb51060d2cb0c9bdbb64f79081bd19f955878887620"
+    },
+    {
+      "file": "previews/Ice_Planet.png",
+      "source": "design/planets-v2-20261001-231603/Ice_Planet_V2.001.png",
+      "bytes": 598639,
+      "sha256": "8a22bff39243d6d6b9ea7ee9a48c1fa7cb27b9315b54d94599aa89358ccd063b"
+    },
+    {
+      "file": "previews/Ringed_Planet.png",
+      "source": "design/planets-v2-20261001-231603/Ringed_Planet_V2.001.png",
+      "bytes": 787603,
+      "sha256": "2b1ad4f0beb60b49cb751052f58ce276f7455d73c5dcffe042c36c82805e036f"
+    },
+    {
+      "file": "logo/cyr3s-monolith.svg",
+      "source": "design/assets/cyr3s-monolith-v1.svg",
+      "bytes": 462,
+      "sha256": "261cb4b87d42ddb70fcaace43f80230b12c0c816e2a7c8397a29c766b6459c26"
+    },
+    {
+      "file": "scripts/build_assets.py",
+      "source": "tools/blender/build_assets.py",
+      "bytes": 10609,
+      "sha256": "ce1ae523392e2d067c500d7d07a9b7f0b5c91d7332ea1f6dd5adc588947ddd39"
+    },
+    {
+      "file": "scripts/build_home_ridges_socket.py",
+      "source": "tools/blender/build_home_ridges_socket.py",
+      "bytes": 3211,
+      "sha256": "ab57f33290709248b91357c7a26c2cddb75f474ddff34f2545ee2e304c299450"
+    },
+    {
+      "file": "scripts/finalize_planets_v2.py",
+      "source": "tools/blender/finalize_planets_v2.py",
+      "bytes": 5083,
+      "sha256": "824b5cb95656a0169f8bfb08c8ab8ea8b6c87c528a0371cd6c1a0061098b3620"
+    },
+    {
+      "file": "scripts/home_planet_ridges.py",
+      "source": "tools/blender/home_planet_ridges.py",
+      "bytes": 12571,
+      "sha256": "1cba4d2d6f903efbecf09cb3318fc50c6fac611b1de2c95fd0228c409c8b3d1a"
+    },
+    {
+      "file": "scripts/mechanical_planet_v2.py",
+      "source": "tools/blender/mechanical_planet_v2.py",
+      "bytes": 8151,
+      "sha256": "223d6955a236c95ec7750b4cfb0351de852c34ba857ba8a9b0e2f64f99b1d149"
+    },
+    {
+      "file": "scripts/pack_final_exports.py",
+      "source": "tools/blender/pack_final_exports.py",
+      "bytes": 690,
+      "sha256": "c5f5fe2be940059b44e830c827ddd7b34b4d0a6eff441378a81dc6f7526fda3a"
+    },
+    {
+      "file": "scripts/refine_planets_socket.py",
+      "source": "tools/blender/refine_planets_socket.py",
+      "bytes": 13853,
+      "sha256": "7c82ce9fd0f98a20c50864c9182b5e46460a443d5865d3c3d8c6fcb8c769ffb8"
+    },
+    {
+      "file": "scripts/review_ice.py",
+      "source": "tools/blender/review_ice.py",
+      "bytes": 1374,
+      "sha256": "2bed1ec4674c6555ab6d657de4b1a6cf70ffdc3b686c31677f38e77377dcf3fb"
+    },
+    {
+      "file": "scripts/send_assets_socket.py",
+      "source": "tools/blender/send_assets_socket.py",
+      "bytes": 4185,
+      "sha256": "6ec1703403576d9c2c8f24be0381c90dd048c6bad0990784f134d2dbdd39ea3c"
+    },
+    {
+      "file": "scripts/send_mechanical_v2.py",
+      "source": "tools/blender/send_mechanical_v2.py",
+      "bytes": 2032,
+      "sha256": "91fc991f53ffb1920b4ba6381a6ac641dc32fd9eb22d3f561987e3135e30c60e"
+    },
+    {
+      "file": "scripts/validate_home_glb.py",
+      "source": "tools/blender/validate_home_glb.py",
+      "bytes": 2347,
+      "sha256": "cb6ad897abb8504340d50d454623a1c7828adb88e579aded67db2703958c464d"
+    }
+  ],
+  "browserVerified": false,
+  "pendingUpdate": [
+    "Home_Fragments_V2 does not match the current Home_Planet V3 relief."
+  ]
+}

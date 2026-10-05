@@ -1,0 +1,2 @@
+Built-in ImageGen edit of design/assets/ice-planet-v3.png.
+Preserve centered sphere, size, black backdrop and cinematic lighting. Replace entire material with natural translucent water ice: complete solid ice ball, pale neutral white, subtle cool tint, rounded exterior, internal hairline cracks, sparse trapped bubbles, frosted patches and polished ice. No stone, continents, crater, hollow tunnel, glowing core, inner object or energy. Detailed physically based reflections and refraction; understated white rim. No text, logo or interface.

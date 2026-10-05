@@ -1,0 +1,17 @@
+{
+  "scene": "CYR3S / Home \u2014 sculpted ridges V3.002",
+  "blend": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\design\\home-ridges-v3-20261001-234021\\CYR3S_home_ridges_v3.blend",
+  "geometry": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\home-ridges-v3-20261001-234021\\Home_Planet_Ridges_V3.geometry.glb",
+  "material": "V3 stratified dark basalt.002",
+  "triangles": 261120,
+  "heightRange": [
+    -0.022070964347374475,
+    0.04584559667489717
+  ],
+  "maps": {
+    "color": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\home-ridges-v3-20261001-234021\\home-ridges-color-v3.png",
+    "normal": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\home-ridges-v3-20261001-234021\\home-ridges-normal-v3.png",
+    "orm": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\home-ridges-v3-20261001-234021\\home-ridges-orm-v3.png"
+  },
+  "reference": "design/references/home-planet-ridges-reference.png"
+}

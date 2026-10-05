@@ -1,0 +1,54 @@
+[
+  {
+    "name": "CYR3S_Monolith.glb",
+    "bytes": 22752,
+    "meshes": 2,
+    "animations": 0,
+    "extensions": []
+  },
+  {
+    "name": "Home_Fragments.glb",
+    "bytes": 164376,
+    "meshes": 72,
+    "animations": 0,
+    "extensions": []
+  },
+  {
+    "name": "Home_Planet.glb",
+    "bytes": 570276,
+    "meshes": 3,
+    "animations": 0,
+    "extensions": []
+  },
+  {
+    "name": "Ice_Planet.glb",
+    "bytes": 547732,
+    "meshes": 1,
+    "animations": 0,
+    "extensions": [
+      "KHR_materials_transmission",
+      "KHR_materials_ior"
+    ]
+  },
+  {
+    "name": "Instagram_Beads.glb",
+    "bytes": 881272,
+    "meshes": 1,
+    "animations": 1,
+    "extensions": []
+  },
+  {
+    "name": "Mechanical_Planet.glb",
+    "bytes": 1166004,
+    "meshes": 13,
+    "animations": 0,
+    "extensions": []
+  },
+  {
+    "name": "Ringed_Planet.glb",
+    "bytes": 731416,
+    "meshes": 15,
+    "animations": 0,
+    "extensions": []
+  }
+]

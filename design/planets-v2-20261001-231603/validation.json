@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Home_Planet_V2",
+    "triangles": 49912,
+    "meshes": 3,
+    "images": 3,
+    "materials": [
+      "Electric blue",
+      "White ceramic",
+      "V2 basalt mapped.001"
+    ],
+    "extensions": []
+  },
+  {
+    "name": "Ice_Planet_V2",
+    "triangles": 67752,
+    "meshes": 3,
+    "images": 1,
+    "materials": [
+      "Trapped air.001",
+      "V2 clear water ice.001",
+      "Internal ice fracture faces.001"
+    ],
+    "extensions": [
+      "KHR_materials_transmission",
+      "KHR_materials_ior"
+    ]
+  },
+  {
+    "name": "Ringed_Planet_V2",
+    "triangles": 130880,
+    "meshes": 3,
+    "images": 3,
+    "materials": [
+      "V2 basalt mapped.001",
+      "Ring dust.001"
+    ],
+    "extensions": []
+  },
+  {
+    "name": "Home_Fragments_V2",
+    "triangles": 107520,
+    "meshes": 72,
+    "images": 3,
+    "materials": [
+      "V2 basalt mapped.001"
+    ],
+    "extensions": []
+  }
+]

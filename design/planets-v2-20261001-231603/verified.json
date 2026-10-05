@@ -1,0 +1,48 @@
+{
+  "scene": "CYR3S / Detailed planets V2.001",
+  "assets": [
+    {
+      "name": "Home_Planet_V2",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\Home_Planet_V2.packed.glb",
+      "triangles": 49912,
+      "meshCount": 3,
+      "bytes": 4986528,
+      "embeddedTextures": 3
+    },
+    {
+      "name": "Ice_Planet_V2",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\Ice_Planet_V2.packed.glb",
+      "triangles": 67752,
+      "meshCount": 3,
+      "bytes": 2180304,
+      "embeddedTextures": 1
+    },
+    {
+      "name": "Ringed_Planet_V2",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\Ringed_Planet_V2.packed.glb",
+      "triangles": 130880,
+      "meshCount": 3,
+      "bytes": 10452844,
+      "embeddedTextures": 3
+    },
+    {
+      "name": "Home_Fragments_V2",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\Home_Fragments_V2.packed.glb",
+      "triangles": 107520,
+      "meshCount": 72,
+      "bytes": 6272272,
+      "embeddedTextures": 3
+    }
+  ],
+  "maps": {
+    "V2 basalt mapped.001": {
+      "baseColor": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\rock-color-v2.png",
+      "roughness": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\rock-roughness-v2.png",
+      "normal": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\rock-normal-v2.png"
+    },
+    "V2 clear water ice.001": {
+      "roughness": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231603\\ice-roughness-v2.png"
+    }
+  },
+  "fragmentCount": 72
+}

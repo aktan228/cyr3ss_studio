@@ -1,0 +1,70 @@
+{
+  "active": "CYR3S / Home — sculpted ridges V3.003",
+  "scenes": [
+    {
+      "name": "CYR3S / Detailed planets V2",
+      "objects": 155,
+      "roots": [
+        "Home_Planet_V2_Root",
+        "Ice_Planet_V2_Root",
+        "Ringed_Planet_V2_Root"
+      ]
+    },
+    {
+      "name": "CYR3S / Detailed planets V2.001",
+      "objects": 89,
+      "roots": [
+        "Home_Planet_V2_Root.001",
+        "Ice_Planet_V2_Root.001",
+        "Ringed_Planet_V2_Root.001",
+        "Home_Fragments_V2_Root"
+      ]
+    },
+    {
+      "name": "CYR3S / Home — sculpted ridges V3",
+      "objects": 4,
+      "roots": [
+        "Home_Planet_Ridges_V3_Root"
+      ]
+    },
+    {
+      "name": "CYR3S / Home — sculpted ridges V3.001",
+      "objects": 9,
+      "roots": [
+        "Home_Planet_Ridges_V3_Root.001"
+      ]
+    },
+    {
+      "name": "CYR3S / Home — sculpted ridges V3.002",
+      "objects": 9,
+      "roots": [
+        "Home_Planet_Ridges_V3_Root.002"
+      ]
+    },
+    {
+      "name": "CYR3S / Home — sculpted ridges V3.003",
+      "objects": 9,
+      "roots": [
+        "Home_Planet_Ridges_V3_Root.003"
+      ]
+    },
+    {
+      "name": "CYR3S / Socket 20261001-225435",
+      "objects": 118,
+      "roots": [
+        "CYR3S_Monolith_Root",
+        "Home_Planet_Root",
+        "Home_Fragments_Root",
+        "Mechanical_Planet_Root",
+        "Ice_Planet_Root",
+        "Ringed_Planet_Root",
+        "Instagram_Beads_Root"
+      ]
+    },
+    {
+      "name": "Scene",
+      "objects": 3,
+      "roots": []
+    }
+  ]
+}

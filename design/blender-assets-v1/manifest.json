@@ -1,0 +1,44 @@
+[
+  {
+    "asset": "CYR3S_Monolith",
+    "meshCount": 2,
+    "triangles": 580,
+    "bytes": 22752
+  },
+  {
+    "asset": "Home_Planet",
+    "meshCount": 3,
+    "triangles": 12868,
+    "bytes": 570276
+  },
+  {
+    "asset": "Home_Fragments",
+    "meshCount": 72,
+    "triangles": 5040,
+    "bytes": 164376
+  },
+  {
+    "asset": "Mechanical_Planet",
+    "meshCount": 13,
+    "triangles": 13664,
+    "bytes": 1166004
+  },
+  {
+    "asset": "Ice_Planet",
+    "meshCount": 1,
+    "triangles": 12288,
+    "bytes": 547732
+  },
+  {
+    "asset": "Ringed_Planet",
+    "meshCount": 15,
+    "triangles": 15872,
+    "bytes": 731416
+  },
+  {
+    "asset": "Instagram_Beads",
+    "meshCount": 1,
+    "triangles": 42880,
+    "bytes": 881272
+  }
+]

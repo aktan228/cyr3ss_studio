@@ -1,0 +1,30 @@
+{
+  "scene": "CYR3S / Detailed planets V2",
+  "assets": [
+    {
+      "name": "Home_Planet_V2_Root",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\Home_Planet_V2.glb",
+      "triangles": 49912
+    },
+    {
+      "name": "Ice_Planet_V2_Root",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\Ice_Planet_V2.glb",
+      "triangles": 67752
+    },
+    {
+      "name": "Ringed_Planet_V2_Root",
+      "path": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\Ringed_Planet_V2.glb",
+      "triangles": 130880
+    }
+  ],
+  "maps": {
+    "V2 basalt mapped": {
+      "baseColor": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\rock-color-v2.png",
+      "roughness": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\rock-roughness-v2.png",
+      "normal": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\rock-normal-v2.png"
+    },
+    "V2 clear water ice": {
+      "roughness": "C:\\Users\\lulu\\Documents\\Projects\\cyr3s\\public\\models\\planets-v2-20261001-231246\\ice-roughness-v2.png"
+    }
+  }
+}
