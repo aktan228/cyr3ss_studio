@@ -1,5 +1,10 @@
 .empty-menu{position:fixed;inset:0;background:#000;opacity:0;transition:opacity 1.2s ease;overflow:hidden}
 .empty-menu.is-visible{opacity:1}
+.home-canvas{position:absolute;inset:0;display:block;touch-action:none;outline:none}
+.planet-ready .home-canvas{cursor:grab}.planet-ready .home-canvas:active{cursor:grabbing}
+.home-canvas:focus-visible{outline:1px solid #2464ff;outline-offset:-3px}
+.home-interaction-hint{position:absolute;left:0;right:0;bottom:62px;text-align:center;font:9px Consolas,monospace;letter-spacing:1.5px;color:#6f7787;opacity:0;pointer-events:none;transition:opacity 1s}
+.planet-ready .home-interaction-hint{opacity:1}
 .first-light-stars{position:absolute;inset:0;pointer-events:none}
 .first-light-stars i{position:absolute;display:block;background:#c1c8d2;border-radius:50%}
 .empty-menu-header,.empty-menu-footer{position:absolute;left:1.5%;right:1.5%;display:flex;align-items:center;justify-content:space-between;z-index:1}

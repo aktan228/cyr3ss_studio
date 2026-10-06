@@ -21,7 +21,8 @@ export function renderEmptyMenu() {
         <a href="https://www.instagram.com/cyr3s_com/" target="_blank" rel="noopener noreferrer">CONTACT ↗</a>
       </nav>
     </header>
-    <footer class="empty-menu-footer"><span>01 / FIRST LIGHT</span><span>AI · DIGITAL PRODUCTS · AUTOMATION</span></footer>
+    <p class="home-interaction-hint">DRAG TO ROTATE</p>
+    <footer class="empty-menu-footer"><span id="home-phase">01 / FIRST LIGHT</span><span>AI · DIGITAL PRODUCTS · AUTOMATION</span></footer>
   </main>`;
 }
 
