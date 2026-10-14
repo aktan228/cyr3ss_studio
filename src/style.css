@@ -97,7 +97,7 @@ html, body {
   }
 }
 
-/* Arrival coordinates: opaque until assets and the first scene frame are ready. */
+/* Compact blue loading readout; EclipseIntro controls the following scene. */
 .arrival-loader {
   position: fixed;
   inset: 0;
@@ -105,83 +105,82 @@ html, body {
   display: grid;
   place-items: center;
   background: #000;
-  color: #e8edf5;
   opacity: 1;
-  transition: opacity 650ms ease;
+  transition: opacity 180ms ease;
   touch-action: none;
-}
-.arrival-content { text-align: center; padding: 24px; }
-.arrival-brand {
-  font-family: var(--font-main);
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  margin-bottom: 30px;
-}
-.arrival-brand span { color: #8c94a2; letter-spacing: 0; font-weight: 400; }
-.arrival-coordinates { display: flex; justify-content: center; gap: 24px; }
-.arrival-coordinate {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.arrival-content { position: relative; text-align: center; padding: 24px; }
+.arrival-meter { position: relative; width: 112px; height: 30px; margin: auto; isolation: isolate; --loader-ink: #5bb3ff; }
+.arrival-line {
+  position: absolute;
+  left: 9px;
+  top: 13px;
+  width: 94px;
+  height: 4px;
+  background: var(--loader-ink);
+  transform: scaleX(var(--progress));
+  transform-origin: left center;
+  transition: transform 70ms linear;
+  box-shadow: 0 0 5px #0088ff45;
+}
+.arrival-number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--loader-ink);
+  /* Equal blue channels cancel to black where the bar crosses a glyph. */
+  mix-blend-mode: difference;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.09em;
   font-variant-numeric: tabular-nums;
-  color: #5e6775;
-  transition: color 250ms ease;
+  animation: arrival-readout-jolt 1.15s steps(1) infinite;
 }
-.arrival-coordinate small { color: #3c4552; font-size: 9px; }
-.arrival-coordinate strong { font-size: 12px; font-weight: 400; letter-spacing: 0.05em; }
-.arrival-coordinate.is-locked { color: #d4e8ff; }
-.arrival-coordinate.is-locked small { color: #0088ff; }
-.arrival-status {
-  min-height: 12px;
-  margin-top: 24px;
-  color: #566171;
-  font: 9px ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: 0.19em;
+.arrival-number::before, .arrival-number::after {
+  content: attr(data-value);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
 }
-.is-connected .arrival-status { color: #0088ff; }
+.arrival-number::before { color: #eef7ff; animation: arrival-readout-slice 1.15s steps(1) infinite; }
+.arrival-number::after { color: #0088ff; animation: arrival-readout-slice 1.15s steps(1) -.08s infinite reverse; }
+.arrival-registration { position: absolute; inset: 28px 32px; pointer-events: none; color: #536171; }
+.arrival-cross { position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 300; }
+.arrival-edge { position: absolute; top: 50%; font-size: 7px; letter-spacing: .14em; }
+.arrival-edge-left { left: 0; }
+.arrival-edge-right { right: 0; }
+.arrival-signature { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); color: #8492a3; font-size: 8px; letter-spacing: .34em; white-space: nowrap; }
 .arrival-loader.is-leaving { opacity: 0; pointer-events: none; }
-.arrival-retry {
-  margin-top: 22px;
-  padding: 10px 14px;
-  border: 1px solid #344155;
-  background: transparent;
-  color: #d4e8ff;
-  font: 10px ui-monospace, Consolas, monospace;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-}
+.is-complete .arrival-number { animation: arrival-readout-jolt 180ms steps(1) 2; }
+.arrival-retry { margin-top: 22px; padding: 10px 14px; border: 1px solid #344155; background: transparent; color: #d4e8ff; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .1em; cursor: pointer; }
 .arrival-retry:focus-visible { outline: 2px solid #0088ff; outline-offset: 4px; }
-.is-error .arrival-status { color: #e7a18d; }
+.is-error .arrival-status { position: static; width: auto; height: auto; margin-top: 24px; padding: 0; overflow: visible; clip: auto; white-space: normal; font-size: 11px; line-height: 1.7; color: #d4e8ff; }
+.is-error .arrival-number, .is-error .arrival-number::before, .is-error .arrival-number::after { animation: none; }
 #app { opacity: 0; transition: opacity 650ms ease; }
 body.scene-ready #app { opacity: 1; }
-@media (max-width: 420px) {
-  .arrival-coordinates { gap: 14px; }
-  .arrival-coordinate { gap: 5px; }
-  .arrival-coordinate strong { font-size: 11px; }
+@keyframes arrival-readout-jolt {
+  0%, 12%, 20%, 58%, 70%, 100% { transform: translate(0); }
+  13% { transform: translate(-2px, 0); }
+  16% { transform: translate(2px, 1px); }
+  60% { transform: translate(1px, 0); }
+  64% { transform: translate(-1px, 0); }
 }
+@keyframes arrival-readout-slice {
+  0%, 12%, 22%, 58%, 72%, 100% { opacity: 0; transform: translateX(0); }
+  13%, 18% { opacity: .85; transform: translateX(4px); clip-path: inset(20% 0 48%); }
+  15% { opacity: .65; transform: translateX(-3px); clip-path: inset(58% 0 12%); }
+  60%, 68% { opacity: .8; transform: translateX(-4px); clip-path: inset(45% 0 35%); }
+}
+@media (max-width: 480px) { .arrival-registration { inset: 24px 18px; } .arrival-edge { font-size: 6px; } }
 @media (prefers-reduced-motion: reduce) {
-  .arrival-loader, .arrival-coordinate, #app { transition: none; }
-}
-
-/* Transparent vector wordmark shared with the scene header. */
-.arrival-brand {
-  position: relative;
-  width: min(250px, 70vw);
-  height: 43px;
-  margin: 0 auto 24px;
-  animation: arrival-brand-jolt 2s linear infinite;
-}
-.arrival-brand svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.arrival-glitch { pointer-events: none; opacity: 0; mix-blend-mode: screen; }
-.arrival-glitch-red {
-  filter: grayscale(1) sepia(1) saturate(12) hue-rotate(310deg);
-  animation: arrival-glitch-red 2s linear infinite;
-}
-.arrival-glitch-blue {
-  filter: grayscale(1) sepia(1) saturate(12) hue-rotate(155deg);
-  animation: arrival-glitch-blue 2s linear infinite;
+  .arrival-loader, .arrival-line, #app { transition: none; }
+  .arrival-number, .is-complete .arrival-number { animation: none; }
+  .arrival-number::before, .arrival-number::after { display: none; }
 }
 @keyframes arrival-brand-jolt {
   0%, 4%, 8%, 12%, 100% { transform: translate(0); }
@@ -198,53 +197,6 @@ body.scene-ready #app { opacity: 1; }
   3%, 10% { opacity: .7; transform: translate(-5px, 0); clip-path: inset(12% 0 58% 0); }
   6%, 12%, 100% { opacity: 0; transform: translate(0); }
 }
-.arrival-status {
-  width: fit-content;
-  min-height: 32px;
-  line-height: 32px;
-  margin: 20px auto 0;
-}
-.is-connected .arrival-status {
-  font-size: clamp(22px, 5vw, 28px);
-  font-weight: 500;
-  letter-spacing: .16em;
-  color: #a9ddff;
-  text-shadow: 0 0 12px #0088ff80;
-}
-.arrival-particles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.arrival-particles i {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #bce9ff;
-  box-shadow: 0 0 5px #0088ff;
-  opacity: 0;
-  animation: arrival-spark 850ms ease-out var(--delay) both;
-}
-@keyframes arrival-spark {
-  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
-  12% { opacity: 1; }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.2); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arrival-brand, .arrival-glitch { animation: none; }
-  .arrival-glitch, .arrival-particles { display: none; }
-}
-
-.arrival-brand > span { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
-.arrival-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
-
-/* Reserve composition width so changing the status does not move the wordmark. */
-.arrival-content { width: min(440px, 100vw); }
-.arrival-status {
-  max-width: 100%;
-  font-size: clamp(14px, 3.5vw, 18px);
-  letter-spacing: .12em;
-  color: #929dab;
-}
-.is-error .arrival-status { font-size: 12px; line-height: 1.7; }
-
 /* Header wordmark uses the same original lettering as the arrival screen. */
 .home-brand {
   width: 180px;

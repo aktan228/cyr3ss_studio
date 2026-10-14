@@ -13,14 +13,13 @@
   <body>
     <!-- Canvas for WebGL / Three.js Experience -->
     <div id="arrival-loader" class="arrival-loader" aria-label="Loading CYR3S">
+      <div class="arrival-registration" aria-hidden="true"><span class="arrival-cross">+</span><span class="arrival-edge arrival-edge-left">X / 003</span><span class="arrival-edge arrival-edge-right">Y / 026</span><span class="arrival-signature">CYR3S.com</span></div>
       <div class="arrival-content">
-        <div class="arrival-brand" role="img" aria-label="CYR3S.com"><span class="arrival-wordmark" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span><span class="arrival-glitch arrival-glitch-red" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span><span class="arrival-glitch arrival-glitch-blue" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span></div>
-        <div class="arrival-coordinates" aria-hidden="true">
-          <span class="arrival-coordinate"><small>X</small><strong>---.---</strong></span>
-          <span class="arrival-coordinate"><small>Y</small><strong>---.---</strong></span>
-          <span class="arrival-coordinate"><small>Z</small><strong>---.---</strong></span>
+        <div class="arrival-meter" role="progressbar" aria-label="Loading scene" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--progress: 0">
+          <span class="arrival-line" aria-hidden="true"></span>
+          <span class="arrival-number" data-value="0%" aria-hidden="true">0%</span>
         </div>
-        <p class="arrival-status" role="status" aria-live="polite">ACQUIRING COORDINATES</p>
+        <p class="arrival-status sr-only" role="status" aria-live="polite">LOADING SCENE</p>
         <button class="arrival-retry" type="button" hidden>RETRY CONNECTION</button>
       </div>
     </div>
