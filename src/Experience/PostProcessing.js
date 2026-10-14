@@ -1,0 +1,43 @@
+import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import Experience from './Experience.js'
+
+export default class PostProcessing {
+  constructor() {
+    this.experience = new Experience()
+    this.sizes = this.experience.sizes
+    this.scene = this.experience.scene
+    this.camera = this.experience.camera
+    this.renderer = this.experience.renderer.instance
+
+    this.setInstance()
+  }
+
+  setInstance() {
+    this.renderPass = new RenderPass(this.scene, this.camera.instance)
+
+    // Sleek, refined Awwwards-style Bloom (no blinding overexposure)
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(this.sizes.width, this.sizes.height),
+      0.45,  // strength: soft luxury glow instead of nuclear blast
+      0.4,   // radius
+      0.82   // threshold: only bright highlights glow
+    )
+
+    this.instance = new EffectComposer(this.renderer)
+    this.instance.addPass(this.renderPass)
+    this.instance.addPass(this.bloomPass)
+  }
+
+  resize() {
+    this.instance.setSize(this.sizes.width, this.sizes.height)
+    this.instance.setPixelRatio(this.sizes.pixelRatio)
+    this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
+  }
+
+  update() {
+    this.instance.render()
+  }
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.gitignore
+README.md
+*.md
+
+.migration-backups
+.npm-cache
+assets
+design
+tools

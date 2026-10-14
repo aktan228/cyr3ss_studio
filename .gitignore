@@ -6,3 +6,35 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Imported site ignore rules
+# Dependencies
+node_modules/
+
+# Production build
+dist/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Internal Client Feedback & Strategy Docs
+feedback.pdf
+*.pdf
+CONCEPT_AND_PLAN.md
+ROADMAP_AND_STEPS.md
+
+# Media recordings & Private keys
+*.mp4
+*.zip
+private keys/
+
+# OS and Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local recoverable migration archives
+.migration-backups/

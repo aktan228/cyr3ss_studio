@@ -1,15 +1,59 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#000000" />
-    <meta name="description" content="CYR3S — AI, Digital Products, Automation." />
-    <title>CYR3S.com</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>CYR3S — Build · Intelligence · Autonomy</title>
+    <meta name="description" content="CYR3S Studio — Digital Products, AI Solutions and Autonomous Systems." />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app"></div>
-    <noscript>CYR3S — AI, Digital Products, Automation. Contact us on <a href="https://www.instagram.com/cyr3s_com/">Instagram</a>.</noscript>
-    <script type="module" src="/src/main.ts"></script>
+    <!-- Canvas for WebGL / Three.js Experience -->
+    <div id="arrival-loader" class="arrival-loader" aria-label="Loading CYR3S">
+      <div class="arrival-content">
+        <div class="arrival-brand" role="img" aria-label="CYR3S.com"><span class="arrival-wordmark" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span><span class="arrival-glitch arrival-glitch-red" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span><span class="arrival-glitch arrival-glitch-blue" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" /></span></div>
+        <div class="arrival-coordinates" aria-hidden="true">
+          <span class="arrival-coordinate"><small>X</small><strong>---.---</strong></span>
+          <span class="arrival-coordinate"><small>Y</small><strong>---.---</strong></span>
+          <span class="arrival-coordinate"><small>Z</small><strong>---.---</strong></span>
+        </div>
+        <p class="arrival-status" role="status" aria-live="polite">ACQUIRING COORDINATES</p>
+        <button class="arrival-retry" type="button" hidden>RETRY CONNECTION</button>
+      </div>
+    </div>
+    <noscript><div class="arrival-loader">Enable JavaScript to explore CYR3S.</div></noscript>
+    <canvas id="webgl" tabindex="-1" aria-label="Interactive CYR3S planet"></canvas>
+
+    <!-- Overlay Minimal UI (HUD) -->
+    <div id="app">
+      <header class="hud-header">
+        <button id="home-brand" class="home-brand" type="button" aria-label="CYR3S.com — return to home view"><span class="home-wordmark"><span class="home-wordmark-base" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" draggable="false" /></span><span class="home-glitch home-glitch-red" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" draggable="false" /></span><span class="home-glitch home-glitch-blue" aria-hidden="true"><img src="/brand/cyr3s-wordmark.svg" alt="" draggable="false" /></span></span></button>
+        <div class="status-indicator">
+          <span class="status-dot"></span>
+          <span class="status-text">SYSTEM ACTIVE</span>
+        </div>
+      </header>
+
+
+      <section id="project-caption" class="project-caption" aria-label="Concept project" hidden>
+        <p class="project-kicker">01 / CONCEPT PROJECT</p>
+        <h1>NEXUS</h1>
+        <p class="project-description">An experimental world for intelligent systems.</p>
+      </section>
+      <nav class="world-navigation" aria-label="Explore worlds">
+        <button id="previous-world" type="button" hidden>↑ HOME WORLD</button>
+        <span id="world-status" role="status" aria-live="polite">HOME WORLD</span>
+        <span id="world-progress" aria-hidden="true" hidden>00%</span>
+        <button id="next-world" type="button">SCROLL TO EXPLORE ↓</button>
+      </nav>
+      <footer class="hud-footer">
+        <p class="studio-directions">AI · DIGITAL PRODUCTS · AUTOMATION</p>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

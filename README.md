@@ -1,27 +1,43 @@
-# CYR3S
+# CYR3S Studio
 
-Основа интерактивного 3D-портфолио. Концепция и правила: [AGENTS.md](./AGENTS.md).
+Основная рабочая папка: C:\Users\lulu\Documents\Projects\cyr3s.
+Актуальная версия перенесена из cyr3s_com_sec 2026-10-14: загрузчик координат, затмение, интерактивная домашняя планета с C3 и скролл-маршрут к концепту NEXUS.
 
-## Запуск
+Runtime: src/main.js (JavaScript), Three.js 0.170.0, Vite 6.4.4. Реальные кейсы и финальная социальная сцена пока не подключены. Существующие Blender-модели и дизайн-материалы сохранены в assets/, design/, tools/ и public/models/. История перенесённой версии — docs/cyr3s_com_sec-history.md.
 
-- `npm ci` — установка зафиксированных зависимостей.
-- `npm run dev` — локальный сервер разработки.
-- `npm run typecheck` — проверка TypeScript.
-- `npm run build` — проверка типов и production-сборка в dist.
-- `npm run preview` — просмотр готовой сборки.
+Предыдущий runtime и заменённые файлы сохранены в локальной .migration-backups/ (исключена из Git и Docker).
 
-Node.js: 24.14.1 или новее.
+Interactive 3D Web Experience built with Three.js, GSAP, and Vite.
 
-## Структура
+## Quick Start (Local Development)
 
-- src/config — данные проектов, соцсетей и настройки моделей.
-- src/core — общее состояние, загрузка и указатель.
-- src/scene — сцена, логотип, планеты, звёзды и соцсети.
-- src/effects — частицы, волны и GLSL.
-- src/navigation — камера и единый маршрут.
-- src/ui — HTML-интерфейс.
-- public/models, public/textures, public/media — публичные ассеты.
+```bash
+npm install
+npm run dev
+```
 
-Текущая главная страница: реальная загрузка Home V3 → звёздное облако → спиральное скопление → точки на поверхности → Blender-планета с C3. После сборки доступны drag, touch и клавиши-стрелки для вращения. При reduced motion сразу показывается планета. First light и загрузчик сохранены как отдельные UI-превью: ?view=menu и ?progress=64.
-Старый MVP сохранён в src/mvp.ts; текущая точка входа его не запускает. Остальные планеты, маршрут, волны на Home V3 и социальная сцена пока не подключены.
-Не помещайте исходные Blender-файлы и служебные скрипты в public.
+The app will be available at `http://localhost:5173/`.
+
+## Production Build
+
+```bash
+npm run build
+npm run preview
+```
+
+## Docker
+
+Build and run using Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Or standalone Docker:
+
+```bash
+docker build -t cyr3s-studio .
+docker run -p 8080:80 cyr3s-studio
+```
+
+The app will be served via Nginx at `http://localhost:8080/`.
