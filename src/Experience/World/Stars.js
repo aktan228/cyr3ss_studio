@@ -5,81 +5,95 @@ export default class Stars {
   constructor() {
     this.experience = new Experience()
     this.scene = this.experience.scene
-
     this.setGeometry()
     this.setMaterial()
-    this.setPoints()
+    this.points = new THREE.Points(this.geometry, this.material)
+    this.scene.add(this.points)
   }
 
   setGeometry() {
-    this.count = 2500
-    this.positions = new Float32Array(this.count * 3)
-    this.colors = new Float32Array(this.count * 3)
-    this.scales = new Float32Array(this.count)
-
+    this.count = 2400
+    const positions = new Float32Array(this.count * 3)
+    const colors = new Float32Array(this.count * 3)
+    const sizes = new Float32Array(this.count)
+    const brightness = new Float32Array(this.count)
+    // Mostly neutral stars, with cool, gold and rose accents.
+    const palette = ['#f0f3ff', '#a6caff', '#ffe0ad', '#ffb6a2', '#fff4dc']
+      .map(value => new THREE.Color(value))
     for (let i = 0; i < this.count; i++) {
-      const i3 = i * 3
-      // Spherical distribution around the scene
-      const radius = 15 + Math.random() * 45
+      const radius = 65 + Math.random() * 45
       const theta = Math.random() * Math.PI * 2
-      const phi = Math.acos((Math.random() * 2) - 1)
-
-      this.positions[i3] = radius * Math.sin(phi) * Math.cos(theta)
-      this.positions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta)
-      this.positions[i3 + 2] = radius * Math.cos(phi)
-
-      // Color variation: 80% white/cyan, 20% vibrant CYR3S blue
-      if (Math.random() > 0.3) {
-        this.colors[i3] = 0.8 + Math.random() * 0.2
-        this.colors[i3 + 1] = 0.9 + Math.random() * 0.1
-        this.colors[i3 + 2] = 1.0
-      } else {
-        this.colors[i3] = 0.0
-        this.colors[i3 + 1] = 0.5 + Math.random() * 0.4
-        this.colors[i3 + 2] = 1.0
-      }
-
-      this.scales[i] = Math.random() * 2.5 + 0.5
+      const z = Math.random() * 2 - 1
+      const ring = Math.sqrt(1 - z * z)
+      positions.set([radius * ring * Math.cos(theta), radius * z, radius * ring * Math.sin(theta)], i * 3)
+      const choice = Math.random()
+      const color = palette[choice < 0.55 ? 0 : choice < 0.73 ? 1 : choice < 0.87 ? 2 : choice < 0.95 ? 3 : 4]
+      color.toArray(colors, i * 3)
+      const prominent = Math.random() > 0.975
+      sizes[i] = prominent ? 7 + Math.random() * 3.5 : 1.8 + Math.pow(Math.random(), 2) * 3.8
+      brightness[i] = prominent ? 2.0 : 0.5 + Math.random() * 0.85
     }
-
     this.geometry = new THREE.BufferGeometry()
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
-    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3))
-    this.geometry.setAttribute('aScale', new THREE.BufferAttribute(this.scales, 1))
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    this.geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+    this.geometry.setAttribute('aBrightness', new THREE.BufferAttribute(brightness, 1))
   }
 
   setMaterial() {
-    // Generate soft circular glow texture dynamically
-    const canvas = document.createElement('canvas')
-    canvas.width = 64
-    canvas.height = 64
-    const ctx = canvas.getContext('2d')
-    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    gradient.addColorStop(0.3, 'rgba(0, 180, 255, 0.8)')
-    gradient.addColorStop(0.7, 'rgba(0, 100, 255, 0.2)')
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 64, 64)
-
-    const texture = new THREE.CanvasTexture(canvas)
-
-    this.material = new THREE.PointsMaterial({
-      size: 0.35,
-      map: texture,
+    this.material = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 1 },
+        uPixelRatio: { value: this.experience.sizes.pixelRatio },
+      },
+      vertexShader: `
+        attribute vec3 color;
+        attribute float aSize;
+        attribute float aBrightness;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vBrightness;
+        void main() {
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          vColor = color;
+          vBrightness = aBrightness;
+          gl_PointSize = aSize * uPixelRatio * clamp(85.0 / length(viewPosition.xyz), 0.65, 1.5);
+          gl_Position = projectionMatrix * viewPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vColor;
+        varying float vBrightness;
+        void main() {
+          float radius = length(gl_PointCoord - 0.5) * 2.0;
+          if (radius > 1.0) discard;
+          float core = exp(-radius * radius * 13.0);
+          float halo = exp(-radius * radius * 5.0) * 0.24;
+          float alpha = (core + halo) * (1.0 - smoothstep(0.7, 1.0, radius)) * uOpacity;
+          gl_FragColor = vec4(vColor * vBrightness, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
       transparent: true,
-      vertexColors: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   }
 
-  setPoints() {
-    this.points = new THREE.Points(this.geometry, this.material)
-    this.scene.add(this.points)
+  setReveal(value) {
+    this.points.visible = value > 0
+    this.material.uniforms.uOpacity.value = value
   }
 
   update() {
-    // Starfield remains stable in space for a calm, cinematic look
+    this.material.uniforms.uPixelRatio.value = this.experience.sizes.pixelRatio
+  }
+
+  dispose() {
+    this.points.removeFromParent()
+    this.geometry.dispose()
+    this.material.dispose()
   }
 }

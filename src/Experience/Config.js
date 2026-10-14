@@ -5,7 +5,7 @@
 export const Config = {
   // Brand Color Palette
   colors: {
-    bg: '#030508',
+    bg: '#000000',
     cyr3sBlue: '#0088ff',
     cyr3sCyan: '#00d2ff',
     cyr3sDeep: '#002b5c',

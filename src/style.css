@@ -1,5 +1,5 @@
 :root {
-  --color-bg: #030508;
+  --color-bg: #000000;
   --color-surface: rgba(10, 16, 26, 0.7);
   --color-border: rgba(255, 255, 255, 0.08);
   --color-border-glow: rgba(0, 163, 255, 0.3);
@@ -87,23 +87,6 @@ html, body {
 }
 
 
-
-/* Studio directions */
-.hud-footer {
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.studio-directions {
-  color: var(--color-cyr3s-blue);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: clamp(10px, 2.6vw, 14px);
-  font-weight: 400;
-  letter-spacing: 0.045em;
-  line-height: 1.5;
-  text-align: center;
-}
 
 @media (max-width: 768px) {
   #app {
@@ -334,24 +317,80 @@ body.scene-ready #app { visibility: visible; }
 }
 
 /* One world at a time; navigation also works without a wheel or touch gesture. */
-.project-caption { position: absolute; bottom: 124px; left: 3rem; max-width: 360px; }
+.project-caption { position: absolute; bottom: 110px; left: 3rem; max-width: 360px; }
 .project-kicker { color: #23d8cc; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .14em; }
 .project-caption h1 { margin: 8px 0; font-family: var(--font-main); font-size: clamp(26px, 4vw, 48px); font-weight: 500; letter-spacing: .1em; }
 .project-description { color: #91a6b5; font-size: 12px; line-height: 1.6; }
-.world-navigation { position: absolute; left: 0; right: 0; bottom: 76px; display: flex; align-items: center; justify-content: center; gap: 22px; }
-.world-navigation button { pointer-events: auto; color: #9bb3c4; background: transparent; border: 0; padding: 10px 4px; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .07em; cursor: pointer; }
-.world-navigation button:hover { color: #00aaff; }
-.world-navigation button:focus-visible { outline: 1px solid #0088ff; outline-offset: 4px; }
-.world-navigation button:disabled { opacity: .3; cursor: default; }
-#world-status { color: #536b7e; font: 9px ui-monospace, Consolas, monospace; letter-spacing: .07em; }
 [hidden] { display: none !important; }
-body[data-world-transition="active"] .studio-directions { opacity: .4; }
 @media (max-width: 768px) {
-  .world-navigation { bottom: 54px; gap: 16px; }
-  .project-caption { bottom: 102px; left: 20px; right: 20px; text-align: center; max-width: none; }
+  .project-caption { bottom: 114px; left: 20px; right: 20px; text-align: center; max-width: none; }
   .project-caption h1 { margin: 4px 0; font-size: 26px; }
   .project-description { font-size: 10px; }
 }
 
-#world-progress { color: #0088ff; font: 10px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; min-width: 3ch; }
-@media (max-width: 768px) { .world-navigation { gap: 10px; } .world-navigation button, #world-status { font-size: 8px; } }
+/* Compact chapter rail; hover or keyboard focus reveals the numbered names. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.world-route {
+  position: absolute;
+  left: 26px;
+  top: 50%;
+  width: 44px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  transition: width 220ms ease;
+  z-index: 4;
+}
+.world-route:is(:hover, :focus-within) { width: 270px; }
+.world-route-list { position: relative; list-style: none; }
+.world-route-list::before, .world-route-list::after {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 32px;
+  bottom: 32px;
+  width: 1px;
+  background: repeating-linear-gradient(to bottom, #66717e 0 2px, transparent 2px 7px);
+  pointer-events: none;
+}
+.world-route-list::after { background: repeating-linear-gradient(to bottom, #0088ff 0 2px, transparent 2px 7px); transform: scaleY(var(--route-progress, 0)); transform-origin: top; }
+.world-step { position: relative; display: flex; align-items: center; width: 100%; height: 64px; padding: 0; border: 0; color: #9ca7b4; background: transparent; font: 500 12px var(--font-mono); letter-spacing: .04em; text-align: left; cursor: pointer; }
+.world-step-marker { position: relative; display: grid; place-items: center; flex: 0 0 44px; height: 44px; }
+.world-step-diamond { position: absolute; width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #8b98a7; background: #101419; box-shadow: 0 0 0 4px #0006; transition: width 180ms ease, height 180ms ease, border-color 180ms ease, background 180ms ease; }
+.world-step[aria-current] { color: #38a8ff; }
+.world-step[aria-current] .world-step-diamond { border-color: #38a8ff; background: #0088ff; box-shadow: 0 0 10px #0088ff55, 0 0 0 4px #0006; }
+.world-step-label { opacity: 0; transform: translateX(-5px); margin-left: 12px; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 4px #000, 0 0 12px #000; transition: opacity 180ms ease, transform 180ms ease; }
+.world-step-number { position: relative; opacity: 0; font-size: 9px; transition: opacity 180ms ease; }
+.world-route:is(:hover, :focus-within) .world-step-label, .world-route:is(:hover, :focus-within) .world-step-number { opacity: 1; transform: none; }
+.world-route:is(:hover, :focus-within) .world-step-diamond { width: 18px; height: 18px; background: #0a0d12e6; }
+.world-step:hover:not([aria-current]):not(:disabled) { color: #f0f4f8; }
+.world-step:disabled { color: #76818e; cursor: default; }
+.world-step:disabled .world-step-diamond { border-color: #53606f; background: #070a0e; }
+.world-step-soon { margin-left: 8px; font-size: 8px; font-weight: 400; letter-spacing: .08em; }
+.world-step:focus-visible { outline: 1px solid #0088ff; outline-offset: 2px; border-radius: 2px; }
+.scroll-hint { position: absolute; left: 50%; bottom: 35px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 64px; min-height: 64px; padding: 8px; border: 0; background: transparent; color: #d7dfe8; font: 10px var(--font-mono); letter-spacing: .12em; cursor: pointer; pointer-events: auto; text-shadow: 0 1px 5px #000; }
+.scroll-hint-line { width: 42px; height: 1px; background: #0088ff; }
+.scroll-hint-arrow { position: relative; width: 9px; height: 9px; border: 1px solid #0088ff; transform: rotate(45deg); margin-top: 7px; animation: scroll-marker 2.2s ease-in-out infinite; }
+.scroll-hint-arrow::before { content: ''; position: absolute; width: 1px; height: 13px; background: #0088ff; left: -5px; top: -9px; transform: rotate(-45deg); transform-origin: bottom; }
+.scroll-hint[data-direction="up"] .scroll-hint-arrow { rotate: 180deg; }
+.scroll-hint:hover { color: #38a8ff; }
+.scroll-hint:focus-visible { outline: 1px solid #0088ff; outline-offset: 3px; }
+@keyframes scroll-marker { 0%, 100% { transform: translateY(0) rotate(45deg); opacity: .65; } 50% { transform: translateY(4px) rotate(45deg); opacity: 1; } }
+.scene-credits { position: absolute; right: 3rem; top: 90px; pointer-events: auto; color: #a6b0bf; z-index: 5; }
+.scene-credits summary { list-style: none; cursor: pointer; padding: 8px 0 8px 12px; font: 9px var(--font-mono); letter-spacing: .08em; text-shadow: 0 1px 4px #000; text-align: right; }
+.scene-credits summary::-webkit-details-marker { display: none; }
+.scene-credits summary:focus-visible { outline: 1px solid #0088ff; outline-offset: 3px; }
+.scene-credits-panel { width: 300px; max-width: calc(100vw - 40px); padding: 18px; margin-top: 8px; background: #080c12ed; border: 1px solid #263244; box-shadow: 0 12px 40px #0008; font: 11px/1.7 var(--font-main); }
+.scene-credits-panel p + p, .scene-credits-panel a + p { margin-top: 10px; }
+.scene-credits-panel .scene-credits-title { color: #d5e6f7; font: 10px var(--font-mono); letter-spacing: .06em; margin-bottom: 12px; }
+.scene-credits-panel a { display: inline-block; margin-top: 12px; color: #38a8ff; text-decoration: none; }
+.scene-credits-panel a:hover { text-decoration: underline; }
+@media (max-width: 768px) {
+  .world-route { left: 4px; }
+  .world-step { height: 48px; }
+  .world-route-list::before, .world-route-list::after { top: 24px; bottom: 24px; }
+  .world-route:is(:hover, :focus-within) { width: min(270px, calc(100vw - 24px)); background: linear-gradient(90deg, #000b 0%, #0008 70%, transparent); }
+  .scroll-hint { bottom: 22px; }
+  .scene-credits { right: 20px; top: 73px; }
+}
+@media (max-height: 540px) { .world-step { height: 40px; } .world-route-list::before, .world-route-list::after { top: 20px; bottom: 20px; } .scroll-hint { bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { .world-route, .world-step-diamond, .world-step-label, .world-step-number { transition: none; } .scroll-hint-arrow { animation: none; } }

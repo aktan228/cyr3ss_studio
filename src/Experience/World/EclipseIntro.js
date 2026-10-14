@@ -9,6 +9,7 @@ export default class EclipseIntro {
     this.planet = experience.world.planetCore
     this.environment = experience.world.environment
     this.stars = experience.world.stars
+    this.nebula = experience.world.nebula
     this.elapsed = 0
     this.active = false
     this.done = false
@@ -106,7 +107,8 @@ export default class EclipseIntro {
     this.planet.electricCore.setReveal(core)
     this.planet.setLogoReveal(logo)
     this.planet.debrisGroup.visible = time > 2.8
-    this.stars.material.opacity = space
+    this.stars.setReveal(space)
+    this.nebula.setReveal(space)
     this.experience.renderer.instance.setClearColor(this.black.copy(this.background).multiplyScalar(space))
   }
 
