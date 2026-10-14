@@ -29,7 +29,8 @@ export const Config = {
   camera: {
     fov: 45,
     near: 0.1,
-    far: 200,
+    // Corner-positioned M81 and its extended dust reach beyond the old 200-unit limit.
+    far: 600,
     position: { x: 0, y: 0, z: 6 },
     damping: 0.05,
   },

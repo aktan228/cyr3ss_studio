@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import Experience from '../Experience.js'
-import { surfaceVertex, photoFragment, dustFragment, coreFragment, starVertex, starFragment } from './GalaxyShaders.js'
+import { homeCornerPosition } from './GalaxyPlacement.js'
+import { surfaceVertex, photoFragment, dustFragment, mistFragment, coreFragment, starVertex, starFragment } from './GalaxyShaders.js'
 
 const WIDTH = 110
 const INCLINATION = 0.62
@@ -24,7 +25,8 @@ export default class Nebula {
       uPhoto: { value: null },
     }
     this.group = new THREE.Group()
-    this.group.rotation.x = INCLINATION
+    // M81 now occupies the previous small galaxy's HOME corner.
+    this.group.rotation.set(INCLINATION, 0, 0)
     this.disk = new THREE.Group()
     this.group.add(this.disk)
     this.experience.scene.add(this.group)
@@ -88,6 +90,20 @@ export default class Nebula {
       layer.renderOrder = absorption ? -78 : -88 + i
       this.dustLayers.push(layer)
       this.disk.add(layer)
+    }
+    // Extended blue-white mist belongs to M81, at several depths around its disk.
+    // It shares the disk transform, intro reveal and paused animation clock.
+    this.mistLayers = []
+    for (let i = 0; i < 3; i++) {
+      const extent = 1.45 + i * 0.32
+      const mist = new THREE.Mesh(geometry, this.makeMaterial(mistFragment, {
+        uLayer: { value: i }, uExtent: { value: extent },
+      }, true))
+      mist.scale.setScalar(extent)
+      mist.position.z = -9 + i * 9
+      mist.renderOrder = -89 + i * 5
+      this.disk.add(mist)
+      this.mistLayers.push(mist)
     }
     const glowGeometry = new THREE.PlaneGeometry(23, 23)
     this.geometries.add(glowGeometry)
@@ -185,7 +201,7 @@ export default class Nebula {
     const { width, height, pixelRatio } = this.experience.sizes
     const narrow = width / height < 1
     // Fixed world position gives camera translation genuine parallax between strata.
-    this.group.position.set(narrow ? 4 : 36, narrow ? 31 : 20, -105)
+    this.group.position.set(...homeCornerPosition(width, height))
     this.group.scale.setScalar(narrow ? 0.85 : 1)
     this.uniforms.uPixelRatio.value = pixelRatio
     if (this.stars) this.stars.geometry.setDrawRange(0, Math.min(this.starCount, width < 768 ? 7600 : this.starCount))

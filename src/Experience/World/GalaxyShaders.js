@@ -74,6 +74,37 @@ export const dustFragment = `
   }
 `
 
+export const mistFragment = `
+  ${common}
+  uniform float uLayer;
+  uniform float uExtent;
+  void main() {
+    vec2 centered = vUv - vec2(0.501, 0.511);
+    vec2 p = centered * vec2(1.0, 1.32);
+    float radius = length(p);
+    vec2 drift = vec2(uTime * 0.003, -uTime * 0.002);
+    vec2 warp = vec2(wisps(p * 7.0 + uLayer * 3.7 + drift),
+                     wisps(p * 7.0 - uLayer * 5.1 - drift));
+    float cloud = wisps(p * 18.0 + warp * 3.8 + drift + uLayer * 8.3);
+    float strands = smoothstep(0.18, 0.78, cloud);
+    // Sample expanded coordinates so the mist follows M81's luminous arms.
+    vec2 photoUv = centered * uExtent + vec2(0.501, 0.511);
+    vec3 photo = texture2D(uPhoto, clamp(photoUv, 0.0, 1.0)).rgb;
+    float arms = smoothstep(0.015, 0.18, galaxyLuminance(photo));
+    float worldRadius = radius * uExtent;
+    float envelope = smoothstep(0.08, 0.22, worldRadius)
+      * (1.0 - smoothstep(0.46, 1.08, worldRadius + (warp.x - 0.5) * 0.10));
+    // Open a soft clearing around the nucleus without weakening the outer mist.
+    float centerClearance = mix(0.08, 1.0, smoothstep(0.12, 0.36, worldRadius));
+    float density = strands * envelope * mix(0.65, 1.0, arms) * centerClearance;
+    vec3 color = mix(vec3(0.025, 0.14, 0.46), vec3(0.32, 0.57, 0.83), cloud);
+    float alpha = density * border(vUv) * uReveal * 0.20 / (1.0 + uLayer * 0.20);
+    gl_FragColor = vec4(color, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
 export const coreFragment = `
   uniform float uReveal;
   uniform float uTime;
