@@ -3,6 +3,13 @@ import ArrivalLoader from './UI/ArrivalLoader.js'
 
 // Instantiate WebGL Experience Engine
 const canvas = document.querySelector('#webgl')
+const credits = document.querySelector('.scene-credits')
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && credits.open) {
+    credits.open = false
+    credits.querySelector('summary').focus()
+  }
+})
 let experience
 const arrival = new ArrivalLoader(() => { experience.intro.start() })
 try {

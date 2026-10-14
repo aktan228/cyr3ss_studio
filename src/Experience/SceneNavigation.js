@@ -16,23 +16,41 @@ export default class SceneNavigation {
     this.home = experience.world.planetCore.group
     this.project = experience.world.projectPlanet.group
     this.project.position.copy(this.projectCenter)
-    this.next = document.querySelector('#next-world')
-    this.previous = document.querySelector('#previous-world')
+    this.chapterNavigation = document.querySelector('.world-route')
+    this.steps = [...this.chapterNavigation.querySelectorAll('.world-step')]
+    this.hint = document.querySelector('#scroll-hint')
     this.caption = document.querySelector('#project-caption')
     this.status = document.querySelector('#world-status')
-    this.readout = document.querySelector('#world-progress')
-    this.onNext = () => this.advance(0.25)
-    this.onPrevious = () => this.advance(-0.25)
-    this.next.addEventListener('click', this.onNext)
-    this.previous.addEventListener('click', this.onPrevious)
+    this.onChapterClick = event => {
+      const button = event.target.closest('.world-step')
+      if (button && !button.disabled && button.dataset.progress !== undefined) this.select(Number(button.dataset.progress))
+    }
+    this.onChapterKey = event => {
+      const available = this.steps.filter(step => !step.disabled)
+      const index = available.indexOf(document.activeElement)
+      if (index < 0) return
+      let target = index
+      if (event.key === 'ArrowDown') target = Math.min(available.length - 1, index + 1)
+      else if (event.key === 'ArrowUp') target = Math.max(0, index - 1)
+      else if (event.key === 'Home') target = 0
+      else if (event.key === 'End') target = available.length - 1
+      else return
+      event.preventDefault()
+      available[target].focus()
+    }
+    this.onHint = () => this.advance(this.targetProgress >= 1 ? -0.25 : 0.25)
+    this.chapterNavigation.addEventListener('click', this.onChapterClick)
+    this.chapterNavigation.addEventListener('keydown', this.onChapterKey)
+    this.hint.addEventListener('click', this.onHint)
+    this.updateUI()
     this.onWheel = event => {
-      if (!experience.ready || event.ctrlKey) return
+      if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
       // Wheel and trackpad both drive distance along the route, never a timed autoplay.
       this.advance(THREE.MathUtils.clamp(pixels, -220, 220) / 2000)
     }
     this.onKey = event => {
-      if (!experience.ready || event.target.closest('button, a, input, textarea, select')) return
+      if (!experience.ready || event.target.closest('button, a, input, textarea, select, summary, .scene-credits[open]')) return
       if (['ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); this.advance(0.15) }
       if (['ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); this.advance(-0.15) }
       if (event.key === 'Home') { event.preventDefault(); this.select(0) }
@@ -95,17 +113,20 @@ export default class SceneNavigation {
     const p = this.progress
     const home = p < 0.001
     const project = p > 0.999
-    this.next.hidden = project
-    this.previous.hidden = home
-    this.next.textContent = home ? 'SCROLL TO EXPLORE ↓' : 'CONTINUE ↓'
-    this.previous.textContent = '↑ BACK'
+    // Mark real worlds, not the intermediate phases of the camera flight.
+    const chapter = p > 0.5 ? 1 : 0
+    this.steps.forEach((step, index) => {
+      if (index === chapter) step.setAttribute('aria-current', 'step')
+      else step.removeAttribute('aria-current')
+    })
+    this.chapterNavigation.style.setProperty('--route-progress', p / (this.steps.length - 1))
+    this.hint.dataset.direction = project ? 'up' : 'down'
+    this.hint.setAttribute('aria-label', project ? 'Scroll back to the previous chapter' : 'Scroll to the next chapter')
     this.caption.hidden = p < 0.86
     this.caption.style.opacity = THREE.MathUtils.smoothstep(p, 0.86, 0.98)
     const stage = home ? 'HOME WORLD' : project ? 'PROJECT WORLD · CONCEPT'
       : p < 0.30 ? '01 / LEAVING ORBIT' : p < 0.66 ? '02 / DEEP SPACE' : '03 / APPROACH'
     if (this.status.textContent !== stage) this.status.textContent = stage
-    this.readout.textContent = Math.round(p * 100).toString().padStart(2, '0') + '%'
-    this.readout.hidden = home || project
     document.body.dataset.world = home ? 'home' : project ? 'project' : 'journey'
     document.body.dataset.worldTransition = home || project ? 'complete' : 'active'
   }
@@ -157,7 +178,8 @@ export default class SceneNavigation {
     window.removeEventListener('pointermove', this.onTouchMove)
     window.removeEventListener('pointerup', this.onTouchEnd)
     window.removeEventListener('pointercancel', this.onTouchEnd)
-    this.next.removeEventListener('click', this.onNext)
-    this.previous.removeEventListener('click', this.onPrevious)
+    this.chapterNavigation.removeEventListener('click', this.onChapterClick)
+    this.chapterNavigation.removeEventListener('keydown', this.onChapterKey)
+    this.hint.removeEventListener('click', this.onHint)
   }
 }
