@@ -72,6 +72,16 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
   assert.equal(route.targets.length, 3)
+  const secondLeg = route.targets[1].clone().sub(route.targets[0])
+  const thirdLeg = route.targets[2].clone().sub(route.targets[1])
+  assert.ok(secondLeg.dot(route.turnSides[0]) > 12, 'The second asteroid lies down the right corridor')
+  assert.ok(thirdLeg.dot(route.turnSides[1]) < -15, 'The third asteroid lies down the left corridor from the second')
+  for (const [start, end, index] of [[0.5, 0.75, 2], [0.75, 1, 3]]) {
+    const position = new THREE.Vector3(), focus = new THREE.Vector3()
+    journeyPose(route, start + (end - start) * 0.12, position, focus, new THREE.Vector3())
+    assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'Turn toward the corridor before flying')
+    assert.ok(focus.distanceTo(route.focuses[index]) > 0.5, 'The turn changes camera orientation immediately')
+  }
   for (const [index, progress] of VISIT_STOPS.entries()) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3(), up = new THREE.Vector3()
     journeyPose(route, progress, position, focus, up)

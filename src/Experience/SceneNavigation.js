@@ -116,7 +116,7 @@ export default class SceneNavigation {
   resize() {
     if (!this.route) return
     const camera = this.experience.camera, distance = arrivalDistance(camera)
-    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(this.route.direction, distance))
+    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(this.route.approachDirections[index], distance))
     const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
     if (stop > 0) {
       camera.distance = distance
