@@ -13,7 +13,9 @@ export default class Camera {
     this.focus = new THREE.Vector3()
     this.distance = 5.5
     this.targetDistance = 5.5
-    this.orbitQuaternion = new THREE.Quaternion()
+    const home = Config.camera.homeOrbit
+    this.homeQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(home.pitch, home.yaw, home.roll, 'YXZ'))
+    this.orbitQuaternion = this.homeQuaternion.clone()
     this.isDragging = false
     this.previousPointer = { x: 0, y: 0 }
     this.angularVelocity = { x: 0, y: 0 }

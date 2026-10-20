@@ -1,0 +1,41 @@
+{
+  "shards": 3,
+  "sourceSurfaceTriangles": 122880,
+  "vertices": 124484,
+  "radius": 0.658844758830672,
+  "crackGuidance": "emission-weighted geodesic watershed",
+  "closedManifold": true,
+  "minVolume": 0.3929813212169467,
+  "parts": [
+    {
+      "id": 0,
+      "surfaceTriangles": 40398,
+      "boundaryEdges": 516,
+      "center": [
+        0.30907437576721813,
+        0.2965279684182636,
+        0.014519481720672644
+      ]
+    },
+    {
+      "id": 1,
+      "surfaceTriangles": 42060,
+      "boundaryEdges": 554,
+      "center": [
+        -0.31158330345973745,
+        -0.0011329637694344095,
+        0.28327293421985933
+      ]
+    },
+    {
+      "id": 2,
+      "surfaceTriangles": 40422,
+      "boundaryEdges": 528,
+      "center": [
+        0.01532342123680597,
+        -0.2954997326942471,
+        -0.3088437717777977
+      ]
+    }
+  ]
+}

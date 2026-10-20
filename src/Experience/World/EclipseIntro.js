@@ -64,7 +64,7 @@ export default class EclipseIntro {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
-    this.rim = new THREE.Mesh(new THREE.SphereGeometry(1.78, 96, 64), this.material)
+    this.rim = new THREE.Mesh(new THREE.SphereGeometry(this.planet.bodyRadius * 1.075, 96, 64), this.material)
     this.rim.visible = false
     this.experience.scene.add(this.rim)
   }
@@ -73,17 +73,18 @@ export default class EclipseIntro {
     const camera = this.experience.camera
     const halfFov = THREE.MathUtils.degToRad(camera.instance.fov / 2)
     const desktop = this.experience.sizes.width >= 1024
-    const minimumDistance = desktop ? 7.2 : 5.5
-    const coverage = desktop ? 0.65 : 0.8
-    const distance = Math.max(minimumDistance, 1.85 / (Math.tan(halfFov) * Math.min(1, camera.instance.aspect) * coverage))
+    const minimumDistance = desktop ? 5.75 : 5.5
+    const coverage = desktop ? 0.47 : 0.62
+    const distance = Math.max(minimumDistance, this.planet.framingRadius / (Math.tan(halfFov) * Math.min(1, camera.instance.aspect) * coverage))
     camera.distance = distance
-    camera.targetDistance = distance
+    camera.targetDistance = camera.distance
     camera.updateCameraTransform()
   }
 
   start() {
     if (this.active || this.done) return
     this.fitCamera()
+    this.rim.scale.setScalar(this.planet.bodyRadius * 1.075 / this.rim.geometry.parameters.radius)
     this.active = true
     this.planet.group.visible = true
     this.stars.points.visible = true
@@ -94,19 +95,15 @@ export default class EclipseIntro {
   }
 
   apply(time) {
-    const surface = ease(time, 1.9, 4.1)
-    const core = ease(time, 2.7, 4.4)
-    const logo = ease(time, 2.65, 3.9)
+    const surface = ease(time, 0.45, 2.4)
+    this.planet.setReveal(surface)
     const space = ease(time, 2.8, 4.4)
     this.material.uniforms.uSweep.value = ease(time, 0.4, 2.5) * 1.04
     this.material.uniforms.uOpacity.value = ease(time, 0.3, 0.8) * (1 - ease(time, 2.5, 3.8))
     this.environment.ambientLight.intensity = 1.2 * surface
-    this.environment.keyLight.intensity = 2.5 * surface
-    this.environment.keyLight.position.set(THREE.MathUtils.lerp(-6, 5, surface), 5, THREE.MathUtils.lerp(-1, 5, surface))
-    this.environment.rimLight.intensity = 3 * ease(time, 1.6, 3.6)
-    this.planet.electricCore.setReveal(core)
-    this.planet.setLogoReveal(logo)
-    this.planet.debrisGroup.visible = time > 2.8
+    this.environment.fillLight.intensity = 1.15 * surface
+    this.environment.keyLight.intensity = 3.2 * surface
+    this.environment.rimLight.intensity = 1.1 * ease(time, 1.6, 3.6)
     this.stars.setReveal(space)
     this.nebula.setReveal(space)
     this.experience.renderer.instance.setClearColor(this.black.copy(this.background).multiplyScalar(space))

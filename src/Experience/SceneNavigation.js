@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createJourneyPath, journeyPose, smooth, arrivalDistance, VISIT_STOPS } from './JourneyPath.js'
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -8,178 +9,184 @@ export default class SceneNavigation {
     this.targetProgress = 0
     this.transitioning = false
     this.route = null
-    this.projectCenter = new THREE.Vector3(9, -0.8, -6.5)
     this.lookTarget = new THREE.Vector3()
-    this.up = new THREE.Vector3(0, 1, 0)
-    this.rollAxis = new THREE.Vector3()
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-    this.home = experience.world.planetCore.group
-    this.project = experience.world.projectPlanet.group
-    this.project.position.copy(this.projectCenter)
-    this.chapterNavigation = document.querySelector('.world-route')
-    this.steps = [...this.chapterNavigation.querySelectorAll('.world-step')]
+    this.rail = document.querySelector('.world-route')
+    this.steps = [...this.rail.querySelectorAll('.world-step')]
     this.hint = document.querySelector('#scroll-hint')
-    this.caption = document.querySelector('#project-caption')
     this.status = document.querySelector('#world-status')
-    this.onChapterClick = event => {
+    this.caption = document.querySelector('#asteroid-caption')
+    this.onClick = event => {
       const button = event.target.closest('.world-step')
-      if (button && !button.disabled && button.dataset.progress !== undefined) this.select(Number(button.dataset.progress))
+      if (button && !button.disabled) this.select(Number(button.dataset.progress))
     }
-    this.onChapterKey = event => {
-      const available = this.steps.filter(step => !step.disabled)
-      const index = available.indexOf(document.activeElement)
-      if (index < 0) return
-      let target = index
-      if (event.key === 'ArrowDown') target = Math.min(available.length - 1, index + 1)
-      else if (event.key === 'ArrowUp') target = Math.max(0, index - 1)
-      else if (event.key === 'Home') target = 0
-      else if (event.key === 'End') target = available.length - 1
-      else return
-      event.preventDefault()
-      available[target].focus()
-    }
-    this.onHint = () => this.advance(this.targetProgress >= 1 ? -0.25 : 0.25)
-    this.chapterNavigation.addEventListener('click', this.onChapterClick)
-    this.chapterNavigation.addEventListener('keydown', this.onChapterKey)
-    this.hint.addEventListener('click', this.onHint)
-    this.updateUI()
+    this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? 0.75)
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
-      // Wheel and trackpad both drive distance along the route, never a timed autoplay.
-      this.advance(THREE.MathUtils.clamp(pixels, -220, 220) / 2000)
+      this.advance(THREE.MathUtils.clamp(pixels, -240, 240) / 3600)
     }
     this.onKey = event => {
-      if (!experience.ready || event.target.closest('button, a, input, textarea, select, summary, .scene-credits[open]')) return
-      if (['ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); this.advance(0.15) }
-      if (['ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); this.advance(-0.15) }
+      if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return
+      if (['ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); this.advance(0.14) }
+      if (['ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); this.advance(-0.14) }
       if (event.key === 'Home') { event.preventDefault(); this.select(0) }
+      if (event.key === 'End') { event.preventDefault(); this.select(1) }
     }
-    this.onTouchStart = event => { if (event.pointerType === 'touch') this.touchY = event.clientY }
+    this.onRailKey = event => {
+      const available = this.steps.filter(step => !step.disabled)
+      const current = available.indexOf(document.activeElement)
+      if (current < 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
+        : THREE.MathUtils.clamp(current + (event.key === 'ArrowDown' ? 1 : -1), 0, available.length - 1)
+      available[next].focus()
+    }
+    this.onTouchStart = event => {
+      if (event.pointerType === 'touch') this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    }
     this.onTouchMove = event => {
-      if (event.pointerType !== 'touch' || this.touchY == null) return
-      const delta = this.touchY - event.clientY
-      this.touchY = event.clientY
-      if (Math.abs(delta) > 1) this.advance(delta / 900)
+      if (event.pointerType !== 'touch' || this.touch?.id !== event.pointerId) return
+      const dy = this.touch.y - event.clientY
+      const dx = this.touch.x - event.clientX
+      this.touch.y = event.clientY; this.touch.x = event.clientX
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 1) this.advance(dy / 1700)
+      else if (!this.transitioning && Math.abs(dx) > Math.abs(dy)) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
     }
-    this.onTouchEnd = () => { this.touchY = null }
+    this.onTouchEnd = () => { this.touch = null }
+    this.rail.addEventListener('click', this.onClick)
+    this.rail.addEventListener('keydown', this.onRailKey)
+    this.hint.addEventListener('click', this.onHint)
     window.addEventListener('wheel', this.onWheel, { passive: true })
     window.addEventListener('keydown', this.onKey)
     experience.canvas.addEventListener('pointerdown', this.onTouchStart, { passive: true })
     window.addEventListener('pointermove', this.onTouchMove, { passive: true })
     window.addEventListener('pointerup', this.onTouchEnd, { passive: true })
     window.addEventListener('pointercancel', this.onTouchEnd, { passive: true })
+    this.updateUI()
   }
 
-  createRoute() {
-    const camera = this.experience.camera
-    const d = camera.distance
-    const start = camera.instance.position.clone()
-    const side = start.clone().applyAxisAngle(this.up, -0.78).multiplyScalar(0.88)
-    side.y += 0.7
-    this.route = new THREE.CatmullRomCurve3([
-      start, side,
-      new THREE.Vector3(2.8, 1.8, 1.4),
-      new THREE.Vector3(5.8, 1.2, -1.4),
-      this.projectCenter.clone().add(new THREE.Vector3(d * 0.65, 0.8, d * 0.6)),
-      this.projectCenter.clone().add(new THREE.Vector3(0, 0, d)),
-    ], false, 'centripetal')
-    this.startUp = camera.instance.up.clone()
-  }
-
-  advance(delta) {
-    this.select(THREE.MathUtils.clamp(this.targetProgress + delta, 0, 1))
+  advance(amount) {
+    const next = THREE.MathUtils.clamp(this.targetProgress + amount, 0, 1)
+    // Catch a stop only when crossing it. Proximity snapping swallowed small
+    // wheel/touch deltas while trying to leave HOME or an asteroid.
+    const stops = amount > 0 ? VISIT_STOPS : [...VISIT_STOPS].reverse()
+    const crossed = stops.find(stop => amount > 0
+      ? stop > this.targetProgress && stop <= next
+      : stop < this.targetProgress && stop >= next)
+    this.select(crossed ?? next)
   }
 
   select(progress) {
     if (!this.experience.ready) return
     const target = THREE.MathUtils.clamp(progress, 0, 1)
-    if (target === this.targetProgress) return
-    if (!this.route) this.createRoute()
-    else if (this.progress === 1 && !this.transitioning) {
-      // A visitor may rotate the project before starting the return journey.
-      this.route.points[this.route.points.length - 1].copy(this.experience.camera.instance.position)
-      this.route.updateArcLengths()
+    if (target === this.targetProgress) {
+      if (target === 0 && this.progress === 0) this.resetHome()
+      return
+    }
+    const camera = this.experience.camera
+    if (!this.route) {
+      this.route = createJourneyPath(camera)
+      this.experience.world.planetCore.setFlightAxis(this.route.direction)
+      this.experience.world.planetCore.setShardTargets(this.route.targets)
+      this.experience.world.planetCore.setBurstTargets(this.route.burstTargets)
+    } else {
+      const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
+      if (stop >= 0) {
+        const anchor = stop === 0 ? 0 : stop + 1
+        this.route.positions[anchor].copy(camera.instance.position)
+        this.route.ups[anchor].copy(camera.instance.up)
+      }
     }
     this.targetProgress = target
     this.transitioning = true
-    this.experience.camera.isDragging = false
-    this.experience.camera.angularVelocity = { x: 0, y: 0 }
-    this.experience.world.planetCore.pointerActive = false
-    this.experience.world.planetCore.scanner.update(null)
+    camera.isDragging = false
+    camera.angularVelocity = { x: 0, y: 0 }
+  }
+
+  resetHome() {
+    const camera = this.experience.camera
+    camera.isDragging = false
+    camera.angularVelocity = { x: 0, y: 0 }
+    camera.focus.set(0, 0, 0)
+    camera.orbitQuaternion.copy(camera.homeQuaternion)
+    this.experience.intro.fitCamera()
+  }
+
+  resize() {
+    if (!this.route) return
+    const camera = this.experience.camera, distance = arrivalDistance(camera)
+    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(this.route.direction, distance))
+    const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
+    if (stop > 0) {
+      camera.distance = distance
+      camera.targetDistance = distance
+      camera.updateCameraTransform()
+      this.route.positions[stop + 1].copy(camera.instance.position)
+      this.route.ups[stop + 1].copy(camera.instance.up)
+    }
   }
 
   updateUI() {
     const p = this.progress
-    const home = p < 0.001
-    const project = p > 0.999
-    // Mark real worlds, not the intermediate phases of the camera flight.
-    const chapter = p > 0.5 ? 1 : 0
-    this.steps.forEach((step, index) => {
-      if (index === chapter) step.setAttribute('aria-current', 'step')
+    this.index = p < 0.40 ? 0 : p < 0.64 ? 1 : p < 0.88 ? 2 : 3
+    this.steps.forEach((step, i) => {
+      if (i === this.index) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
     })
-    this.chapterNavigation.style.setProperty('--route-progress', p / (this.steps.length - 1))
-    this.hint.dataset.direction = project ? 'up' : 'down'
-    this.hint.setAttribute('aria-label', project ? 'Scroll back to the previous chapter' : 'Scroll to the next chapter')
-    this.caption.hidden = p < 0.86
-    this.caption.style.opacity = THREE.MathUtils.smoothstep(p, 0.86, 0.98)
-    const stage = home ? 'HOME WORLD' : project ? 'PROJECT WORLD · CONCEPT'
-      : p < 0.30 ? '01 / LEAVING ORBIT' : p < 0.66 ? '02 / DEEP SPACE' : '03 / APPROACH'
+    this.rail.style.setProperty('--route-progress', p <= 0.5 ? p / 2 : (1 + (p - 0.5) / 0.25) / 4)
+    this.hint.dataset.direction = p > 0.999 ? 'up' : 'down'
+    this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the three asteroids')
+    this.caption.hidden = p < 0.40
+    this.caption.style.opacity = smooth(p, 0.40, 0.49)
+    const number = Math.max(1, this.index).toString().padStart(2, '0')
+    const title = 'ASTEROID ' + number
+    if (this.caption.querySelector('h1').textContent !== title) this.caption.querySelector('h1').textContent = title
+    const stage = p < 0.001 ? 'HOME WORLD' : p < 0.40 ? 'THREE PLANET FRAGMENTS' : title
     if (this.status.textContent !== stage) this.status.textContent = stage
-    document.body.dataset.world = home ? 'home' : project ? 'project' : 'journey'
-    document.body.dataset.worldTransition = home || project ? 'complete' : 'active'
+    const resting = VISIT_STOPS.some(stop => Math.abs(p - stop) < 0.0001)
+    document.body.dataset.world = p < 0.001 ? 'home' : resting ? 'asteroid' : 'journey'
+    document.body.dataset.worldTransition = resting ? 'complete' : 'active'
   }
 
   update() {
     if (!this.experience.ready || !this.route || document.hidden || !this.transitioning) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
-    // Short damping only follows input. Releasing the wheel cannot finish the trip.
-    this.progress += (this.targetProgress - this.progress) * (1 - Math.exp(-dt * 9))
+    this.progress += (this.targetProgress - this.progress) * (1 - Math.exp(-dt * 18))
     if (Math.abs(this.targetProgress - this.progress) < 0.0001) this.progress = this.targetProgress
-    const p = this.progress
-    const atHome = p === 0 && this.targetProgress === 0
-    const atProject = p === 1 && this.targetProgress === 1
-    this.transitioning = !atHome && !atProject
-    this.index = p > 0.5 ? 1 : 0
-    const camera = this.experience.camera
-    if (this.reducedMotion.matches) {
-      this.home.visible = p < 0.5
-      this.project.visible = p >= 0.5
-      camera.focus.copy(p < 0.5 ? this.home.position : this.projectCenter)
-      camera.orbitQuaternion.identity()
-      camera.updateCameraTransform()
-    } else {
-      this.home.visible = p < 0.86
-      this.project.visible = p > 0.16
-      this.route.getPoint(p, camera.instance.position)
-      const lookBlend = THREE.MathUtils.smoothstep(p, 0.46, 0.60)
-      this.lookTarget.copy(this.projectCenter).multiplyScalar(lookBlend)
-      this.rollAxis.copy(this.lookTarget).sub(camera.instance.position).normalize()
-      camera.instance.up.copy(this.startUp).lerp(this.up, Math.min(1, p * 3)).normalize()
-        .applyAxisAngle(this.rollAxis, Math.sin(p * Math.PI * 2) * 0.12)
-      camera.instance.lookAt(this.lookTarget)
-    }
+    const p = this.progress, camera = this.experience.camera, world = this.experience.world
+    const stop = VISIT_STOPS.findIndex(value => Math.abs(p - value) < 0.0001 && this.targetProgress === value)
+    const atHome = p === 0
+    const reduced = this.reducedMotion.matches
+    world.planetCore.group.visible = true
+    world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
+    this.experience.postProcessing?.setJourney(p, reduced)
+    const reducedIndex = p < 0.35 ? 0 : p < 0.64 ? 1 : p < 0.88 ? 2 : 3
+    journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
+    camera.instance.lookAt(this.lookTarget)
+    world.nebula.setReveal(1)
+    world.stars.setReveal(1)
     this.updateUI()
-    if (atHome || atProject) {
-      camera.focus.copy(atHome ? this.home.position : this.projectCenter)
-      // Align the orbital camera offset with the arrival position.
-      const direction = camera.instance.position.clone().sub(camera.focus).normalize()
-      camera.orbitQuaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), direction)
+    if (stop >= 0) {
+      this.transitioning = false
+      camera.focus.copy(atHome ? new THREE.Vector3() : this.route.targets[stop - 1])
+      camera.distance = atHome ? this.route.homeDistance : camera.instance.position.distanceTo(camera.focus)
+      camera.targetDistance = camera.distance
+      camera.orbitQuaternion.copy(camera.instance.quaternion)
       camera.updateCameraTransform()
       if (atHome) this.route = null
     }
   }
 
   destroy() {
+    this.rail.removeEventListener('click', this.onClick)
+    this.rail.removeEventListener('keydown', this.onRailKey)
+    this.hint.removeEventListener('click', this.onHint)
     window.removeEventListener('wheel', this.onWheel)
     window.removeEventListener('keydown', this.onKey)
     this.experience.canvas.removeEventListener('pointerdown', this.onTouchStart)
     window.removeEventListener('pointermove', this.onTouchMove)
     window.removeEventListener('pointerup', this.onTouchEnd)
     window.removeEventListener('pointercancel', this.onTouchEnd)
-    this.chapterNavigation.removeEventListener('click', this.onChapterClick)
-    this.chapterNavigation.removeEventListener('keydown', this.onChapterKey)
-    this.hint.removeEventListener('click', this.onHint)
   }
 }

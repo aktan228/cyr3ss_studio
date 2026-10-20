@@ -33,6 +33,6 @@ document.querySelector('#home-brand').addEventListener('click', () => {
   const camera = experience.camera
   camera.isDragging = false
   camera.angularVelocity = { x: 0, y: 0 }
-  camera.orbitQuaternion.identity()
+  camera.orbitQuaternion.copy(camera.homeQuaternion)
   experience.intro.fitCamera()
 })

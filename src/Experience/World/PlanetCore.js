@@ -1,252 +1,217 @@
 import * as THREE from 'three'
-import { createHexShell } from './HexShell.js'
-import { createPlanetLogo } from './PlanetLogo.js'
-import SurfaceScanner from '../../UI/SurfaceScanner.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
-import ElectricCore from './ElectricCore.js'
-import EnergyLeaks from './EnergyLeaks.js'
+import { Config } from '../Config.js'
+import { applyRockSurface } from './RockSurface.js'
+import CrackingShell, { CRACKING_SHELL_END } from './CrackingShell.js'
+import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
 
 export default class PlanetCore {
   constructor() {
     this.experience = new Experience()
     this.scene = this.experience.scene
-    this.time = this.experience.time
-
     this.group = new THREE.Group()
+    this.group.name = 'Imported_Blender_Planet'
     this.scene.add(this.group)
-
-    // Model elements
-    this.model = null
-    this.plates = []
-    this.coreMesh = null
-
-    this.setHexShell()
-    this.setInteraction()
-    this.scanner = new SurfaceScanner(this.experience)
-    this.setBrandMedallion()
-    this.setOrbitingDebris()
-  }
-
-  setHexShell() {
-    const shell = createHexShell()
-    this.model = shell.group
-    // Five of 150 hexagons: 3.3%, rounded to whole tiles, away from the C3 badge.
-    const directions = [
-      new THREE.Vector3(-0.48, 0.50, 0.72), new THREE.Vector3(0.955, 0.0, 0.295),
-      new THREE.Vector3(-0.20, -0.60, -0.78), new THREE.Vector3(0.65, 0.45, -0.61),
-      new THREE.Vector3(-0.62, 0.35, -0.70),
-    ].map(direction => direction.normalize())
-    const removed = new Set()
-    const leakNormals = directions.map(direction => {
-      const candidates = shell.tiles.filter(tile => tile.userData.sides === 6 && tile.userData.normal.z < 0.86 && !removed.has(tile))
-      const tile = candidates.reduce((nearest, candidate) =>
-        candidate.userData.normal.dot(direction) > nearest.userData.normal.dot(direction) ? candidate : nearest)
-      removed.add(tile)
-      tile.removeFromParent()
-      tile.geometry.dispose()
-      return tile.userData.normal.clone()
-    })
-    this.plates = shell.tiles.filter(tile => !removed.has(tile))
-    // Only two rear openings emit energy; both openings visible from home stay quiet.
-    this.energyLeaks = new EnergyLeaks(leakNormals.filter((normal, index) => index === 2 || index === 4))
-    this.group.add(this.energyLeaks.group)
-    this.shellMaterials = shell.materials
-    this.group.add(this.model)
-    this.electricCore = new ElectricCore()
-    this.coreMesh = this.electricCore.mesh
-    this.group.add(this.electricCore.group)
-  }
-
-  setInteraction() {
-    this.pointer = new THREE.Vector2()
-    this.raycaster = new THREE.Raycaster()
-    this.hitPoint = new THREE.Vector3()
-    this.hoverNormal = new THREE.Vector3()
-    this.hoverSphere = new THREE.Sphere(new THREE.Vector3(), 1.65)
-    this.pointerActive = false
-    this.touchUntil = 0
-    this.lastActivity = this.time.elapsed
-    this.idleBlend = 0
-    this.waveTime = 0
-    this.waveAxis = new THREE.Vector3(0.55, 0.8, 0.24).normalize()
-    this.onActivity = () => { this.lastActivity = this.time.elapsed }
     this.motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
-    this.onPointer = event => {
-      this.onActivity()
-      if (event.target !== this.experience.canvas || !this.experience.ready) {
-        this.pointerActive = false
+    this.reveal = 0
+    this.materials = new Set()
+    this.framingRadius = 1.65
+    this.bodyRadius = this.framingRadius
+    this.destroyed = false
+    this.fractureUniforms = createFractureUniforms()
+    this.fractureProgress = 0
+    new GLTFLoader(this.experience.loadingManager).load('/models/planet-runtime.glb', gltf => {
+      this.model = gltf.scene
+      if (this.destroyed) { this.disposeModel(); return }
+      const rings = this.model.getObjectByName('Imported_Orbital_Rings')
+      if (rings) {
+        rings.removeFromParent()
+        rings.geometry.dispose()
+        for (const material of Array.isArray(rings.material) ? rings.material : [rings.material]) material.dispose()
+      }
+      this.group.add(this.model)
+      const debris = this.model.getObjectByName('Imported_Orbital_Debris')
+      if (debris) debris.visible = false
+      // Preserve the view direction and roll authored in planet.blend.
+      const sourceCamera = new THREE.Vector3(-0.22156131, 0.46563625, -3.79563856)
+      const sourceUp = new THREE.Vector3(-0.60443091, 0.78721559, 0.12229037)
+      const basis = new THREE.Matrix4().lookAt(sourceCamera, new THREE.Vector3(), sourceUp)
+      this.model.quaternion.setFromRotationMatrix(basis).invert()
+      this.model.updateMatrixWorld(true)
+      const body = this.model.getObjectByName('Imported_Planet')
+      this.body = body
+      if (!body) {
+        console.error('Imported planet is missing its central mesh')
+        this.experience.loadingManager.itemError('/models/planet-runtime.glb')
         return
       }
-      const rect = this.experience.canvas.getBoundingClientRect()
-      this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1)
-      this.pointerActive = true
-      this.pointerType = event.pointerType
-      if (event.pointerType !== 'mouse') this.touchUntil = 0
-    }
-    this.onPointerEnd = event => {
-      if (event.pointerType !== 'mouse') this.touchUntil = this.time.elapsed + 650
-    }
-    this.onPointerLeave = () => { this.pointerActive = false }
-    window.addEventListener('pointermove', this.onPointer, { passive: true })
-    this.experience.canvas.addEventListener('pointerdown', this.onPointer, { passive: true })
-    window.addEventListener('pointerup', this.onPointerEnd, { passive: true })
-    window.addEventListener('wheel', this.onActivity, { passive: true })
-    window.addEventListener('keydown', this.onActivity)
-    this.experience.canvas.addEventListener('pointerleave', this.onPointerLeave)
-    window.addEventListener('blur', this.onPointerLeave)
-    window.addEventListener('pointercancel', this.onPointerLeave)
-  }
-
-  updateTiles() {
-    if (this.pointerType !== 'mouse' && this.touchUntil && this.time.elapsed > this.touchUntil) {
-      this.pointerActive = false
-      this.touchUntil = 0
-    }
-    let hit = false
-    if (this.pointerActive && this.experience.ready) {
-      this.raycaster.setFromCamera(this.pointer, this.experience.camera.instance)
-      hit = this.raycaster.ray.intersectSphere(this.hoverSphere, this.hitPoint) !== null
-      if (hit) this.hoverNormal.copy(this.hitPoint).normalize()
-    }
-    const dt = Math.min(this.time.delta, 64) / 1000
-    const camera = this.experience.camera
-    const cameraMoving = camera.isDragging || Math.abs(camera.angularVelocity.x) > 0.001
-      || Math.abs(camera.angularVelocity.y) > 0.001 || Math.abs(camera.distance - camera.targetDistance) > 0.015
-    if (!this.experience.ready || cameraMoving) this.lastActivity = this.time.elapsed
-    const idle = this.experience.ready && !this.motionPreference.matches
-      && this.time.elapsed - this.lastActivity > 2000
-    this.idleBlend += ((idle ? 1 : 0) - this.idleBlend) * (1 - Math.exp(-dt * (idle ? 1.2 : 4)))
-    if (!this.motionPreference.matches) this.waveTime += dt
-    let selected = null
-    let strongest = 0
-    for (const tile of this.plates) {
-      const state = tile.userData
-      const distance = hit ? state.normal.distanceTo(this.hoverNormal) : 1
-      // Preserve a clear, stable area under the C3 medallion.
-      const beneathLogo = state.normal.z > 0.935
-      const influence = !beneathLogo && hit ? 1 - THREE.MathUtils.smoothstep(distance, 0.10, 0.43) : 0
-      // A broad travelling crest moves along the sphere, rather than random jitter.
-      const wavePhase = state.normal.dot(this.waveAxis) * 7.5 - this.waveTime * 1.15
-      const crest = Math.pow(0.5 + 0.5 * Math.sin(wavePhase), 3)
-      const logoMask = 1 - THREE.MathUtils.smoothstep(state.normal.z, 0.86, 0.935)
-      const idleLift = this.motionPreference.matches ? 0 : 0.12 * crest * this.idleBlend * logoMask
-      const target = influence * (this.motionPreference.matches ? 0.16 : 0.58) + idleLift * (1 - influence)
-      if (influence > strongest) { strongest = influence; selected = tile }
-      if (this.motionPreference.matches) {
-        state.lift = target
-        state.velocity = 0
-      } else {
-        // Exact critically damped response: gentle acceleration, no oscillation,
-        // and the same timing across different frame rates.
-        const frequency = target > state.lift ? 6 : 5
-        const displacement = state.lift - target
-        const coefficient = state.velocity + frequency * displacement
-        const decay = Math.exp(-frequency * dt)
-        state.lift = THREE.MathUtils.clamp(target + (displacement + coefficient * dt) * decay, 0, 0.64)
-        state.velocity = (state.velocity - frequency * coefficient * dt) * decay
+      const bounds = new THREE.Box3().setFromObject(body)
+      const center = bounds.getCenter(new THREE.Vector3())
+      const size = bounds.getSize(new THREE.Vector3())
+      const scale = this.framingRadius * 2 / Math.max(size.x, size.y, size.z)
+      this.model.scale.setScalar(scale)
+      this.model.position.copy(center).multiplyScalar(-scale)
+      body.updateWorldMatrix(true, false)
+      if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere()
+      this.bodyRadius = body.geometry.boundingSphere.radius * body.matrixWorld.getMaxScaleOnAxis()
+      this.model.traverse(mesh => {
+        if (!mesh.isMesh) return
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        for (const material of materials) {
+          if (mesh.name === 'Imported_Planet') {
+            material.emissive.set(Config.colors.cyr3sBlue)
+            // Keep the baked crack brightness, replacing its purple hue with brand blue.
+            material.onBeforeCompile = shader => {
+              const emission = THREE.ShaderChunk.emissivemap_fragment.replace(
+                'totalEmissiveRadiance *= emissiveColor.rgb;',
+                'totalEmissiveRadiance *= max(emissiveColor.r, max(emissiveColor.g, emissiveColor.b));'
+              )
+              shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', emission)
+            }
+            material.customProgramCacheKey = () => 'planet-brand-blue-cracks-v1'
+          }
+          material.side = mesh.name === 'Imported_Orbital_Debris' ? THREE.DoubleSide : THREE.FrontSide
+          if (material.isMeshBasicMaterial) material.userData.revealColor = material.color.clone()
+          if ('emissiveIntensity' in material) material.userData.revealEmission = material.emissiveIntensity
+          this.materials.add(material)
+          for (const value of Object.values(material)) {
+            if (value?.isTexture) value.anisotropy = Math.min(4, this.experience.renderer.instance.capabilities.getMaxAnisotropy())
+          }
+        }
+      })
+      this.prepareFractures()
+      this.setReveal(this.reveal)
+    }, undefined, error => { console.error('Unable to load assets/planet.blend export:', error) })
+    const mobile = this.experience.sizes.width < 768
+    new GLTFLoader(this.experience.loadingManager).load(`/models/planet-cracking-shell${mobile ? '-mobile' : ''}.glb`, gltf => {
+      this.crackingAsset = gltf.scene
+      if (this.destroyed) {
+        this.crackingAsset.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose() } })
+        return
       }
-      tile.position.copy(state.rest).addScaledVector(state.normal, state.lift)
-    }
-    this.scanner.update(selected)
-  }
-
-  setBrandMedallion() {
-    const logo = createPlanetLogo()
-    this.medallion = logo.group
-    this.logoMaterials = logo.materials
-    this.group.add(this.medallion)
-  }
-
-  setLogoReveal(progress) {
-    this.medallion.visible = progress > 0.005
-    this.logoMaterials.forEach(material => {
-      material.opacity = progress
-      material.depthWrite = progress > 0.95
-      material.emissiveIntensity = material.userData.restEmission * progress
-    })
-  }
-
-  setOrbitingDebris() {
-    this.debrisCount = 16
-    this.debrisGroup = new THREE.Group()
-    this.group.add(this.debrisGroup)
-
-    const debrisMat = new THREE.MeshStandardMaterial({
-      color: 0x0a0e16,
-      roughness: 0.35,
-      metalness: 0.8,
-      flatShading: true,
-    })
-
-    this.debrisMeshes = []
-
-    for (let i = 0; i < this.debrisCount; i++) {
-      const size = 0.035 + Math.random() * 0.08
-      const geo = new THREE.DodecahedronGeometry(size, 0)
-      const mesh = new THREE.Mesh(geo, debrisMat)
-
-      const dist = 2.1 + Math.random() * 0.85
-      const angle = (i / this.debrisCount) * Math.PI * 2
-      const yOffset = (Math.random() - 0.5) * 0.9
-
-      mesh.position.set(
-        Math.cos(angle) * dist,
-        yOffset,
-        Math.sin(angle) * dist
-      )
-
-      mesh.userData = {
-        speed: 0.0025 + Math.random() * 0.0035,
-        angle: angle,
-        dist: dist,
-        rotSpeed: (Math.random() - 0.5) * 0.02,
+      this.prepareFractures()
+    }, undefined, error => { console.error('Unable to load cracking shell:', error) })
+    new GLTFLoader(this.experience.loadingManager).load(`/models/planet-eroding-shards${mobile ? '-mobile' : ''}.glb`, gltf => {
+      this.fractureAsset = gltf.scene
+      if (this.destroyed) {
+        this.fractureAsset.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose() } })
+        return
       }
+      this.prepareFractures()
+    }, undefined, error => { console.error('Unable to load crack-guided fragments:', error) })
+  }
 
-      this.debrisGroup.add(mesh)
-      this.debrisMeshes.push(mesh)
+  prepareFractures() {
+    if (!this.body || !this.fractureAsset || !this.crackingAsset || this.fracturesReady) return
+    const source = this.body.material
+    const crust = source.clone()
+    crust.onBeforeCompile = source.onBeforeCompile
+    crust.customProgramCacheKey = source.customProgramCacheKey
+    applyFractureMotion(crust, this.fractureUniforms)
+    const interior = new THREE.MeshStandardMaterial({ color: 0xaaa69f, roughness: 0.96, metalness: 0.05, emissive: 0x000000 })
+    interior.userData.revealEmission = 0
+    applyRockSurface(interior, { glow: true })
+    applyFractureMotion(interior, this.fractureUniforms)
+    this.materials.add(crust)
+    this.materials.add(interior)
+    this.fractureAsset.traverse(mesh => {
+      if (!mesh.isMesh) return
+      const attributes = { fractureCenter: '_fracture_center', fractureAxis: '_fracture_axis', fractureParams: '_fracture_params', asteroidPosition: '_asteroid_position', asteroidNormal: '_asteroid_normal' }
+      for (const [target, source] of Object.entries(attributes)) {
+        const attribute = mesh.geometry.getAttribute(source)
+        if (!attribute) throw new Error(`Missing fracture attribute: ${source}`)
+        mesh.geometry.setAttribute(target, attribute)
+        mesh.geometry.deleteAttribute(source)
+      }
+      const cut = mesh.material.name.includes('Interior')
+      mesh.material.dispose()
+      mesh.material = cut ? interior : crust
+      if (cut) this.cutGeometry = mesh.geometry
+      mesh.frustumCulled = false
+    })
+    this.model.add(this.fractureAsset)
+    this.shardCenters = []
+    const ids = this.cutGeometry.getAttribute('fractureParams')
+    const centers = this.cutGeometry.getAttribute('fractureCenter')
+    for (let i = 0; i < ids.count && this.shardCenters.filter(Boolean).length < 3; i++) {
+      const id = Math.round(ids.getZ(i))
+      if (!this.shardCenters[id]) this.shardCenters[id] = new THREE.Vector3().fromBufferAttribute(centers, i)
+    }
+    this.crackingShell = new CrackingShell(this.crackingAsset, source)
+    this.model.add(this.crackingAsset)
+    this.crackingShell.materials.forEach(material => this.materials.add(material))
+    this.fracturesReady = true
+    this.setFracture(this.fractureProgress)
+    this.setReveal(this.reveal)
+  }
+
+  setFlightAxis(worldDirection) {
+    this.body.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    this.fractureUniforms.uFlightAxis.value.copy(worldDirection).transformDirection(inverse)
+  }
+
+  setShardTargets(worldCenters) {
+    this.body.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
+    const assigned = assignShardTargets(this.shardCenters, targets)
+    assigned.forEach((center, index) => this.fractureUniforms.uShardTargets.value[index].copy(center))
+  }
+
+  setBurstTargets(worldCenters) {
+    this.body.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
+    assignShardTargets(this.shardCenters, targets).forEach((center, index) => this.fractureUniforms.uBurstTargets.value[index].copy(center))
+  }
+
+  setFracture(progress) {
+    this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
+    const phases = fracturePhases(this.fractureProgress)
+    this.fractureUniforms.uBreak.value = phases.separation
+    this.fractureUniforms.uTurn.value = phases.turn
+    this.fractureUniforms.uBurst.value = phases.burst
+    this.fractureUniforms.uSpin.value = phases.turn * (1 - phases.arrangement) * 7.5
+    this.fractureUniforms.uArrange.value = phases.arrangement
+    const erosion = phases.erosion
+    this.fractureUniforms.uErode.value = erosion
+    this.crackingShell?.setProgress(this.fractureProgress)
+    if (!this.fracturesReady) return
+    this.body.visible = this.fractureProgress === 0
+    this.fractureAsset.visible = this.fractureProgress >= CRACKING_SHELL_END
+  }
+
+  setReveal(progress) {
+    this.reveal = THREE.MathUtils.clamp(progress, 0, 1)
+    for (const material of this.materials) {
+      if (material.userData.revealColor) material.color.copy(material.userData.revealColor).multiplyScalar(this.reveal)
+      if (material.userData.revealEmission !== undefined) material.emissiveIntensity = material.userData.revealEmission * this.reveal
     }
   }
 
-  update() {
-    if (document.hidden || !this.group.visible) return
-    this.energyLeaks.update(this.time.delta, this.motionPreference.matches, this.electricCore.reveal)
-    if (this.experience.navigation?.transitioning || this.experience.navigation?.index === 1) {
-      this.pointerActive = false
-      this.scanner.update(null)
-      return
-    }
-    this.updateTiles()
+  update() {}
 
-    this.electricCore.update(this.time.delta, this.motionPreference.matches)
-
-    // Orbiting debris drifts gently
-    for (const debris of this.debrisMeshes) {
-      debris.userData.angle += debris.userData.speed
-      debris.position.x = Math.cos(debris.userData.angle) * debris.userData.dist
-      debris.position.z = Math.sin(debris.userData.angle) * debris.userData.dist
-      debris.rotation.x += debris.userData.rotSpeed
-      debris.rotation.y += debris.userData.rotSpeed
-    }
+  disposeModel() {
+    const geometries = new Set(), materials = new Set(), textures = new Set()
+    this.model?.traverse(mesh => {
+      if (!mesh.isMesh) return
+      geometries.add(mesh.geometry)
+      if (mesh.isInstancedMesh) mesh.dispose()
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        materials.add(material)
+        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value)
+      }
+    })
+    geometries.forEach(geometry => geometry.dispose())
+    textures.forEach(texture => texture.dispose())
+    materials.forEach(material => material.dispose())
   }
+
   destroy() {
-    this.scanner.destroy()
-    window.removeEventListener('pointermove', this.onPointer)
-    this.experience.canvas.removeEventListener('pointerdown', this.onPointer)
-    window.removeEventListener('pointerup', this.onPointerEnd)
-    window.removeEventListener('wheel', this.onActivity)
-    window.removeEventListener('keydown', this.onActivity)
-    this.experience.canvas.removeEventListener('pointerleave', this.onPointerLeave)
-    window.removeEventListener('blur', this.onPointerLeave)
-    window.removeEventListener('pointercancel', this.onPointerLeave)
-    this.group.traverse(child => {
-      if (child.isMesh || child.isPoints) child.geometry.dispose()
-    })
-    this.shellMaterials.forEach(material => material.dispose())
-    this.electricCore.disposeMaterials()
-    this.energyLeaks.disposeMaterials()
-    this.logoMaterials.forEach(material => material.dispose())
-    this.debrisMeshes[0]?.material.dispose()
-    this.scene.remove(this.group)
+    this.destroyed = true
+    this.disposeModel()
+    this.group.removeFromParent()
   }
-
 }

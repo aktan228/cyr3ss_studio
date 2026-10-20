@@ -1,0 +1,31 @@
+{
+  "source": "assets/planet.blend",
+  "cameraPosition": [
+    -0.22156131267547607,
+    0.4656362533569336,
+    -3.7956385612487793
+  ],
+  "cameraUp": [
+    -0.6044309139251709,
+    0.7872155904769897,
+    0.12229037284851074
+  ],
+  "objects": [
+    {
+      "name": "Imported_Planet",
+      "vertices": 2562,
+      "triangles": 5120
+    },
+    {
+      "name": "Imported_Orbital_Rings",
+      "vertices": 84612,
+      "triangles": 167000
+    },
+    {
+      "name": "Imported_Orbital_Debris",
+      "vertices": 820,
+      "triangles": 492
+    }
+  ],
+  "bytes": 11283556
+}

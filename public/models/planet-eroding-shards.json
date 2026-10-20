@@ -1,0 +1,50 @@
+{
+  "shards": 3,
+  "sourceSurfaceTriangles": 30720,
+  "vertices": 40134,
+  "radius": 0.6588835380038202,
+  "crackGuidance": "five-sample edge emission watershed",
+  "irregularMatchingCuts": true,
+  "wallReliefAmplitude": 0.038,
+  "closedManifold": true,
+  "minVolume": 0.39736019913265086,
+  "asteroidMorph": true,
+  "wallSubdivisions": 12,
+  "asteroidVolumes": [
+    0.22822274486977057,
+    0.2760764540154893,
+    0.17551450970484528
+  ],
+  "parts": [
+    {
+      "id": 0,
+      "surfaceTriangles": 10294,
+      "boundaryEdges": 264,
+      "center": [
+        0.3017268560247828,
+        0.2965130653584125,
+        0.01973517038076188
+      ]
+    },
+    {
+      "id": 1,
+      "surfaceTriangles": 10203,
+      "boundaryEdges": 251,
+      "center": [
+        -0.31119720315518207,
+        -0.014700477941437971,
+        0.28993143085506623
+      ]
+    },
+    {
+      "id": 2,
+      "surfaceTriangles": 10223,
+      "boundaryEdges": 269,
+      "center": [
+        0.006590353770410006,
+        -0.2830211253448523,
+        -0.3095721552749147
+      ]
+    }
+  ]
+}

@@ -49,8 +49,10 @@ export default class Experience {
 
   resize() {
     this.camera.resize()
+    this.world.environment.alignToGalaxy()
     this.renderer.resize()
-    if (this.intro?.active) this.intro.fitCamera()
+    if (this.intro?.active || (this.ready && this.navigation.progress === 0)) this.intro.fitCamera()
+    else if (this.ready) this.navigation.resize()
     if (this.postProcessing) {
       this.postProcessing.resize()
     }

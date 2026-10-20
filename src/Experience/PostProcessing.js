@@ -3,6 +3,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import Experience from './Experience.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { HyperShiftShader, journeyEffects } from './HyperShift.js'
 
 export default class PostProcessing {
   constructor() {
@@ -29,9 +31,22 @@ export default class PostProcessing {
     this.instance = new EffectComposer(this.renderer)
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
+    this.hyperPass = new ShaderPass(HyperShiftShader)
+    this.hyperPass.enabled = false
+    this.hyperPass.uniforms.uAspect.value = this.sizes.width / this.sizes.height
+    this.instance.addPass(this.hyperPass)
+  }
+
+  setJourney(progress, reduced) {
+    const effects = journeyEffects(progress, reduced)
+    this.hyperPass.uniforms.uWarp.value = effects.warp
+    this.hyperPass.uniforms.uFlash.value = effects.flash
+    this.hyperPass.uniforms.uTravel.value = progress
+    this.hyperPass.enabled = effects.warp > 0 || effects.flash > 0
   }
 
   resize() {
+    this.hyperPass.uniforms.uAspect.value = this.sizes.width / this.sizes.height
     this.instance.setSize(this.sizes.width, this.sizes.height)
     this.instance.setPixelRatio(this.sizes.pixelRatio)
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)

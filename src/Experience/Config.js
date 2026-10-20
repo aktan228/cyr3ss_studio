@@ -28,6 +28,7 @@ export const Config = {
   // Camera Settings
   camera: {
     fov: 45,
+    homeOrbit: { pitch: -0.12, yaw: 2.15, roll: 0 },
     near: 0.1,
     // Corner-positioned M81 and its extended dust reach beyond the old 200-unit limit.
     far: 600,
