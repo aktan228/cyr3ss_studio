@@ -7,6 +7,7 @@ import PostProcessing from './PostProcessing.js'
 import World from './World/World.js'
 import SceneNavigation from './SceneNavigation.js'
 import EclipseIntro from './World/EclipseIntro.js'
+import AsteroidHologram from './AsteroidHologram.js'
 
 let instance = null
 
@@ -36,6 +37,7 @@ export default class Experience {
     this.postProcessing = new PostProcessing()
     this.intro = new EclipseIntro(this)
     this.navigation = new SceneNavigation(this)
+    this.asteroidHologram = new AsteroidHologram(this)
 
     // Subscriptions
     this.sizes.on('resize', () => {
@@ -63,6 +65,7 @@ export default class Experience {
     this.navigation.update()
     if (!this.navigation.transitioning) this.camera.update()
     this.world.update()
+    this.asteroidHologram.update()
 
     // Render through Post-Processing (Bloom + ACES Tone Mapping)
     if (this.postProcessing) {

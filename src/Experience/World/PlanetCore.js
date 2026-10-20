@@ -147,22 +147,22 @@ export default class PlanetCore {
   }
 
   setFlightAxis(worldDirection) {
-    this.body.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    this.model.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
     this.fractureUniforms.uFlightAxis.value.copy(worldDirection).transformDirection(inverse)
   }
 
   setShardTargets(worldCenters) {
-    this.body.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    this.model.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
     const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
     const assigned = assignShardTargets(this.shardCenters, targets)
     assigned.forEach((center, index) => this.fractureUniforms.uShardTargets.value[index].copy(center))
   }
 
   setBurstTargets(worldCenters) {
-    this.body.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.body.matrixWorld).invert()
+    this.model.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
     const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
     assignShardTargets(this.shardCenters, targets).forEach((center, index) => this.fractureUniforms.uBurstTargets.value[index].copy(center))
   }
@@ -191,7 +191,16 @@ export default class PlanetCore {
     }
   }
 
-  update() {}
+  update() {
+    if (!this.body || !this.experience.ready || this.experience.intro?.active || document.hidden || this.motionPreference.matches) return
+    const dt = Math.min(this.experience.time.delta, 64) / 1000
+    if (this.fractureProgress === 0) {
+      this.body.rotation.y = (this.body.rotation.y + dt * 0.035) % (Math.PI * 2)
+      // Freeze the same orientation for the cracking shell when scroll starts.
+      if (this.crackingAsset) this.crackingAsset.rotation.copy(this.body.rotation)
+    }
+    if (this.fractureAsset?.visible) this.fractureUniforms.uIdleTime.value += dt
+  }
 
   disposeModel() {
     const geometries = new Set(), materials = new Set(), textures = new Set()

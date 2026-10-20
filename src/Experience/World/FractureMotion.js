@@ -34,6 +34,7 @@ export function createFractureUniforms() {
     uBreak: { value: 0 },
     uBurst: { value: 0 },
     uSpin: { value: 0 },
+    uIdleTime: { value: 0 },
     uBurstTargets: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTurn: { value: 0 },
     uArrange: { value: 0 },
@@ -59,6 +60,7 @@ export function applyFractureMotion(material, uniforms) {
       uniform float uBreak;
       uniform float uBurst;
       uniform float uSpin;
+      uniform float uIdleTime;
       uniform vec3 uBurstTargets[3];
       uniform float uTurn;
       uniform float uArrange;
@@ -75,7 +77,11 @@ export function applyFractureMotion(material, uniforms) {
         vec3 spinAxis = normalize(fractureAxis);
         float spinAngle = uSpin * fractureParams.x;
         float sc = cos(spinAngle), ss = sin(spinAngle);
-        return aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
+        vec3 spun = aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
+        float idleSpeed = fractureParams.z < 0.5 ? 0.12 : (fractureParams.z < 1.5 ? -0.085 : 0.105);
+        float idleAngle = uIdleTime * idleSpeed * uArrange;
+        float ic = cos(idleAngle), is = sin(idleAngle);
+        return spun * ic + cross(spinAxis, spun) * is + spinAxis * dot(spinAxis, spun) * (1.0 - ic);
       }
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
@@ -99,11 +105,17 @@ export function applyFractureMotion(material, uniforms) {
       vec3 erodedPosition = mix(position, asteroidPosition, uErode);
       vec3 separatedCenter = mix(fractureCenter, fractureCenter * 4.0, opening);
       transformed = shardRotate(erodedPosition - fractureCenter) + mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange);
+      float idlePhase = fractureParams.z * 2.1;
+      vec3 idleOffset = vec3(
+        (sin(uIdleTime * 0.37 + idlePhase) - sin(idlePhase)) * 0.025,
+        (sin(uIdleTime * 0.51 + idlePhase) - sin(idlePhase)) * 0.035,
+        (cos(uIdleTime * 0.29 + idlePhase) - cos(idlePhase)) * 0.018);
+      transformed += idleOffset * uArrange;
       #ifdef ROCK_SURFACE
         vRockPosition = erodedPosition;
       #endif
     `)
   }
-  material.customProgramCacheKey = () => `${key}-three-eroding-asteroids-burst-v4`
+  material.customProgramCacheKey = () => `${key}-three-eroding-asteroids-idle-v5`
   material.needsUpdate = true
 }

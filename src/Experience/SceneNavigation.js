@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { createJourneyPath, journeyPose, smooth, arrivalDistance, VISIT_STOPS } from './JourneyPath.js'
+import { createJourneyPath, journeyPose, arrivalDistance, VISIT_STOPS } from './JourneyPath.js'
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -15,7 +15,6 @@ export default class SceneNavigation {
     this.steps = [...this.rail.querySelectorAll('.world-step')]
     this.hint = document.querySelector('#scroll-hint')
     this.status = document.querySelector('#world-status')
-    this.caption = document.querySelector('#asteroid-caption')
     this.onClick = event => {
       const button = event.target.closest('.world-step')
       if (button && !button.disabled) this.select(Number(button.dataset.progress))
@@ -137,11 +136,8 @@ export default class SceneNavigation {
     this.rail.style.setProperty('--route-progress', p <= 0.5 ? p / 2 : (1 + (p - 0.5) / 0.25) / 4)
     this.hint.dataset.direction = p > 0.999 ? 'up' : 'down'
     this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the three asteroids')
-    this.caption.hidden = p < 0.40
-    this.caption.style.opacity = smooth(p, 0.40, 0.49)
     const number = Math.max(1, this.index).toString().padStart(2, '0')
     const title = 'ASTEROID ' + number
-    if (this.caption.querySelector('h1').textContent !== title) this.caption.querySelector('h1').textContent = title
     const stage = p < 0.001 ? 'HOME WORLD' : p < 0.40 ? 'THREE PLANET FRAGMENTS' : title
     if (this.status.textContent !== stage) this.status.textContent = stage
     const resting = VISIT_STOPS.some(stop => Math.abs(p - stop) < 0.0001)

@@ -269,16 +269,7 @@ body.scene-ready #app { visibility: visible; }
 }
 
 /* One world at a time; navigation also works without a wheel or touch gesture. */
-.project-caption { position: absolute; bottom: 110px; left: 3rem; max-width: 360px; }
-.project-kicker { color: #23d8cc; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .14em; }
-.project-caption h1 { margin: 8px 0; font-family: var(--font-main); font-size: clamp(26px, 4vw, 48px); font-weight: 500; letter-spacing: .1em; }
-.project-description { color: #91a6b5; font-size: 12px; line-height: 1.6; }
 [hidden] { display: none !important; }
-@media (max-width: 768px) {
-  .project-caption { bottom: 114px; left: 20px; right: 20px; text-align: center; max-width: none; }
-  .project-caption h1 { margin: 4px 0; font-size: 26px; }
-  .project-description { font-size: 10px; }
-}
 
 /* Compact chapter rail; hover or keyboard focus reveals the numbered names. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -346,3 +337,30 @@ body.scene-ready #app { visibility: visible; }
 }
 @media (max-height: 540px) { .world-step { height: 40px; } .world-route-list::before, .world-route-list::after { top: 20px; bottom: 20px; } .scroll-hint { bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { .world-route, .world-step-diamond, .world-step-label, .world-step-number { transition: none; } .scroll-hint-arrow { animation: none; } }
+
+
+/* Two minimal transparent blue screens linked to the current asteroid. */
+.asteroid-hologram { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.holo-connection { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.holo-leader, .holo-explore-leader { fill: none; stroke: #54bcff; stroke-width: .8; opacity: .55; filter: drop-shadow(0 0 4px #0088ff); }
+.holo-panel {
+  position: absolute; top: 0; left: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; padding: 12px 18px;
+  color: #bce8ff; font-family: var(--font-mono); text-decoration: none;
+  background: linear-gradient(110deg, #007fff17, #0088ff05 60%, #14a4ff12);
+  border: 1px solid #3aaaff70; border-left-color: #76ccffa8;
+  box-shadow: inset 0 0 20px #0088ff0c, 0 0 18px #0088ff0c;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  transform-origin: center; text-shadow: 0 0 8px #0088ff60;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.holo-panel::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .12;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, #82d6ff26 3px 4px); }
+.holo-panel::after { content: ''; position: absolute; right: 0; top: 15px; width: 2px; height: 18px; background: #59c0ff; box-shadow: 0 0 8px #0088ff; }
+.holo-title { margin: 0; color: #c6ebff; font-size: 17px; font-weight: 400; letter-spacing: .09em; line-height: 1.1; white-space: nowrap; }
+.holo-explore { pointer-events: auto; gap: 18px; font-size: 12px; letter-spacing: .15em; cursor: pointer; }
+.holo-explore > :last-child { color: #63c2ff; font-size: 18px; }
+.holo-explore:hover, .holo-explore:focus-visible { border-color: #92d7ff; color: #e1f5ff; background-color: #0088ff1a; }
+.holo-explore:focus-visible { outline: 2px solid #86d3ff; outline-offset: -4px; }
+@media (max-width: 679px) { .holo-title { font-size: 15px; } }
+
