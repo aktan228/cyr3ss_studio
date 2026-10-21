@@ -4,6 +4,7 @@ import Experience from '../Experience.js'
 import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
 import CrackingShell, { CRACKING_SHELL_END } from './CrackingShell.js'
+import { mountPlanetLogo } from './PlanetLogoMount.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
 
 export default class PlanetCore {
@@ -79,6 +80,11 @@ export default class PlanetCore {
             if (value?.isTexture) value.anisotropy = Math.min(4, this.experience.renderer.instance.capabilities.getMaxAnisotropy())
           }
         }
+      })
+      this.logo = mountPlanetLogo(body, this.experience.camera.homeQuaternion, this.bodyRadius)
+      this.logo.materials.forEach(material => {
+        material.userData.revealEmission = material.emissiveIntensity
+        this.materials.add(material)
       })
       this.prepareFractures()
       this.setReveal(this.reveal)
@@ -169,6 +175,7 @@ export default class PlanetCore {
 
   setFracture(progress) {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
+    if (this.logo) this.logo.group.visible = this.reveal > 0 && this.fractureProgress === 0
     const phases = fracturePhases(this.fractureProgress)
     this.fractureUniforms.uBreak.value = phases.separation
     this.fractureUniforms.uTurn.value = phases.turn
@@ -185,6 +192,10 @@ export default class PlanetCore {
 
   setReveal(progress) {
     this.reveal = THREE.MathUtils.clamp(progress, 0, 1)
+    if (this.logo) {
+      this.logo.group.visible = this.reveal > 0 && this.fractureProgress === 0
+      this.logo.materials.forEach(material => { material.opacity = this.reveal })
+    }
     for (const material of this.materials) {
       if (material.userData.revealColor) material.color.copy(material.userData.revealColor).multiplyScalar(this.reveal)
       if (material.userData.revealEmission !== undefined) material.emissiveIntensity = material.userData.revealEmission * this.reveal
