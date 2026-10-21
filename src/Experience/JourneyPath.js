@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 
 export const smooth = (p, a, b) => THREE.MathUtils.smoothstep(p, a, b)
-export const VISIT_STOPS = [0, 0.5, 0.75, 1]
-export const PATH_STOPS = [0, 0.26, 0.5, 0.75, 1]
+export const VISIT_STOPS = [0, 0.5, 0.7, 0.8, 0.9, 1]
+export const PATH_STOPS = [0, 0.26, 0.5, 0.7, 0.8, 0.9, 1]
 
 export function arrivalDistance(camera) {
   return Math.max(4.4, 1.5 / (Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
@@ -18,10 +18,14 @@ export function createJourneyPath(camera) {
   const headings = [forward,
     forward.clone().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(55))).addScaledVector(side, Math.sin(THREE.MathUtils.degToRad(55))),
     forward.clone().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(35))).addScaledVector(side, -Math.sin(THREE.MathUtils.degToRad(35))),
+    forward.clone().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(25))).addScaledVector(side, Math.sin(THREE.MathUtils.degToRad(25))),
   ]
+  headings.push(forward.clone())
   const targets = [forward.clone().multiplyScalar(30)]
   targets.push(targets[0].clone().addScaledVector(headings[1], 20).addScaledVector(up, 0.45))
   targets.push(targets[1].clone().addScaledVector(headings[2], 24).addScaledVector(up, -0.35))
+  targets.push(targets[2].clone().addScaledVector(headings[3], 22).addScaledVector(up, 0.6))
+  targets.push(targets[3].clone().addScaledVector(headings[4], 26))
   const approachDirections = headings.map(heading => heading.clone().negate())
   const turnSides = headings.map(heading => new THREE.Vector3().crossVectors(heading, up).normalize())
   const extent = Math.max(24, camera.distance * Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.max(1, camera.instance.aspect) * 2)

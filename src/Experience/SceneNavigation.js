@@ -19,7 +19,7 @@ export default class SceneNavigation {
       const button = event.target.closest('.world-step')
       if (button && !button.disabled) this.select(Number(button.dataset.progress))
     }
-    this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? 0.75)
+    this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? VISIT_STOPS.at(-2))
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
@@ -50,7 +50,7 @@ export default class SceneNavigation {
       const dx = this.touch.x - event.clientX
       this.touch.y = event.clientY; this.touch.x = event.clientX
       if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 1) this.advance(dy / 1700)
-      else if (!this.transitioning && Math.abs(dx) > Math.abs(dy)) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
+      else if (!this.transitioning && this.index !== 5 && Math.abs(dx) > Math.abs(dy)) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
     }
     this.onTouchEnd = () => { this.touch = null }
     this.rail.addEventListener('click', this.onClick)
@@ -87,7 +87,9 @@ export default class SceneNavigation {
     if (!this.route) {
       this.route = createJourneyPath(camera)
       this.experience.world.planetCore.setFlightAxis(this.route.direction)
-      this.experience.world.planetCore.setShardTargets(this.route.targets)
+      this.experience.world.planetCore.setShardTargets(this.route.targets.slice(0, 3))
+      this.experience.world.iceAsteroid.setTarget(this.route.targets[3], this.route.approachDirections[3], this.route.up)
+      this.experience.world.instagram.setTarget(this.route.targets[4], this.route.approachDirections[4], this.route.up)
       this.experience.world.planetCore.setBurstTargets(this.route.burstTargets)
     } else {
       const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
@@ -128,20 +130,23 @@ export default class SceneNavigation {
 
   updateUI() {
     const p = this.progress
-    this.index = p < 0.40 ? 0 : p < 0.64 ? 1 : p < 0.88 ? 2 : 3
+    this.index = p < 0.40 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.85 ? 3 : p < 0.95 ? 4 : 5
     this.steps.forEach((step, i) => {
       if (i === this.index) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
     })
-    this.rail.style.setProperty('--route-progress', p <= 0.5 ? p / 2 : (1 + (p - 0.5) / 0.25) / 4)
+    let segment = 0
+    while (segment < VISIT_STOPS.length - 2 && p > VISIT_STOPS[segment + 1]) segment++
+    const fraction = (p - VISIT_STOPS[segment]) / (VISIT_STOPS[segment + 1] - VISIT_STOPS[segment])
+    this.rail.style.setProperty('--route-progress', (segment + fraction) / (this.steps.length - 1))
     this.hint.dataset.direction = p > 0.999 ? 'up' : 'down'
-    this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the three asteroids')
+    this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the asteroids to Instagram')
     const number = Math.max(1, this.index).toString().padStart(2, '0')
-    const title = 'ASTEROID ' + number
+    const title = this.index === 5 ? 'INSTAGRAM / @cyr3s_com' : 'ASTEROID ' + number
     const stage = p < 0.001 ? 'HOME WORLD' : p < 0.40 ? 'THREE PLANET FRAGMENTS' : title
     if (this.status.textContent !== stage) this.status.textContent = stage
     const resting = VISIT_STOPS.some(stop => Math.abs(p - stop) < 0.0001)
-    document.body.dataset.world = p < 0.001 ? 'home' : resting ? 'asteroid' : 'journey'
+    document.body.dataset.world = p < 0.001 ? 'home' : resting ? (this.index === 5 ? 'socials' : 'asteroid') : 'journey'
     document.body.dataset.worldTransition = resting ? 'complete' : 'active'
   }
 
@@ -153,11 +158,12 @@ export default class SceneNavigation {
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = VISIT_STOPS.findIndex(value => Math.abs(p - value) < 0.0001 && this.targetProgress === value)
     const atHome = p === 0
+    world.iceAsteroid.group.visible = !atHome && p < 0.97
     const reduced = this.reducedMotion.matches
     world.planetCore.group.visible = true
     world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
     this.experience.postProcessing?.setJourney(p, reduced)
-    const reducedIndex = p < 0.35 ? 0 : p < 0.64 ? 1 : p < 0.88 ? 2 : 3
+    const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.85 ? 3 : p < 0.95 ? 4 : 5
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
     world.nebula.setReveal(1)
@@ -170,7 +176,7 @@ export default class SceneNavigation {
       camera.targetDistance = camera.distance
       camera.orbitQuaternion.copy(camera.instance.quaternion)
       camera.updateCameraTransform()
-      if (atHome) this.route = null
+      if (atHome) { this.route = null; world.iceAsteroid.group.visible = false }
     }
   }
 

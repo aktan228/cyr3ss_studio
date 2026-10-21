@@ -17,8 +17,7 @@ function element() {
 }
 
 function setup(aspect) {
-  const steps = Array.from({ length: 5 }, element)
-  steps[4].disabled = true
+  const steps = Array.from({ length: 6 }, element)
   const rail = element(); rail.querySelectorAll = () => steps
   const title = element(), caption = element(); caption.querySelector = () => title
   const elements = { '.world-route': rail, '#scroll-hint': element(), '#world-status': element(), '#asteroid-caption': caption }
@@ -39,7 +38,7 @@ function setup(aspect) {
   camera.updateCameraTransform()
   const core = { group: { visible: true }, fracture: 0, setFracture(p) { this.fracture = p }, setFlightAxis() {}, setBurstTargets(targets) { this.burstTargets = targets }, setShardTargets(targets) { this.targets = targets } }
   const experience = { ready: true, camera, canvas: element(), sizes: { width: aspect * 900, height: 900 }, time: { delta: 16 },
-    world: { planetCore: core, stars: { setReveal() {} }, nebula: { setReveal() {} } },
+    world: { instagram: { setTarget(target) { this.target = target.clone() } }, iceAsteroid: { group: { visible: false }, setTarget(target) { this.target = target.clone() } }, planetCore: core, stars: { setReveal() {} }, nebula: { setReveal() {} } },
     intro: { fitCamera() { camera.updateCameraTransform() } },
   }
   return { navigation: new Navigation(experience), camera, core }
@@ -58,7 +57,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   assert.ok(inputNav.progress / inputNav.targetProgress > 0.2, 'The first frame must give a responsive movement')
   for (let i = 0; i < 20; i++) wheel(1)
   assert.ok(inputNav.targetProgress > 0.005, 'Trackpad deltas accumulate')
-  for (const stop of [0.5, 0.75]) {
+  for (const stop of VISIT_STOPS.slice(1, -1)) {
     inputNav.targetProgress = stop; inputNav.progress = stop
     wheel(1); assert.ok(inputNav.targetProgress > stop, 'Small input leaves an asteroid forward')
     inputNav.targetProgress = stop; inputNav.progress = stop
@@ -71,12 +70,12 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   inputNav.destroy()
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
-  assert.equal(route.targets.length, 3)
+  assert.equal(route.targets.length, 5)
   const secondLeg = route.targets[1].clone().sub(route.targets[0])
   const thirdLeg = route.targets[2].clone().sub(route.targets[1])
   assert.ok(secondLeg.dot(route.turnSides[0]) > 12, 'The second asteroid lies down the right corridor')
   assert.ok(thirdLeg.dot(route.turnSides[1]) < -15, 'The third asteroid lies down the left corridor from the second')
-  for (const [start, end, index] of [[0.5, 0.75, 2], [0.75, 1, 3]]) {
+  for (const [start, end, index] of VISIT_STOPS.slice(1, -1).map((start, i) => [start, VISIT_STOPS[i+2], i+2])) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3()
     journeyPose(route, start + (end - start) * 0.12, position, focus, new THREE.Vector3())
     assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'Turn toward the corridor before flying')
@@ -124,20 +123,24 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.equal(nav.transitioning, false)
     assert.equal(nav.index, index)
     assert.equal(core.fracture, 1)
-    assert.ok(camera.focus.distanceTo(core.targets[index - 1]) < 1e-8)
+    assert.ok(camera.focus.distanceTo(index === 5 ? nav.experience.world.instagram.target : index === 4 ? nav.experience.world.iceAsteroid.target : core.targets[index - 1]) < 1e-8)
   }
-  for (const stop of [0.75, 0.5, 0]) { nav.select(stop); settle(); assert.equal(nav.progress, stop) }
+  for (const stop of [...VISIT_STOPS].reverse().slice(1)) { nav.select(stop); settle(); assert.equal(nav.progress, stop) }
   assert.equal(core.fracture, 0)
+  assert.equal(nav.experience.world.iceAsteroid.group.visible, false)
   assert.equal(nav.route, null)
   assert.ok(camera.focus.length() < 1e-8)
   nav.reducedMotion.matches = true
   nav.select(0.5); settle()
   assert.equal(nav.transitioning, false)
   assert.ok(camera.focus.distanceTo(core.targets[0]) < 1e-8)
+  nav.select(1); settle()
+  assert.equal(document.body.dataset.world, 'socials')
+  assert.ok(camera.focus.distanceTo(nav.experience.world.instagram.target) < 1e-8)
   nav.select(0); settle()
   assert.equal(core.fracture, 0)
   nav.destroy()
-  console.log(JSON.stringify({ aspect, visits: 3, reverseAssembly: true, noAutoplay: true, reducedMotion: true, cameraClearance: clearance }))
+  console.log(JSON.stringify({ aspect, visits: 5, reverseAssembly: true, noAutoplay: true, reducedMotion: true, cameraClearance: clearance }))
 }
 
 for (const suffix of ['', '-mobile']) {
@@ -204,7 +207,7 @@ for (const suffix of ['', '-mobile']) {
     camera.orbitQuaternion.setFromEuler(new THREE.Euler(-1.2 + 2.4 * (orbit % 10) / 9, Math.floor(orbit / 10) * Math.PI / 5, 0, 'YXZ'))
     camera.updateCameraTransform()
     const inverse = new THREE.Matrix4().compose(new THREE.Vector3(), sourceRotation, new THREE.Vector3(scale, scale, scale)).invert()
-    const rawTargets = createJourneyPath(camera).targets.map(target => target.clone().applyMatrix4(inverse))
+    const rawTargets = createJourneyPath(camera).targets.slice(0, 3).map(target => target.clone().applyMatrix4(inverse))
     const assigned = assignShardTargets(centers, rawTargets)
     assert.equal(new Set(assigned).size, 3)
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
