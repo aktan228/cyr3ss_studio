@@ -1,5 +1,9 @@
 import Experience from './Experience/Experience.js'
 import ArrivalLoader from './UI/ArrivalLoader.js'
+import { checkBackendHealth } from './services/api.js'
+
+checkBackendHealth()
+
 
 // Instantiate WebGL Experience Engine
 const canvas = document.querySelector('#webgl')

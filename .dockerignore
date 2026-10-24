@@ -10,3 +10,12 @@ README.md
 assets
 design
 tools
+docs
+
+# Security: exclude environment files and secrets
+.env
+.env.*
+*.pem
+*.key
+private keys
+server/node_modules

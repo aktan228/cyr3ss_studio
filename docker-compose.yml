@@ -5,4 +5,26 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:80"
+    depends_on:
+      - backend
     restart: unless-stopped
+    networks:
+      - cyr3s-network
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - CORS_ORIGIN=*
+    expose:
+      - "5000"
+    restart: unless-stopped
+    networks:
+      - cyr3s-network
+
+networks:
+  cyr3s-network:
+    driver: bridge

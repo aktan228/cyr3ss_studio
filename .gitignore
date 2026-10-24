@@ -29,6 +29,8 @@ ROADMAP_AND_STEPS.md
 *.mp4
 *.zip
 private keys/
+server/data/
+
 
 # OS and Editor files
 .DS_Store
