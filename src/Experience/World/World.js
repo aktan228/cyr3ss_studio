@@ -7,6 +7,8 @@ import MilkyWay from './MilkyWay.js'
 import DistantGalaxy from './DistantGalaxy.js'
 import IceAsteroid from './IceAsteroid.js'
 import InstagramHologram from './InstagramHologram.js'
+import ShipFlybys from './ShipFlybys.js'
+import PassingStars from './PassingStars.js'
 
 export default class World {
   constructor() {
@@ -26,6 +28,8 @@ export default class World {
     this.planetCore = new PlanetCore()
     this.iceAsteroid = new IceAsteroid(this.experience)
     this.instagram = new InstagramHologram(this.experience)
+    this.shipFlybys = new ShipFlybys(this.experience)
+    this.passingStars = new PassingStars(this.experience)
   }
 
   update() {
@@ -40,5 +44,7 @@ export default class World {
     if (this.planetCore) {
       this.planetCore.update()
     }
+    this.shipFlybys.update()
+    this.passingStars.update()
   }
 }
