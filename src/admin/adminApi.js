@@ -1,26 +1,28 @@
 /**
  * CYR3S Admin API Client
  * Clean, extensible communication layer for Studio Control Panel.
+ * Pattern matched to efem-studio admin client.
  */
 
 const API_BASE = '/api'
 const TOKEN_KEY = 'cyr3s_admin_token'
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
+  return localStorage.getItem(TOKEN_KEY) || localStorage.getItem('efem_admin_token')
 }
 
 export function setToken(token) {
   if (token) {
     localStorage.setItem(TOKEN_KEY, token)
+    localStorage.setItem('efem_admin_token', token)
   } else {
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem('efem_admin_token')
   }
 }
 
 export function logout() {
   setToken(null)
-  window.location.reload()
 }
 
 async function request(endpoint, options = {}) {
@@ -52,7 +54,7 @@ async function request(endpoint, options = {}) {
 }
 
 // ==========================================
-// Auth API
+// 1. Authentication
 // ==========================================
 export async function login(email, password) {
   const data = await request('/auth/login', {
@@ -70,57 +72,84 @@ export async function getMe() {
 }
 
 // ==========================================
-// Admin Dashboard & Leads API
+// 2. Analytics (efem-studio pattern)
 // ==========================================
-export async function getStats() {
-  const res = await request('/admin/stats')
+export async function getAnalytics(timeframe = '30d') {
+  const res = await request(`/admin/analytics?timeframe=${timeframe}`)
   return res.data
 }
 
-export async function getLeads(params = {}) {
+// ==========================================
+// 3. Messages / Leads
+// ==========================================
+export async function getMessages(params = {}) {
   const query = new URLSearchParams()
   if (params.status && params.status !== 'all') query.set('status', params.status)
   if (params.search) query.set('search', params.search)
-  
-  const endpoint = `/admin/leads${query.toString() ? `?${query.toString()}` : ''}`
+
+  const endpoint = `/admin/messages${query.toString() ? `?${query.toString()}` : ''}`
   const res = await request(endpoint)
   return res.data || []
 }
 
-export async function updateLeadStatus(ticketId, status) {
-  return request(`/admin/leads/${ticketId}`, {
+export async function updateMessageStatus(ticketId, status) {
+  return request(`/admin/messages/${ticketId}`, {
     method: 'PATCH',
     body: JSON.stringify({ status })
   })
 }
 
-export async function deleteLead(ticketId) {
-  return request(`/admin/leads/${ticketId}`, {
+export async function deleteMessage(ticketId) {
+  return request(`/admin/messages/${ticketId}`, {
     method: 'DELETE'
   })
 }
 
 // ==========================================
-// Asteroids / Projects API
+// 4. Projects (Studio Portfolio Scaffold)
 // ==========================================
 export async function getProjects() {
   const res = await request('/admin/projects')
   return res.data || []
 }
 
-export async function updateProject(idOrNumber, updates) {
-  return request(`/admin/projects/${idOrNumber}`, {
+export async function createProject(projectData) {
+  return request('/admin/projects', {
+    method: 'POST',
+    body: JSON.stringify(projectData)
+  })
+}
+
+export async function updateProject(idOrSlug, updates) {
+  return request(`/admin/projects/${idOrSlug}`, {
     method: 'PUT',
     body: JSON.stringify(updates)
   })
 }
 
+export async function deleteProject(idOrSlug) {
+  return request(`/admin/projects/${idOrSlug}`, {
+    method: 'DELETE'
+  })
+}
+
 // ==========================================
-// System & Telegram API
+// 5. Settings & Telegram
 // ==========================================
+export async function getSettings() {
+  const res = await request('/admin/settings')
+  return res.data
+}
+
+export async function updateSettings(settings) {
+  return request('/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings)
+  })
+}
+
 export async function testTelegram() {
   return request('/admin/test-telegram', {
     method: 'POST'
   })
 }
-

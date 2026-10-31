@@ -3,7 +3,7 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import rateLimit from 'express-rate-limit'
 
-import { getProjects, getProject, saveLead } from './services/storage.js'
+import { getProjects, getProject, saveLead, recordAnalyticsEvent } from './services/storage.js'
 import { notifyNewLead } from './services/telegram.js'
 import { authRouter } from './routers/auth.js'
 import { adminRouter } from './routers/admin.js'
@@ -151,7 +151,25 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
 })
 
 // ==========================================
-// 4. Auth & Admin API Routers
+// 4. Public Visitor Analytics Ingestion
+// ==========================================
+app.post('/api/analytics/event', (req, res) => {
+  const { type = 'pageview', path: eventPath = '/', referrer: clientReferrer = '' } = req.body || {}
+  const event = {
+    type,
+    path: eventPath,
+    ip: req.ip || req.socket.remoteAddress,
+    userAgent: req.headers['user-agent'] || '',
+    referrer: clientReferrer || req.headers['referer'] || req.headers['referrer'] || 'direct',
+    timestamp: new Date().toISOString()
+  }
+
+  recordAnalyticsEvent(event).catch(err => console.error('[Analytics Event Error]', err.message))
+  res.status(204).end()
+})
+
+// ==========================================
+// 5. Auth & Admin API Routers
 // ==========================================
 app.use('/api/auth', authRouter)
 app.use('/api/admin', adminRouter)

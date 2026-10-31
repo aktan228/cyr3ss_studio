@@ -4,11 +4,18 @@ import bcrypt from 'bcryptjs'
 const JWT_SECRET = process.env.JWT_SECRET || 'cyr3s-studio-dev-secret-key-2026'
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@cyr3s.com').toLowerCase().trim()
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin'
+const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || null
 
-// Hash fallback on initialization if needed
-let adminPasswordHash = null
+// Hash initialization
+let adminPasswordHash = ADMIN_PASSWORD_HASH
 
 export async function initAuth() {
+  if (process.env.NODE_ENV === 'production') {
+    if (ADMIN_PASSWORD === 'admin' && !ADMIN_PASSWORD_HASH) {
+      console.warn('[CYR3S SECURITY WARNING] Production mode detected with default admin password! Set ADMIN_PASSWORD or ADMIN_PASSWORD_HASH in environment variables.')
+    }
+  }
+
   if (!adminPasswordHash) {
     adminPasswordHash = await bcrypt.hash(ADMIN_PASSWORD, 10)
   }

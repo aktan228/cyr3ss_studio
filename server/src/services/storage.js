@@ -1,30 +1,116 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ASTEROID_PROJECTS } from '../data/projects.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = path.resolve(__dirname, '../../data')
 const LEADS_FILE = path.join(DATA_DIR, 'leads.json')
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json')
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json')
+const EVENTS_FILE = path.join(DATA_DIR, 'events.json')
+
+// Default portfolio projects scaffold (Editorial / Studio showcase)
+const DEFAULT_STUDIO_PROJECTS = [
+  {
+    id: 'proj-01',
+    code: 'ASTEROID 01',
+    asteroidNumber: 1,
+    slug: 'nexus-autonomous-core',
+    title: 'Nexus Autonomous Core',
+    client: 'Vanguard Systems',
+    category: 'Autonomous Systems',
+    year: '2026',
+    featured: true,
+    status: 'published',
+    summary: 'Autonomous AI infrastructure and predictive agent engine with real-time neural pipelines.',
+    tagline: 'Self-governing agentic workflows, predictive engines, and neural backend pipelines.',
+    techStack: ['Python', 'FastAPI', 'PyTorch', 'Redis', 'Docker'],
+    metrics: { latency: '< 45ms', throughput: '10k req/s', uptime: '99.98%' }
+  },
+  {
+    id: 'proj-02',
+    code: 'ASTEROID 02',
+    asteroidNumber: 2,
+    slug: 'spatial-webgl-odyssey',
+    title: 'Spatial WebGL Odyssey',
+    client: 'Monolith Media',
+    category: 'Spatial 3D & WebGL',
+    year: '2026',
+    featured: true,
+    status: 'published',
+    summary: 'Real-time procedural GPU geometry, volumetric lighting, and interactive physics simulation.',
+    tagline: 'Cinematic browser experiences and GPU shader simulations.',
+    techStack: ['Three.js', 'GLSL Shaders', 'WebGPU', 'Blender'],
+    metrics: { fps: '60+ FPS', assetOptimized: 'Draco / KTX2', renderEngine: 'WebGL 2.0' }
+  },
+  {
+    id: 'proj-03',
+    code: 'ASTEROID 03',
+    asteroidNumber: 3,
+    slug: 'editorial-cloud-platform',
+    title: 'Editorial Cloud Ecosystem',
+    client: 'Aura Luxury Group',
+    category: 'High-End Platforms',
+    year: '2025',
+    featured: false,
+    status: 'published',
+    summary: 'Bespoke microservice-backed digital editorial platform with sub-second response times.',
+    tagline: 'Scalable cloud backends, microservices, and bespoke editorial CMS solutions.',
+    techStack: ['Node.js', 'Next.js', 'PostgreSQL', 'AWS Lightsail'],
+    metrics: { performanceScore: '100/100', security: 'A+ Grade', deployment: 'Automated CI/CD' }
+  },
+  {
+    id: 'proj-04',
+    code: 'ASTEROID 04',
+    asteroidNumber: 4,
+    slug: 'ice-concept-sandbox',
+    title: 'Sub-Zero Concept Lab',
+    client: 'Internal R&D',
+    category: 'Experimental R&D',
+    year: '2026',
+    featured: false,
+    status: 'draft',
+    summary: 'Explorations in physical light transmission, sub-surface scattering, and compute shaders.',
+    tagline: 'Future interface explorations, experimental shaders, and algorithmic art.',
+    techStack: ['WebGPU', 'Rust / Wasm', 'Compute Shaders'],
+    metrics: { stage: 'Alpha', access: 'Invite Only' }
+  }
+]
+
+// Default studio settings
+const DEFAULT_SETTINGS = {
+  siteName: 'CYR3S Studio',
+  tagline: 'Digital Products · AI Solutions · Autonomous Systems',
+  email: 'contact@cyr3s.com',
+  phone: '+1 (555) 019-2834',
+  instagramUrl: 'https://www.instagram.com/cyr3s_com/',
+  telegramChat: '@cyr3s_studio',
+  timezone: 'Europe/Moscow',
+  maintenanceMode: false,
+  telegramEnabled: false
+}
 
 // Ensure data directory and files exist
 async function initStorage() {
   try {
     await fs.mkdir(DATA_DIR, { recursive: true })
-    
-    // Check leads file
+
     try {
       await fs.access(LEADS_FILE)
     } catch {
       await fs.writeFile(LEADS_FILE, JSON.stringify([], null, 2), 'utf-8')
     }
 
-    // Check projects file
     try {
       await fs.access(PROJECTS_FILE)
     } catch {
-      await fs.writeFile(PROJECTS_FILE, JSON.stringify(ASTEROID_PROJECTS, null, 2), 'utf-8')
+      await fs.writeFile(PROJECTS_FILE, JSON.stringify(DEFAULT_STUDIO_PROJECTS, null, 2), 'utf-8')
+    }
+
+    try {
+      await fs.access(SETTINGS_FILE)
+    } catch {
+      await fs.writeFile(SETTINGS_FILE, JSON.stringify(DEFAULT_SETTINGS, null, 2), 'utf-8')
     }
   } catch (err) {
     console.error('[Storage] Init failed:', err.message)
@@ -34,7 +120,7 @@ async function initStorage() {
 initStorage()
 
 // ==========================================
-// Leads Management
+// 1. Leads / Messages Management
 // ==========================================
 export async function saveLead(leadData) {
   try {
@@ -42,10 +128,10 @@ export async function saveLead(leadData) {
     const content = await fs.readFile(LEADS_FILE, 'utf-8')
     const leads = JSON.parse(content || '[]')
     
-    // Ensure default status
     const newLead = {
       ...leadData,
-      status: leadData.status || 'new'
+      status: leadData.status || 'new',
+      timestamp: leadData.timestamp || new Date().toISOString()
     }
 
     leads.unshift(newLead)
@@ -127,7 +213,7 @@ export async function deleteLead(ticketId) {
 }
 
 // ==========================================
-// Projects / Asteroids Management
+// 2. Projects (Portfolio Scaffold)
 // ==========================================
 export async function getProjects() {
   try {
@@ -136,27 +222,53 @@ export async function getProjects() {
     return JSON.parse(content || '[]')
   } catch (err) {
     console.error('[Storage] Failed to read projects:', err.message)
-    return ASTEROID_PROJECTS
+    return DEFAULT_STUDIO_PROJECTS
   }
 }
 
 export async function getProject(param) {
   const projects = await getProjects()
-  return projects.find(p => 
+  const num = parseInt(param, 10)
+  return projects.find((p, index) => 
     p.id === param || 
-    p.asteroidNumber === parseInt(param, 10) ||
-    p.code.toLowerCase().replace(/\s+/g, '-') === param.toLowerCase()
+    p.slug === param || 
+    (!isNaN(num) && (num === index + 1 || p.id === `proj-0${num}`))
   ) || null
 }
 
-export async function updateProject(param, updates = {}) {
+
+export async function createProject(projectData) {
   try {
     await initStorage()
     const projects = await getProjects()
-    const index = projects.findIndex(p => 
-      p.id === param || 
-      p.asteroidNumber === parseInt(param, 10) ||
-      p.code.toLowerCase().replace(/\s+/g, '-') === param.toLowerCase()
+    const newProj = {
+      id: `proj-${Date.now().toString().slice(-4)}`,
+      slug: (projectData.title || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      year: String(new Date().getFullYear()),
+      featured: false,
+      status: 'published',
+      ...projectData,
+      createdAt: new Date().toISOString()
+    }
+
+    projects.unshift(newProj)
+    await fs.writeFile(PROJECTS_FILE, JSON.stringify(projects, null, 2), 'utf-8')
+    return newProj
+  } catch (err) {
+    console.error('[Storage] Failed to create project:', err.message)
+    return null
+  }
+}
+
+export async function updateProject(idOrSlug, updates = {}) {
+  try {
+    await initStorage()
+    const projects = await getProjects()
+    const num = parseInt(idOrSlug, 10)
+    const index = projects.findIndex((p, idx) => 
+      p.id === idOrSlug || 
+      p.slug === idOrSlug ||
+      (!isNaN(num) && (num === idx + 1 || p.id === `proj-0${num}`))
     )
 
     if (index === -1) return null
@@ -172,5 +284,80 @@ export async function updateProject(param, updates = {}) {
   } catch (err) {
     console.error('[Storage] Failed to update project:', err.message)
     return null
+  }
+}
+
+export async function deleteProject(idOrSlug) {
+  try {
+    await initStorage()
+    const projects = await getProjects()
+    const filtered = projects.filter(p => p.id !== idOrSlug && p.slug !== idOrSlug)
+
+    if (filtered.length === projects.length) return false
+
+    await fs.writeFile(PROJECTS_FILE, JSON.stringify(filtered, null, 2), 'utf-8')
+    return true
+  } catch (err) {
+    console.error('[Storage] Failed to delete project:', err.message)
+    return false
+  }
+}
+
+// ==========================================
+// 3. Settings Management
+// ==========================================
+export async function getSettings() {
+  try {
+    await initStorage()
+    const content = await fs.readFile(SETTINGS_FILE, 'utf-8')
+    return JSON.parse(content || '{}')
+  } catch (err) {
+    return DEFAULT_SETTINGS
+  }
+}
+
+export async function updateSettings(updates = {}) {
+  try {
+    await initStorage()
+    const current = await getSettings()
+    const merged = { ...current, ...updates, updatedAt: new Date().toISOString() }
+    await fs.writeFile(SETTINGS_FILE, JSON.stringify(merged, null, 2), 'utf-8')
+    return merged
+  } catch (err) {
+    console.error('[Storage] Failed to update settings:', err.message)
+    return null
+  }
+}
+
+// ==========================================
+// 4. Analytics Events Management
+// ==========================================
+export async function recordAnalyticsEvent(event) {
+  try {
+    await initStorage()
+    let events = []
+    try {
+      const content = await fs.readFile(EVENTS_FILE, 'utf-8')
+      events = JSON.parse(content || '[]')
+    } catch {}
+    events.push(event)
+    if (events.length > 10000) {
+      events = events.slice(-10000)
+    }
+    await fs.writeFile(EVENTS_FILE, JSON.stringify(events, null, 2), 'utf-8')
+    return true
+  } catch (err) {
+    console.error('[Storage] Failed to record event:', err.message)
+    return false
+  }
+}
+
+export async function getAnalyticsEvents() {
+  try {
+    await initStorage()
+    const content = await fs.readFile(EVENTS_FILE, 'utf-8')
+    return JSON.parse(content || '[]')
+  } catch {
+    return []
   }
 }

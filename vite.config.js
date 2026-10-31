@@ -6,7 +6,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
-        admin: resolve(import.meta.dirname, 'admin.html')
+        'studio-panel-2026': resolve(import.meta.dirname, 'studio-panel-2026.html')
       }
     }
   },

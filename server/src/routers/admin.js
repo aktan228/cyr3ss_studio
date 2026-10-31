@@ -5,8 +5,13 @@ import {
   updateLead,
   deleteLead,
   getProjects,
-  updateProject
+  createProject,
+  updateProject,
+  deleteProject,
+  getSettings,
+  updateSettings
 } from '../services/storage.js'
+import { getAnalyticsSummary } from '../services/analytics.js'
 import { notifyNewLead } from '../services/telegram.js'
 
 export const adminRouter = express.Router()
@@ -15,54 +20,53 @@ export const adminRouter = express.Router()
 adminRouter.use(requireAdmin)
 
 // ==========================================
-// 1. Dashboard System Statistics
+// 1. Analytics Endpoint (Matches efem-studio)
 // ==========================================
+adminRouter.get('/analytics', async (req, res) => {
+  const timeframe = req.query.timeframe || '30d'
+  const data = await getAnalyticsSummary(timeframe)
+  res.status(200).json({
+    success: true,
+    data
+  })
+})
+
+// Backward compatibility stats
 adminRouter.get('/stats', async (req, res) => {
-  const leads = await getAllLeads()
-  const projects = await getProjects()
-
-  const leadsCount = {
-    total: leads.length,
-    new: leads.filter(l => l.status === 'new').length,
-    read: leads.filter(l => l.status === 'read').length,
-    archived: leads.filter(l => l.status === 'archived').length
-  }
-
-  const memoryUsage = process.memoryUsage()
-
+  const analytics = await getAnalyticsSummary('30d')
   res.status(200).json({
     success: true,
     data: {
       uptime: Math.floor(process.uptime()),
-      leads: leadsCount,
-      projectsCount: projects.length,
-      telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+      leads: {
+        total: analytics.kpi.totalInquiries,
+        new: analytics.kpi.newInquiries
+      },
       system: {
         nodeVersion: process.version,
-        memoryRssMb: Math.round(memoryUsage.rss / 1024 / 1024),
-        heapUsedMb: Math.round(memoryUsage.heapUsed / 1024 / 1024)
+        memoryRssMb: Math.round(process.memoryUsage().rss / 1024 / 1024)
       }
     }
   })
 })
 
 // ==========================================
-// 2. Leads Management
+// 2. Messages / Inquiries (Leads)
 // ==========================================
-// GET /api/admin/leads?status=new&search=alex
-adminRouter.get('/leads', async (req, res) => {
+const handleGetMessages = async (req, res) => {
   const { status, search } = req.query
   const leads = await getAllLeads({ status, search })
-
   res.status(200).json({
     success: true,
     count: leads.length,
     data: leads
   })
-})
+}
 
-// PATCH /api/admin/leads/:ticketId (update status or notes)
-adminRouter.patch('/leads/:ticketId', async (req, res) => {
+adminRouter.get('/messages', handleGetMessages)
+adminRouter.get('/leads', handleGetMessages) // alias
+
+const handleUpdateMessage = async (req, res) => {
   const { ticketId } = req.params
   const { status, notes } = req.body || {}
 
@@ -75,43 +79,31 @@ adminRouter.patch('/leads/:ticketId', async (req, res) => {
   }
 
   const updated = await updateLead(ticketId, updates)
-
   if (!updated) {
-    return res.status(404).json({
-      error: `Заявка с тикетом ${ticketId} не найдена`,
-      status: 404
-    })
+    return res.status(404).json({ error: `Сообщение ${ticketId} не найдено`, status: 404 })
   }
 
-  res.status(200).json({
-    success: true,
-    message: 'Заявка успешно обновлена',
-    data: updated
-  })
-})
+  res.status(200).json({ success: true, message: 'Статус обновлен', data: updated })
+}
 
-// DELETE /api/admin/leads/:ticketId
-adminRouter.delete('/leads/:ticketId', async (req, res) => {
+adminRouter.patch('/messages/:ticketId', handleUpdateMessage)
+adminRouter.patch('/leads/:ticketId', handleUpdateMessage) // alias
+
+const handleDeleteMessage = async (req, res) => {
   const { ticketId } = req.params
   const success = await deleteLead(ticketId)
-
   if (!success) {
-    return res.status(404).json({
-      error: `Заявка с тикетом ${ticketId} не найдена`,
-      status: 404
-    })
+    return res.status(404).json({ error: `Сообщение ${ticketId} не найдено`, status: 404 })
   }
+  res.status(200).json({ success: true, message: `Сообщение ${ticketId} удалено` })
+}
 
-  res.status(200).json({
-    success: true,
-    message: `Заявка ${ticketId} успешно удалена`
-  })
-})
+adminRouter.delete('/messages/:ticketId', handleDeleteMessage)
+adminRouter.delete('/leads/:ticketId', handleDeleteMessage) // alias
 
 // ==========================================
-// 3. Asteroid Projects Management
+// 3. Projects (Portfolio Scaffold)
 // ==========================================
-// GET /api/admin/projects
 adminRouter.get('/projects', async (req, res) => {
   const projects = await getProjects()
   res.status(200).json({
@@ -121,62 +113,71 @@ adminRouter.get('/projects', async (req, res) => {
   })
 })
 
-// PUT /api/admin/projects/:idOrNumber
-adminRouter.put('/projects/:param', async (req, res) => {
-  const { param } = req.params
-  const updates = req.body || {}
-
-  const allowedFields = [
-    'title',
-    'category',
-    'tagline',
-    'description',
-    'techStack',
-    'metrics',
-    'status'
-  ]
-
-  const cleanUpdates = {}
-  for (const field of allowedFields) {
-    if (updates[field] !== undefined) {
-      cleanUpdates[field] = updates[field]
-    }
+adminRouter.post('/projects', async (req, res) => {
+  const project = await createProject(req.body || {})
+  if (!project) {
+    return res.status(400).json({ error: 'Ошибка создания проекта', status: 400 })
   }
+  res.status(201).json({ success: true, data: project })
+})
 
-  const updated = await updateProject(param, cleanUpdates)
-
+adminRouter.put('/projects/:idOrSlug', async (req, res) => {
+  const { idOrSlug } = req.params
+  const updated = await updateProject(idOrSlug, req.body || {})
   if (!updated) {
-    return res.status(404).json({
-      error: `Проект ${param} не найден`,
-      status: 404
-    })
+    return res.status(404).json({ error: `Проект ${idOrSlug} не найден`, status: 404 })
   }
+  res.status(200).json({ success: true, data: updated })
+})
 
+adminRouter.delete('/projects/:idOrSlug', async (req, res) => {
+  const { idOrSlug } = req.params
+  const success = await deleteProject(idOrSlug)
+  if (!success) {
+    return res.status(404).json({ error: `Проект ${idOrSlug} не найден`, status: 404 })
+  }
+  res.status(200).json({ success: true, message: 'Проект удален' })
+})
+
+// ==========================================
+// 4. Studio Settings
+// ==========================================
+adminRouter.get('/settings', async (req, res) => {
+  const settings = await getSettings()
   res.status(200).json({
     success: true,
-    message: 'Параметры астероида успешно обновлены',
+    data: {
+      ...settings,
+      telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID)
+    }
+  })
+})
+
+adminRouter.put('/settings', async (req, res) => {
+  const updated = await updateSettings(req.body || {})
+  res.status(200).json({
+    success: true,
+    message: 'Настройки сохранены',
     data: updated
   })
 })
 
 // ==========================================
-// 4. Test Telegram Ping
+// 5. Test Telegram Ping
 // ==========================================
 adminRouter.post('/test-telegram', async (req, res) => {
   const testLead = {
     ticketId: `TEST-${Date.now().toString().slice(-4)}`,
-    name: 'Admin Test Ping',
+    name: 'CYR3S Admin Ping',
     email: 'admin@cyr3s.com',
     message: 'Тестовое уведомление из панели управления CYR3S Studio',
-    budget: '$0 (Test)',
+    budget: 'N/A',
     timestamp: new Date().toISOString()
   }
 
   const result = await notifyNewLead(testLead)
-
   res.status(200).json({
     success: result.sent,
     details: result
   })
 })
-

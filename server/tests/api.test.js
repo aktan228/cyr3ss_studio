@@ -165,4 +165,29 @@ describe('CYR3S Backend API Suite', () => {
     const updateData = await updateRes.json()
     assert.strictEqual(updateData.data.tagline, 'Updated Autonomous Systems Tagline')
   })
+
+  // 12. Public Analytics Event and Admin Summary
+  test('POST /api/analytics/event accepts event and GET /api/admin/analytics returns metrics', async () => {
+    const eventRes = await fetch(`${BASE_URL}/api/analytics/event`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)',
+        Referer: 'https://www.google.com/'
+      },
+      body: JSON.stringify({
+        type: 'pageview',
+        path: '/#asteroid-1'
+      })
+    })
+    assert.strictEqual(eventRes.status, 204)
+
+    const analyticsRes = await fetch(`${BASE_URL}/api/admin/analytics?timeframe=30d`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    assert.strictEqual(analyticsRes.status, 200)
+    const analyticsData = await analyticsRes.json()
+    assert.ok(analyticsData.data.kpi.pageViews >= 1)
+    assert.ok(Array.isArray(analyticsData.data.dailyMetrics))
+  })
 })
