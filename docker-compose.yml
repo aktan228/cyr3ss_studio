@@ -1,5 +1,8 @@
+name: cyr3s-studio
+
 services:
-  web:
+  frontend:
+    container_name: frontend
     build:
       context: .
       dockerfile: Dockerfile
@@ -12,6 +15,7 @@ services:
       - cyr3s-network
 
   backend:
+    container_name: backend
     build:
       context: ./server
       dockerfile: Dockerfile
