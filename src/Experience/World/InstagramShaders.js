@@ -8,26 +8,58 @@ float noise3(vec3 p) {
     mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z)*2.-1.;
 }
 vec3 flow(vec3 p) { return vec3(noise3(p),noise3(p+17.3),noise3(p+39.1)); }
+// Curl of three scalar potentials: circulating flow instead of radial inflation.
+vec3 curlFlow(vec3 p) {
+  vec3 s=sin(p), c=cos(p);
+  return vec3(-s.x*s.y-c.z*c.x,-s.y*s.z-c.x*c.y,-s.z*s.x-c.y*c.z)*.5;
+}
+vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float stir) {
+  vec3 n=normalize(surfaceNormal);
+  vec3 tangent=normalize(cross(n,abs(n.z)<.9?vec3(0,0,1):vec3(0,1,0)));
+  vec3 bitangent=cross(n,tangent);
+  float id=seed*71.37;
+  // Independent 3–6 second excursions. The envelope and its derivative are
+  // zero at the cycle boundary, so recycling never teleports a particle.
+  float phase=fract(time*(.16+.18*fract(seed*17.31))+seed*13.17);
+  float flight=smoothstep(.62,.77,phase)*(1.-smoothstep(.77,1.,phase));
+  float angle=id+time*(1.6+fract(seed*31.7));
+  vec3 outward=n*(.24+.28*fract(seed*23.71));
+  vec3 orbit=(tangent*cos(angle)+bitangent*sin(angle))*(.10+.08*stir);
+  vec3 p=rest*3.4+vec3(time*.85,-time*.65,time*.5);
+  vec3 agitation=curlFlow(p)*(.045+stir*.065);
+  agitation+=(tangent*sin(time*2.7+id)+bitangent*cos(time*3.1+id*1.7))*.014;
+  return agitation+(outward+orbit)*flight*(1.+stir*.3);
+}
 `;
 
 export const physicsUniforms = /* glsl */`
-uniform sampler2D uRest;
-uniform float uDt, uTime, uActive, uReset;
-uniform vec3 uPointer, uVelocity, uAxis;
+uniform sampler2D uRest, uNormals;
+uniform float uDt, uTime, uActive, uReset, uStir;
+uniform vec3 uPointer, uPointerFrom, uVelocity, uAxis;
 `;
 
 export const velocityShader = physicsUniforms + noise + /* glsl */`
 void main() {
   vec2 uv=gl_FragCoord.xy/resolution.xy;
-  vec3 rest=texture2D(uRest,uv).xyz, off=texture2D(textureOffset,uv).xyz;
+  vec4 anchor=texture2D(uRest,uv);
+  vec3 rest=anchor.xyz, off=texture2D(textureOffset,uv).xyz;
   vec3 vel=texture2D(textureVelocity,uv).xyz;
-  vec3 pos=rest+off, delta=pos-uPointer;
-  vec3 perp=delta-uAxis*dot(delta,uAxis);
-  float dist=length(perp), speed=length(uVelocity);
-  float influence=pow(1.-smoothstep(.16,.72,dist),1.5)*uActive;
-  vec3 direction=normalize(perp/(dist+.0001)+uVelocity/(speed+.0001)*1.25+flow(rest*7.)*.25+vec3(.0001));
-  vec3 force=direction*(22.+min(speed,8.)*9.)+flow(pos*3.+uTime*.6)*min(12.,speed*3.+1.);
-  vel+=(force*influence-off*18.-vel*5.5)*uDt;
+  vec3 pos=rest+livingOffset(rest,texture2D(uNormals,uv).xyz,anchor.w,uTime,uStir)+off;
+  vec3 delta=pos-uPointerFrom;
+  vec3 segment=uPointer-uPointerFrom;
+  delta-=uAxis*dot(delta,uAxis);
+  segment-=uAxis*dot(segment,uAxis);
+  float along=clamp(dot(delta,segment)/max(dot(segment,segment),.000001),0.,1.);
+  vec3 perp=delta-segment*along;
+  float speed=min(length(uVelocity),8.);
+  // A soft, irregular swept brush. A stationary pointer applies no force.
+  float radius=.38+.065*noise3(rest*5.+uTime*.4);
+  float influence=exp(-dot(perp,perp)/(radius*radius))*uActive;
+  vec3 direction=uVelocity/max(length(uVelocity),.0001);
+  vec3 eddy=curlFlow(pos*4.+uTime*.8);
+  vec3 across=cross(uAxis,direction);
+  vec3 force=(direction*12.+across*noise3(rest*8.+uTime)*9.+eddy*19.)*speed;
+  vel+=(force*influence-off*12.-vel*4.8)*uDt;
   vel*=min(1.,12./max(length(vel),.001));
   gl_FragColor=vec4(vel*(1.-uReset),1.);
 }`;
@@ -47,19 +79,18 @@ attribute vec2 aUv;
 attribute vec3 aRest, aNormal;
 attribute float aSeed;
 uniform sampler2D uOffset;
-uniform float uTime, uReveal, uSize, uMotion;
+uniform float uTime, uReveal, uSize, uMotion, uStir;
 varying vec3 vNormal, vMacro;
 varying float vGlow, vSeed;
 void main() {
   vec3 off=texture2D(uOffset,aUv).xyz;
   float assemble=smoothstep(aSeed*.25,.7+aSeed*.3,uReveal);
   vec3 start=vec3(sin(aSeed*91.)*1.8,cos(aSeed*63.)*1.9,cos(aSeed*121.)*1.5);
-  float mask=pow(noise3(aRest*.8+uTime*.04)*.5+.5,1.5);
-  vec3 wobble=flow(aRest*1.4+uTime*.15)*.045*mask*uMotion;
+  vec3 wobble=livingOffset(aRest,aNormal,aSeed,uTime,uStir)*uMotion;
   vec3 center=mix(start,aRest,assemble)+off+wobble;
   vNormal=normalize(normalMatrix*normal);
   vMacro=normalize(normalMatrix*aNormal);
-  vGlow=clamp(length(off)*2.2,0.,1.)+4.*assemble*(1.-assemble);
+  vGlow=min(length(off)*.26,.22)+.65*assemble*(1.-assemble);
   vSeed=aSeed;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5),1.);
 }`;
@@ -77,7 +108,7 @@ void main() {
   vec3 color=vec3(.32,.56,.84)*(.24+macro*micro*.95);
   color+=vec3(.06,.2,.55)*max(0.,dot(normalize(vNormal),fill))*.55;
   color+=vec3(.1,.3,.6)*rim*.2;
-  color=mix(color,vec3(1.5,2.7,4.),clamp(vGlow,0.,1.));
+  color=mix(color,vec3(.65,1.05,1.5),clamp(vGlow,0.,.45));
   color*=.88+vSeed*.24;
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
