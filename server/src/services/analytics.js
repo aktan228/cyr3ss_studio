@@ -83,11 +83,11 @@ export async function getAnalyticsSummary(timeframe = '30d') {
     ? `${((totalLeads / uniqueVisitors) * 100).toFixed(1)}%`
     : '0.0%'
 
-  // Commercial Funnel (Real counts)
+  // Client Lead Funnel (Real counts)
   const funnel = [
     { step: 'Total Page Views', count: pageViews, percentage: 100 },
     { step: 'Unique Visitors', count: uniqueVisitors, percentage: pageViews > 0 ? Math.round((uniqueVisitors / pageViews) * 100) : 0 },
-    { step: 'Inquiries Received', count: totalLeads, percentage: uniqueVisitors > 0 ? Math.round((totalLeads / uniqueVisitors) * 100) : 0 }
+    { step: 'Inbound Client Leads', count: totalLeads, percentage: uniqueVisitors > 0 ? Math.round((totalLeads / uniqueVisitors) * 100) : 0 }
   ]
 
   return {

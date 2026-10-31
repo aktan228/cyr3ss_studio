@@ -211,7 +211,7 @@ function switchNav(navKey, updateUrl = true) {
     analytics: {
       eyebrow: 'CYR3S STUDIO // ANALYTICS',
       title: 'Performance & Traffic',
-      desc: 'Commercial intent, visitor funnel, and audience engagement overview.'
+      desc: 'Visitor traffic, inbound client leads, and audience engagement overview.'
     },
     settings: {
       eyebrow: 'CYR3S STUDIO // CONFIG',
