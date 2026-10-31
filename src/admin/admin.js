@@ -287,12 +287,16 @@ function renderAnalytics(data) {
   // Traffic Sources
   const srcWrap = document.getElementById('analytics-traffic-sources')
   srcWrap.innerHTML = ''
-  data.trafficSources.forEach(s => {
-    const row = document.createElement('div')
-    row.className = 'breakdown-row'
-    row.innerHTML = `<span>${s.source}</span><span class="font-mono text-muted">${s.percentage}% (${s.count})</span>`
-    srcWrap.appendChild(row)
-  })
+  if (!data.trafficSources || data.trafficSources.length === 0) {
+    srcWrap.innerHTML = '<p class="font-mono text-muted" style="font-size: 0.8rem; padding: 12px 0;">No traffic events recorded yet</p>'
+  } else {
+    data.trafficSources.forEach(s => {
+      const row = document.createElement('div')
+      row.className = 'breakdown-row'
+      row.innerHTML = `<span>${s.source}</span><span class="font-mono text-muted">${s.percentage}% (${s.count})</span>`
+      srcWrap.appendChild(row)
+    })
+  }
 
   // Commercial Funnel
   const funnelWrap = document.getElementById('analytics-funnel')
