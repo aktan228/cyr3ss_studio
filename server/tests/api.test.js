@@ -1,11 +1,18 @@
-import { test, describe, before, after } from 'node:test'
+import { test, describe, after } from 'node:test'
 import assert from 'node:assert'
-import http from 'node:http'
+import { server } from '../src/index.js'
 
-const BASE_URL = process.env.TEST_URL || 'http://localhost:8080'
+const BASE_URL = process.env.TEST_URL || 'http://localhost:5000'
 
 describe('CYR3S Backend API Suite', () => {
-  // Test 1: Health check
+  let adminToken = ''
+  let createdTicketId = ''
+
+  after(() => {
+    server.close()
+  })
+
+  // 1. Health check
   test('GET /api/health returns 200 and healthy status', async () => {
     const res = await fetch(`${BASE_URL}/api/health`)
     assert.strictEqual(res.status, 200)
@@ -15,7 +22,7 @@ describe('CYR3S Backend API Suite', () => {
     assert.ok(typeof data.uptime === 'number')
   })
 
-  // Test 2: Projects catalog
+  // 2. Projects catalog
   test('GET /api/projects returns 4 asteroid projects', async () => {
     const res = await fetch(`${BASE_URL}/api/projects`)
     assert.strictEqual(res.status, 200)
@@ -25,7 +32,7 @@ describe('CYR3S Backend API Suite', () => {
     assert.strictEqual(json.data.length, 4)
   })
 
-  // Test 3: Specific asteroid details
+  // 3. Specific asteroid details
   test('GET /api/projects/1 returns ASTEROID 01 details', async () => {
     const res = await fetch(`${BASE_URL}/api/projects/1`)
     assert.strictEqual(res.status, 200)
@@ -35,7 +42,7 @@ describe('CYR3S Backend API Suite', () => {
     assert.strictEqual(json.data.asteroidNumber, 1)
   })
 
-  // Test 4: Validation on invalid contact form
+  // 4. Contact validation
   test('POST /api/contact returns 400 when email is invalid', async () => {
     const res = await fetch(`${BASE_URL}/api/contact`, {
       method: 'POST',
@@ -47,7 +54,7 @@ describe('CYR3S Backend API Suite', () => {
     assert.ok(data.error.includes('email'))
   })
 
-  // Test 5: Successful lead submission
+  // 5. Contact submit
   test('POST /api/contact returns 201 and ticketId on valid data', async () => {
     const res = await fetch(`${BASE_URL}/api/contact`, {
       method: 'POST',
@@ -62,5 +69,100 @@ describe('CYR3S Backend API Suite', () => {
     const data = await res.json()
     assert.strictEqual(data.success, true)
     assert.ok(data.ticketId.startsWith('CYR-'))
+    createdTicketId = data.ticketId
+  })
+
+  // 6. Admin Login Failure
+  test('POST /api/auth/login returns 401 on wrong password', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@cyr3s.com',
+        password: 'wrong-password'
+      })
+    })
+    assert.strictEqual(res.status, 401)
+  })
+
+  // 7. Admin Login Success
+  test('POST /api/auth/login returns 200 and JWT on valid credentials', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@cyr3s.com',
+        password: 'admin'
+      })
+    })
+    assert.strictEqual(res.status, 200)
+    const data = await res.json()
+    assert.strictEqual(data.success, true)
+    assert.ok(data.token)
+    assert.strictEqual(data.user.email, 'admin@cyr3s.com')
+    adminToken = data.token
+  })
+
+  // 8. Protected route with token (GET /api/auth/me)
+  test('GET /api/auth/me returns admin user info', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    assert.strictEqual(res.status, 200)
+    const data = await res.json()
+    assert.strictEqual(data.user.email, 'admin@cyr3s.com')
+  })
+
+  // 9. Admin Stats
+  test('GET /api/admin/stats returns dashboard statistics', async () => {
+    const res = await fetch(`${BASE_URL}/api/admin/stats`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    assert.strictEqual(res.status, 200)
+    const data = await res.json()
+    assert.strictEqual(data.success, true)
+    assert.ok(typeof data.data.uptime === 'number')
+    assert.ok(typeof data.data.leads.total === 'number')
+  })
+
+  // 10. Admin Leads filter and update
+  test('GET /api/admin/leads and PATCH /api/admin/leads/:ticketId updates status', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/admin/leads`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    assert.strictEqual(listRes.status, 200)
+    const listData = await listRes.json()
+    assert.ok(Array.isArray(listData.data))
+
+    if (createdTicketId) {
+      const updateRes = await fetch(`${BASE_URL}/api/admin/leads/${createdTicketId}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: 'read' })
+      })
+      assert.strictEqual(updateRes.status, 200)
+      const updateData = await updateRes.json()
+      assert.strictEqual(updateData.data.status, 'read')
+    }
+  })
+
+  // 11. Admin Projects update
+  test('PUT /api/admin/projects/1 updates asteroid project', async () => {
+    const updateRes = await fetch(`${BASE_URL}/api/admin/projects/1`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        tagline: 'Updated Autonomous Systems Tagline'
+      })
+    })
+    assert.strictEqual(updateRes.status, 200)
+    const updateData = await updateRes.json()
+    assert.strictEqual(updateData.data.tagline, 'Updated Autonomous Systems Tagline')
   })
 })

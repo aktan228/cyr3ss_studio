@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CYR3S — Studio Control Hub</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/admin/admin.css" />
+</head>
+<body>
+
+  <!-- Screen 1: Login -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <p class="brand-eyebrow">CYR3S.COM / SECURE ACCESS</p>
+      <h1 class="login-title">Studio Control Hub</h1>
+      <div id="login-alert" class="alert-box" hidden></div>
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="login-email">ADMIN EMAIL</label>
+          <input class="form-input" type="email" id="login-email" value="admin@cyr3s.com" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">PASSWORD</label>
+          <input class="form-input" type="password" id="login-password" value="admin" required autocomplete="current-password" />
+        </div>
+        <button id="login-btn" class="btn-primary" type="submit">ACCESS CONTROL HUB</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Screen 2: Admin Dashboard Layout -->
+  <div id="admin-layout" class="admin-layout" hidden>
+    <header class="admin-header">
+      <div class="header-left">
+        <a class="header-logo" href="/admin.html">CYR3S // CONTROL</a>
+        <span class="header-tag">SYSTEM v1.2</span>
+      </div>
+      <div class="header-right">
+        <span id="user-email" class="user-email">admin@cyr3s.com</span>
+        <button id="logout-btn" class="btn-secondary" type="button">LOGOUT</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="admin-tabs-bar">
+      <button class="tab-btn active" data-tab="leads" type="button">
+        INBOX LEADS <span id="leads-badge" class="tab-pill" hidden>0</span>
+      </button>
+      <button class="tab-btn" data-tab="projects" type="button">ASTEROID SHOWCASE</button>
+      <button class="tab-btn" data-tab="system" type="button">SYSTEM & TELEGRAM</button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="admin-main">
+      <!-- Tab 1: Leads Inbox -->
+      <section id="tab-leads">
+        <div class="leads-toolbar">
+          <div class="search-box">
+            <input id="search-input" class="form-input font-mono" type="text" placeholder="Search by name, email, ticket..." />
+          </div>
+          <div class="filter-pills">
+            <button class="filter-pill active" data-status="all" type="button">ALL</button>
+            <button class="filter-pill" data-status="new" type="button">NEW</button>
+            <button class="filter-pill" data-status="read" type="button">READ</button>
+            <button class="filter-pill" data-status="archived" type="button">ARCHIVED</button>
+          </div>
+        </div>
+
+        <div class="leads-card">
+          <table class="leads-table">
+            <thead>
+              <tr>
+                <th>TICKET</th>
+                <th>CLIENT</th>
+                <th>BUDGET</th>
+                <th>MESSAGE</th>
+                <th>STATUS</th>
+                <th>DATE</th>
+              </tr>
+            </thead>
+            <tbody id="leads-tbody"></tbody>
+          </table>
+          <div id="leads-empty" class="empty-state" hidden>Входящих заявок не найдено</div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Projects Showcase -->
+      <section id="tab-projects" hidden>
+        <div class="leads-toolbar">
+          <div>
+            <h2 style="font-size: 1.25rem; font-weight: 700;">EXPLORE Asteroids Catalog</h2>
+            <p class="text-muted" style="font-size: 0.85rem; margin-top: 4px;">Данные, которые отображаются на 4 астероидах при взаимодействии с сайтом.</p>
+          </div>
+        </div>
+        <div id="projects-grid" class="projects-grid"></div>
+      </section>
+
+      <!-- Tab 3: System & Telegram -->
+      <section id="tab-system" hidden>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">TOTAL LEADS</div>
+            <div id="stat-total-leads" class="stat-value text-cyan">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">NEW UNREAD</div>
+            <div id="stat-new-leads" class="stat-value text-cyan">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">SERVER UPTIME</div>
+            <div id="stat-uptime" class="stat-value">0 мин</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">NODE MEMORY (RSS)</div>
+            <div id="stat-ram" class="stat-value">0 MB</div>
+          </div>
+        </div>
+
+        <div class="stat-card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <h3 style="font-size: 1.1rem; margin-bottom: 4px;">Telegram Lead Notifications</h3>
+              <p class="text-muted" style="font-size: 0.85rem;">Мгновенная доставка заявок клиентов в рабочий чат студии.</p>
+            </div>
+            <span id="stat-tg-status" class="badge badge-archived">CHECKING...</span>
+          </div>
+          <div style="margin-top: 16px;">
+            <button id="btn-test-tg" class="btn-secondary" type="button">SEND TEST NOTIFICATION ↗</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Lead Details Drawer -->
+  <div id="lead-modal" class="modal-overlay" hidden>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <span class="brand-eyebrow">LEAD DETAILS</span>
+          <h2 id="modal-ticket" class="modal-title font-mono text-cyan">CYR-000000</h2>
+        </div>
+        <button id="modal-close" class="btn-close" type="button">✕</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px;">
+        <div>
+          <div class="form-label">Client Name</div>
+          <div id="modal-name" class="font-mono" style="font-size: 0.95rem;"></div>
+        </div>
+        <div>
+          <div class="form-label">Email Address</div>
+          <div id="modal-email" class="font-mono text-cyan" style="font-size: 0.95rem;"></div>
+        </div>
+        <div>
+          <div class="form-label">Estimated Budget</div>
+          <div id="modal-budget" class="font-mono" style="font-size: 0.95rem;"></div>
+        </div>
+        <div>
+          <div class="form-label">Received At</div>
+          <div id="modal-date" class="font-mono text-muted" style="font-size: 0.85rem;"></div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Status</div>
+        <span id="modal-status" class="badge badge-new"></span>
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Project Inquiry / Message</div>
+        <div id="modal-message" style="background: var(--bg-input); padding: 16px; border-radius: 6px; border: 1px solid var(--border); font-size: 0.95rem; line-height: 1.6; white-space: pre-wrap;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-delete-lead" class="btn-danger" type="button">DELETE</button>
+        <button id="btn-mark-archived" class="btn-secondary" type="button">ARCHIVE</button>
+        <button id="btn-mark-read" class="btn-secondary" type="button" style="border-color: var(--cyan); color: var(--cyan);">MARK AS READ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Project -->
+  <div id="project-modal" class="modal-overlay" hidden>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <span class="brand-eyebrow">EDIT ASTEROID</span>
+          <h2 id="project-modal-code" class="modal-title font-mono text-cyan">ASTEROID 01</h2>
+        </div>
+        <button id="project-modal-close" class="btn-close" type="button">✕</button>
+      </div>
+
+      <form id="project-form">
+        <div class="form-group">
+          <label class="form-label" for="proj-title">TITLE</label>
+          <input class="form-input" id="proj-title" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="proj-category">CATEGORY</label>
+          <input class="form-input" id="proj-category" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="proj-tagline">TAGLINE (SHORT SUMMARY)</label>
+          <input class="form-input" id="proj-tagline" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="proj-description">FULL DESCRIPTION</label>
+          <textarea class="form-textarea" id="proj-description" rows="3" required></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="proj-tech">TECH STACK (COMMA SEPARATED)</label>
+          <input class="form-input font-mono" id="proj-tech" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="proj-status">STATUS</label>
+          <select class="form-select" id="proj-status">
+            <option value="active">Active</option>
+            <option value="experimental">Experimental</option>
+            <option value="archived">Archived</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-primary" type="submit">SAVE CHANGES</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/src/admin/admin.js"></script>
+</body>
+</html>
+

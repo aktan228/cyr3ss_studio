@@ -1,8 +1,8 @@
 # CYR3S Studio — API Contract & Architecture Specification
 
-**Status:** Approved & Active (v1.1.0)  
+**Status:** Approved & Active (v1.2.0)  
 **Backend Lead:** CYR3S Backend Team  
-**Last Updated:** 2026-10-24  
+**Last Updated:** 2026-10-31  
 
 ---
 
@@ -10,6 +10,9 @@
 
 ```
 [ Browser / Client ]
+        │
+        ├─ (Main 3D Site: / or /index.html)
+        ├─ (Admin Panel:  /admin or /admin.html)
         │
         ├─ (Local Dev : 5173 via Vite Proxy /api) ───┐
         │                                            │
@@ -21,134 +24,107 @@
                       ▼
          [ Node.js API (backend:5000) ]
                       │
-          ┌───────────┴───────────┐
-          ▼                       ▼
-   [ JSON Storage ]       [ Telegram Bot ]
-    (leads.json)          (Instant Alerts)
+          ┌───────────┼───────────┐
+          ▼           ▼           ▼
+   [ JSON Storage ] [ Auth / JWT ] [ Telegram Bot ]
+   (leads, projects) (bcryptjs)     (Instant Alerts)
 ```
 
 - **Production:** Вся входящая статика и запросы к `/api/*` проходят через единую точку входа — **Nginx** (порт `8080`). Порт бэкенда `5000` закрыт от внешней сети и доступен только внутри изолированной docker-сети `cyr3s-network`.
-- **Local Development:** Фронтенд запускается через Vite (`npm run dev` на `localhost:5173`), который автоматически проксирует все вызовы `/api/*` на `http://localhost:5000`. CORS настроен для прозрачной работы.
+- **Local Development:** Фронтенд запускается через Vite (`npm run dev` на `localhost:5173`), который автоматически проксирует все вызовы `/api/*` на `http://localhost:5000`.
 
 ---
 
-## 2. Спецификация активных эндпоинтов (Active Endpoints)
+## 2. Спецификация активных эндпоинтов (Endpoints)
 
-### 2.1. System Health Check
-Проверка доступности, времени непрерывной работы и версии серверного ядра.
+### 2.1. Публичные эндпоинты (Public)
 
-- **Method:** `GET`
-- **Route:** `/api/health`
-- **Rate Limit:** 200 req / 15 min
+#### GET `/api/health`
+- **Описание:** Проверка доступности, времени непрерывной работы и версии серверного ядра.
+- **Rate Limit:** 300 req / 15 min
 
-#### Response: `200 OK`
-```json
-{
-  "status": "healthy",
-  "service": "cyr3s-backend",
-  "version": "1.1.0",
-  "timestamp": "2026-10-24T15:20:00.000Z",
-  "uptime": 128,
-  "environment": "production"
-}
-```
+#### GET `/api/projects`
+- **Описание:** Список всех 4 направлений/астероидов студии для кнопки `EXPLORE`.
+
+#### GET `/api/projects/:idOrNumber`
+- **Описание:** Получение деталей конкретного астероида (например, `/api/projects/1` или `/api/projects/ice-labs-experimental`).
+
+#### POST `/api/contact`
+- **Описание:** Приём и валидация коммерческих заявок, персистентное сохранение и отправка Telegram-уведомлений.
+- **Rate Limit:** 10 submissions / 15 min per IP.
+- **Payload:** `{ "name": "Alex", "email": "alex@studio.io", "message": "Inquiry text", "budget": "$10k" }`
 
 ---
 
-### 2.2. Projects & Asteroids Catalog (Для кнопки EXPLORE)
-Возвращает каталог направлений/проектов, привязанных к 4 астероидам в сцене.
+### 2.2. Аутентификация (Auth)
 
-- **Method:** `GET`
-- **Routes:** 
-  - `GET /api/projects` — список всех 4 направлений.
-  - `GET /api/projects/:idOrNumber` — детальная информация по номеру (1, 2, 3, 4) или ID (`asteroid-01`).
-
-#### Response: `200 OK`
-```json
-{
-  "success": true,
-  "data": {
-    "id": "ai-autonomous-systems",
-    "asteroidNumber": 1,
-    "code": "ASTEROID 01",
-    "title": "Autonomous Systems & AI Infrastructure",
-    "category": "Artificial Intelligence",
-    "tagline": "Self-governing agentic workflows and neural backend pipelines.",
-    "description": "We architect and deploy autonomous digital agents and neural pipelines.",
-    "techStack": ["Python", "FastAPI", "PyTorch", "Redis", "PostgreSQL"],
-    "metrics": {
-      "latency": "< 45ms",
-      "uptime": "99.98%"
-    },
-    "status": "active"
+#### POST `/api/auth/login`
+- **Описание:** Авторизация администратора, выдача JWT токена.
+- **Rate Limit:** 10 attempts / 15 min.
+- **Request Body:**
+  ```json
+  {
+    "email": "admin@cyr3s.com",
+    "password": "admin"
   }
-}
-```
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "email": "admin@cyr3s.com",
+      "role": "admin"
+    }
+  }
+  ```
+
+#### GET `/api/auth/me`
+- **Headers:** `Authorization: Bearer <token>`
+- **Response `200 OK`:** Информация о текущей сессии администратора.
 
 ---
 
-### 2.3. Приём заявок клиентов (Contact & Lead Intake)
-Приём и валидация коммерческих заявок, сохранение в хранилище и отправка уведомлений.
+### 2.3. Панель управления (Admin Protected: `Authorization: Bearer <token>`)
 
-- **Method:** `POST`
-- **Route:** `/api/contact`
-- **Rate Limit:** 10 submissions / 15 min per IP (Anti-Spam)
-- **Headers:** `Content-Type: application/json`
+#### GET `/api/admin/stats`
+- **Описание:** Статистика системы: аптайм, количество заявок (всего, новые, прочитанные, архивированные), использование памяти Node.js, статус Telegram.
 
-#### Request Body:
-```json
-{
-  "name": "Alex",
-  "email": "alex@studio.io",
-  "message": "We need an interactive 3D WebGL website",
-  "budget": "$10k - $25k"
-}
-```
+#### GET `/api/admin/leads?status=new&search=alex`
+- **Описание:** Список входящих заявок с поддержкой фильтрации по статусу (`new`, `read`, `archived`) и поисковой строки.
 
-#### Response: `201 Created`
-```json
-{
-  "success": true,
-  "message": "Заявка успешно принята",
-  "ticketId": "CYR-482829",
-  "timestamp": "2026-10-24T15:08:02.829Z"
-}
-```
+#### PATCH `/api/admin/leads/:ticketId`
+- **Описание:** Обновление статуса заявки (`new` -> `read` / `archived`) или внутренних заметок.
+- **Payload:** `{ "status": "read" }`
 
-#### Response: `400 Bad Request` (Ошибки валидации)
-```json
-{
-  "error": "Укажите корректный email адрес",
-  "field": "email",
-  "status": 400
-}
-```
+#### DELETE `/api/admin/leads/:ticketId`
+- **Описание:** Удаление заявки из базы.
+
+#### GET `/api/admin/projects`
+- **Описание:** Полный список проектов для управления в админ-панели.
+
+#### PUT `/api/admin/projects/:idOrNumber`
+- **Описание:** Обновление контента астероида (title, category, tagline, description, techStack, status). Сохраняется персистентно в `server/data/projects.json`.
+
+#### POST `/api/admin/test-telegram`
+- **Описание:** Отправка тестового уведомления в Telegram-чат для проверки валидности токенов в `.env`.
 
 ---
 
-## 3. Серверные сервисы
+## 3. Как расширять API (Developer Guide)
 
-1. **Storage (`server/src/services/storage.js`):**
-   - Все заявки персистентно сохраняются в `server/data/leads.json`.
-   - Заявки не теряются при перезапусках сервера.
-2. **Telegram Notifications (`server/src/services/telegram.js`):**
-   - При наличии `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в `.env` отправляет красивое Markdown-уведомление в командный чат.
-   - Если переменные не заданы, аккуратно логирует заявку в консоль без сбоев.
-3. **Rate Limiting (`express-rate-limit`):**
-   - Защита от спамеров и ботов (10 заявок в 15 минут с одного IP).
-
----
-
-## 4. Автоматизированные тесты (Automated Tests)
-
-В проект включен встроенный тестовый сьют:
-```bash
-cd server
-npm test
-```
-Покрывает проверку:
-- `GET /api/health`
-- `GET /api/projects`
-- `GET /api/projects/:id`
-- Валидацию некорректных данных на `POST /api/contact`
-- Успешное создание заявки и генерацию `ticketId`.
+Чтобы добавить новый модуль (например, загрузка файлов или блог):
+1. **В бэкенде:**
+   - Создайте роутер в `server/src/routers/yourRouter.js`.
+   - Если требуется авторизация — добавьте middleware `requireAdmin`.
+   - Подключите роутер в `server/src/index.js`: `app.use('/api/your-module', yourRouter)`.
+2. **В API-клиенте админки:**
+   - Добавьте функцию в `src/admin/adminApi.js`:
+     ```javascript
+     export async function getCustomData() {
+       return request('/your-module')
+     }
+     ```
+3. **В тестах:**
+   - Добавьте проверку в `server/tests/api.test.js` и запустите `npm test`.
