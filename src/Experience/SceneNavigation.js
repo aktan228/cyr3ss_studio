@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { createJourneyPath, journeyPose, arrivalDistance, VISIT_STOPS } from './JourneyPath.js'
+import { createJourneyPath, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -117,7 +117,7 @@ export default class SceneNavigation {
   resize() {
     if (!this.route) return
     const camera = this.experience.camera, distance = arrivalDistance(camera)
-    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(this.route.approachDirections[index], distance))
+    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(arrivalDirection(index,this.route.approachDirections[index],this.route.up), distance))
     const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
     if (stop > 0) {
       camera.distance = distance

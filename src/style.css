@@ -364,28 +364,4 @@ body.scene-ready #app { visibility: visible; }
 .holo-explore:focus-visible { outline: 2px solid #86d3ff; outline-offset: -4px; }
 @media (max-width: 679px) { .holo-title { font-size: 15px; } }
 
-.instagram-contact {
-  position: fixed; z-index: 12; left: 50%; bottom: clamp(34px, 7vh, 76px);
-  transform: translateX(-50%); text-align: center; color: #c4d9f3;
-  pointer-events: none; font-family: 'Space Grotesk', sans-serif;
-}
-.instagram-contact[hidden] { display: none; }
-.instagram-eyebrow { margin: 0 0 10px; font-size: 9px; letter-spacing: .3em; color: #7c95b6; }
-.instagram-link { display: inline-flex; align-items: center; gap: 30px; padding: 12px 22px; pointer-events: auto;
-  border: 1px solid #6dacf74d; background: #020b196b; backdrop-filter: blur(8px); color: #e5f0ff;
-  text-decoration: none; font-size: 13px; letter-spacing: .22em; transition: border-color .2s, background .2s;
-}
-.instagram-link:hover, .instagram-link:focus-visible { border-color: #80bdff; background: #102746c9; outline: 2px solid #80bdff; outline-offset: 4px; }
-.instagram-handle { margin: 10px 0 0; font-size: 10px; letter-spacing: .08em; color: #8da7c8; }
-.instagram-interaction { margin: 16px 0 0; white-space: nowrap; font-size: 8px; letter-spacing: .13em; color: #71829a; }
-body[data-world='socials'] .scroll-hint { right: 32px; left: auto; transform: none; }
-@media (max-width: 680px) {
-  .instagram-contact { bottom: 10vh; }
-  .instagram-link { font-size: 12px; padding: 14px 22px; }
-  .instagram-interaction { font-size: 7px; }
-}
-@media (max-height: 500px) {
-  .instagram-contact { left: auto; right: 24px; bottom: 24px; transform: none; }
-  .instagram-interaction { display: none; }
-}
-@media (prefers-reduced-motion: reduce) { .instagram-interaction { display: none; } }
+body[data-world='socials'] .scroll-hint { display: none; }

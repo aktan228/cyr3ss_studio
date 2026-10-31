@@ -8,6 +8,10 @@ export function arrivalDistance(camera) {
   return Math.max(4.4, 1.5 / (Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
 }
 
+export function arrivalDirection(index,approach,up) {
+  return index===4?approach.clone().multiplyScalar(Math.cos(.07)).addScaledVector(up,Math.sin(.07)).normalize():approach.clone()
+}
+
 export function createJourneyPath(camera) {
   const start = camera.instance.position.clone()
   const direction = start.clone().sub(camera.focus).normalize()
@@ -35,7 +39,7 @@ export function createJourneyPath(camera) {
     up.clone().multiplyScalar(-extent),
   ]
   const distance = arrivalDistance(camera)
-  const positions = [start, start.clone(), ...targets.map((target, index) => target.clone().addScaledVector(approachDirections[index], distance))]
+  const positions = [start, start.clone(), ...targets.map((target, index) => target.clone().addScaledVector(arrivalDirection(index,approachDirections[index],up), distance))]
   const focuses = [new THREE.Vector3(), new THREE.Vector3(), ...targets.map(target => target.clone())]
   return { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
 }

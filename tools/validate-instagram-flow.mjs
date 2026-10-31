@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import InstagramHologram from '../src/Experience/World/InstagramHologram.js'
+import InstagramHologram, { instagramFlowPulse } from '../src/Experience/World/InstagramHologram.js'
+
+for(const time of [0,1,4.9,11,12,15.99,16,20.9]) assert.equal(instagramFlowPulse(time),0,'The original shape has a quiet interval')
+for(const time of [7,8,9,23,24]) assert.equal(instagramFlowPulse(time),1,'Fluid episodes reach full strength')
+for(let t=0;t<48;t+=.01) {
+  const value=instagramFlowPulse(t)
+  assert.ok(value>=0 && value<=1)
+  assert.ok(Math.abs(instagramFlowPulse(t+.001)-value)<.001,'Fluid motion must fade continuously')
+}
 
 class Events {
   handlers = new Map()
   addEventListener(name, fn) { this.handlers.set(name, fn) }
   removeEventListener(name) { this.handlers.delete(name) }
 }
-const canvas = new Events(), win = new Events(), contact = { hidden: true }
+const canvas = new Events(), win = new Events()
 globalThis.window = win
-globalThis.document = { hidden: false, querySelector: () => contact }
+globalThis.document = { hidden: false, querySelector: () => null }
 const preference = { matches: false }
 globalThis.matchMedia = () => preference
 const camera = new THREE.PerspectiveCamera(45, 1280 / 800, .1, 100)
@@ -22,17 +30,26 @@ const e = {
 }
 const h = new InstagramHologram(e)
 h.update()
+assert.equal(h.isInteractive(),false,'Interaction waits until installation assembly completes')
+assert.equal(h.particles.visible,false,'The icon is hidden while the floor starts assembling')
+for(let i=0;i<130;i++) h.update()
 assert.equal(h.gpu, undefined, 'The icon remains available without float render targets')
 assert.equal(h.geometry.instanceCount, 192 * 192)
-assert.equal(contact.hidden, false)
+assert.equal(h.isInteractive(),true)
+assert.equal(h.uniforms.uParticleVelocity.value,h.zeroTexture,'Fallback has a valid zero velocity sampler')
 const seeds=h.geometry.getAttribute('aSeed'), normals=h.geometry.getAttribute('aNormal')
 for(let i=0;i<h.count;i++) {
   assert.equal(h.restTexture.image.data[i*4+3],seeds.getX(i),'Physics and visible flights share the same particle phase')
   for(let axis=0;axis<3;axis++) assert.equal(h.normalTexture.image.data[i*4+axis],normals.array[i*3+axis])
 }
 const initialRotation=h.rotation
+const previousTime=h.uniforms.uTime.value
+const previousFlow=h.uniforms.uFlow.value
 h.update()
-assert.ok(Math.abs((h.rotation-initialRotation)/.016-.32)<1e-9,'Automatic rotation completes a turn in approximately 20 seconds')
+assert.equal(h.uniforms.uPreviousTime.value,previousTime,'Colour calculation receives the previous deformation time')
+assert.equal(h.uniforms.uPreviousFlow.value,previousFlow,'Transition glow receives the previous shape amount')
+assert.equal(h.uniforms.uFrameDt.value,.016)
+assert.ok(Math.abs((h.rotation-initialRotation)/.016-.48)<1e-9,'Auto rotation completes a turn in about 13 seconds')
 let steps = 0, disposed = false
 h.gpu = { compute() { steps++ }, getCurrentRenderTarget() { return { texture: h.zeroTexture } }, dispose() { disposed = true } }
 h.physics = Object.fromEntries(['uReset', 'uActive', 'uDt'].map(k => [k, { value: 0 }]))
@@ -41,6 +58,7 @@ const move = (x, y) => h.onMove({ clientX: x, clientY: y, target: canvas, pointe
 move(720, 350)
 h.update()
 assert.ok(h.physics.uVelocity.value.length() < 1e-9, 'Entering the canvas cannot generate an impulse')
+assert.equal(h.uniforms.uParticleVelocity.value,h.zeroTexture,'Rendered speed receives the compute output texture')
 for (let i = 0; i < 300; i++) h.update()
 assert.ok(h.rotation > .5, 'Auto rotation is running during the stationary pointer test')
 assert.ok(h.physics.uVelocity.value.length() < 1e-9, 'Rotation under a stationary pointer cannot sustain a hole')
@@ -50,10 +68,11 @@ assert.ok(h.physics.uVelocity.value.length() > 0, 'A moving pointer pushes parti
 assert.ok(h.physics.uPointer.value.distanceTo(h.physics.uPointerFrom.value) > 0, 'The brush sweeps the path between frames')
 for (let i = 0; i < 180; i++) h.update()
 assert.ok(h.physics.uVelocity.value.length() < 1e-8, 'The brush settles after the pointer stops')
+const quietStir=h.stir
 h.onDown({ clientX: 800, clientY: 370, target: canvas, pointerId: 1, button: 0 })
 move(900, 370)
 h.update()
-assert.ok(h.stir > .1, 'Dragging increases internal mixing')
+assert.ok(h.stir > quietStir+.05, 'Dragging increases internal mixing above the quiet baseline')
 h.onLeave()
 h.update()
 assert.equal(h.drag, null)
@@ -65,6 +84,7 @@ h.update()
 assert.equal(h.physics.uReset.value, 1)
 assert.equal(h.uniforms.uMotion.value, 0)
 assert.equal(h.uniforms.uStir.value, 0)
+assert.equal(h.uniforms.uFlow.value, 0)
 assert.equal(h.clock, clock)
 const resetSteps = steps
 h.update()
@@ -77,10 +97,23 @@ h.update()
 assert.equal(steps, hiddenSteps)
 assert.equal(h.pointerReady, false)
 document.hidden = false
+preference.matches=true
+e.navigation.progress=1
+h.assembly=0
+h.update()
+assert.equal(h.assembly,1,'Reduced motion presents the complete installation immediately')
+assert.equal(h.reveal,1)
+e.navigation.progress=.9
+h.update()
+assert.equal(h.assembly,0,'Reduced motion removes the installation immediately on departure')
+preference.matches=false
+e.navigation.progress=1
+for(let i=0;i<130;i++)h.update()
 e.navigation.progress = 0
 h.update()
+for(let i=0;i<130;i++)h.update()
 assert.equal(h.group.visible, false)
-assert.equal(contact.hidden, true)
+assert.equal(h.isInteractive(),false)
 let normalsDisposed=false
 h.normalTexture.addEventListener('dispose',()=>{normalsDisposed=true})
 h.destroy()
