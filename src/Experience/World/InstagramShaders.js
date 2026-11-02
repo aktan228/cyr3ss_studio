@@ -108,27 +108,32 @@ attribute vec2 aUv;
 attribute vec3 aRest, aNormal;
 attribute float aSeed;
 uniform sampler2D uOffset, uParticleVelocity;
-uniform float uTime, uReveal, uSize, uMotion, uStir, uFlow;
+uniform float uTime, uReveal, uMorph, uSize, uMotion, uStir, uFlow;
 uniform float uPreviousTime, uPreviousFlow, uPreviousStir, uFrameDt;
 varying vec3 vNormal, vMacro, vRest;
 varying float vGlow, vSeed, vSpeed;
 void main() {
   vec3 off=texture2D(uOffset,aUv).xyz;
-  float assemble=smoothstep(aSeed*.25,.7+aSeed*.3,uReveal);
-  vec3 start=vec3(sin(aSeed*91.)*1.8,cos(aSeed*63.)*1.9,cos(aSeed*121.)*1.5);
+  float assemble=smoothstep(aSeed*.18,.78+aSeed*.22,uMorph);
+  float azimuth=aSeed*6.283185+uTime*.45*uMotion;
+  float latitude=aUv.y*2.-1.;
+  float ring=sqrt(max(0.,1.-latitude*latitude));
+  vec3 radial=vec3(cos(azimuth)*ring,latitude,sin(azimuth)*ring);
+  float charge=noise3(radial*5.+uTime*.8*uMotion);
+  vec3 start=radial*(.88+charge*.13+sin(aSeed*71.+uTime*4.*uMotion)*.05);
   vec3 wobble=livingOffset(aRest,aNormal,aSeed,uTime,uStir,uFlow)*uMotion;
   vec3 previousWobble=livingOffset(aRest,aNormal,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
   vec3 deformationVelocity=(wobble-previousWobble)/max(uFrameDt,.001);
   vec3 velocity=texture2D(uParticleVelocity,aUv).xyz+deformationVelocity;
   vSpeed=smoothstep(.025,.8,length(velocity))*uMotion;
-  vec3 center=mix(start,aRest,assemble)+off+wobble;
+  vec3 center=mix(start,aRest,assemble)+(off+wobble)*assemble;
   vNormal=normalize(normalMatrix*normal);
-  vMacro=normalize(normalMatrix*aNormal);
+  vMacro=normalize(normalMatrix*mix(radial,aNormal,assemble));
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
-  vGlow=min(length(off)*.18,.2)+1.6*assemble*(1.-assemble)+changing*(.18+vSpeed*.45)*vortexMask(aRest,uTime);
+  vGlow=(1.-assemble)*(.45+.3*sin(aSeed*93.+uTime*6.*uMotion))+min(length(off)*.18,.2)+1.6*assemble*(1.-assemble)+changing*(.18+vSpeed*.45)*vortexMask(aRest,uTime);
   vSeed=aSeed;
   vRest=aRest;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5),1.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*smoothstep(0.,.25,uReveal),1.);
 }`;
 
 export const particleFragment = /* glsl */`
@@ -157,10 +162,13 @@ void main() {
 
 export const shellVertex = /* glsl */`
 attribute vec3 aBary;
-uniform float uTime,uMotion;
+uniform float uTime,uMotion,uShell;
 varying vec3 vPosition,vBary;
 void main(){
   vec3 p=position;
+  float section=smoothstep(0.,1.,uShell);
+  p.xz*=mix(.08,1.,section);
+  p.y*=mix(.05,1.,section);
   float breath=sin(p.y*1.35+uTime*.45)+sin(p.x*1.1+p.z*.8-uTime*.33)*.45;
   p.xz*=1.+breath*.025*uMotion;
   // Continuous waves deform the mesh itself, with no angular seam.

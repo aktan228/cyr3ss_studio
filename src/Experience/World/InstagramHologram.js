@@ -4,8 +4,7 @@ import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
 
 import InstagramInstallation from './InstagramInstallation.js'
-import InstagramPlanetSurface from './InstagramPlanetSurface.js'
-import InstagramFloatingPlatform from './InstagramFloatingPlatform.js'
+import EnergyOrb from './EnergyOrb.js'
 
 export const INSTAGRAM_ROTATION_SPEED=.48
 
@@ -57,12 +56,13 @@ export default class InstagramHologram {
     this.experience=experience
     this.group=new THREE.Group(); this.group.name='Instagram_Hologram'; this.group.visible=false
     this.group.scale.setScalar(.72)
+    this.baseQuaternion=new THREE.Quaternion()
     this.model=new THREE.Group(); this.group.add(this.model); experience.scene.add(this.group)
     this.preference=matchMedia('(prefers-reduced-motion: reduce)')
-    this.assembly=0; this.clock=0; this.reveal=0; this.rotation=0; this.drag=null; this.pointerInside=false
+    this.assembly=0; this.morph=0; this.clock=0; this.reveal=0; this.rotation=0; this.drag=null; this.pointerInside=false
     this.pointer=new THREE.Vector2(); this.hit=new THREE.Vector3(); this.previous=new THREE.Vector3()
     this.pointerWorld=new THREE.Vector3(); this.worldScale=new THREE.Vector3()
-    this.previousRotation=0; this.stir=0
+    this.previousRotation=0; this.stir=0; this.logoRoll=0
     this.raycaster=new THREE.Raycaster(); this.plane=new THREE.Plane()
     this.center=new THREE.Vector3(); this.axis=new THREE.Vector3(); this.inverse=new THREE.Quaternion()
     this.onMove=e=>{
@@ -70,6 +70,7 @@ export default class InstagramHologram {
       this.pointerInside=e.target===experience.canvas
       if(this.drag?.id===e.pointerId) {
         this.rotation+=(e.clientX-this.drag.x)*.008
+        this.logoRoll+=(e.clientX-this.drag.x)*.008
         this.drag.x=e.clientX
       }
     }
@@ -91,7 +92,8 @@ export default class InstagramHologram {
 
   setTarget(target,approach,up) {
     this.group.position.copy(target)
-    this.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(approach,new THREE.Vector3(),up))
+    this.baseQuaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(approach,new THREE.Vector3(),up))
+    this.group.quaternion.copy(this.baseQuaternion)
   }
 
   initialize() {
@@ -107,7 +109,7 @@ export default class InstagramHologram {
     this.restTexture=new THREE.DataTexture(rest,side,side,THREE.RGBAFormat,THREE.FloatType);this.restTexture.needsUpdate=true
     this.normalTexture=new THREE.DataTexture(surfaceNormals,side,side,THREE.RGBAFormat,THREE.FloatType);this.normalTexture.needsUpdate=true
     this.zeroTexture=new THREE.DataTexture(new Uint8Array(4),1,1);this.zeroTexture.needsUpdate=true
-    this.uniforms={uTime:{value:0},uReveal:{value:0},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:side===192?.012:.021},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
+    this.uniforms={uTime:{value:0},uReveal:{value:0},uMorph:{value:0},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:side===192?.012:.021},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
     const sphere=new THREE.IcosahedronGeometry(1,0)
     this.geometry=new THREE.InstancedBufferGeometry()
     this.geometry.index=sphere.index;this.geometry.attributes=sphere.attributes
@@ -133,9 +135,7 @@ export default class InstagramHologram {
       if(error) {this.gpu.dispose();this.gpu=null}
     }
     this.installation=new InstagramInstallation(this.group,this.uniforms)
-    this.surface=new InstagramPlanetSurface(this.group,e.world?.planetCore?.body,{narrow:e.sizes.width<768})
-    this.surface.group.position.y=-1.2
-    this.platform=new InstagramFloatingPlatform(this.group,this.uniforms)
+    this.energy=new EnergyOrb(this.group,this.uniforms)
     this.initialized=true
   }
 
@@ -145,7 +145,7 @@ export default class InstagramHologram {
     const active=e.ready && nav?.route && (nav.progress>.9 || this.assembly>0)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
-    if(!active) {this.assembly=0;this.reveal=0;this.rotation=0;this.previousRotation=0;this.stir=0;this.onLeave();return}
+    if(!active) {this.assembly=0;this.morph=0;this.reveal=0;this.rotation=0;this.previousRotation=0;this.stir=0;this.logoRoll=0;this.onLeave();return}
     if(!this.initialized)this.initialize()
     const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
     this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
@@ -153,27 +153,31 @@ export default class InstagramHologram {
     this.uniforms.uPreviousStir.value=this.uniforms.uStir.value
     this.uniforms.uFrameDt.value=dt
     if(!reduced)this.clock+=dt
-    const target=THREE.MathUtils.smoothstep(nav.progress,.9,.999)
-    this.assembly=reduced?target:THREE.MathUtils.clamp(target,this.assembly-dt/2,this.assembly+dt/2)
-    const stages=this.installation.update(this.assembly,this.clock)
-    this.surface.update(nav.progress)
-    this.reveal=stages.particles
-    this.uniforms.uReveal.value=this.reveal
-    this.particles.visible=this.reveal>.001
+    // A brief charge on approach; resolve into the statue before the crown pass.
+    const target=nav.progress>=.952?1:0
+    const buildDt=Math.min(e.time.delta/1000,.064)
+    this.assembly=reduced?target:THREE.MathUtils.clamp(target,this.assembly-buildDt/1.1,this.assembly+buildDt/1.1)
+    this.morph=reduced?target:THREE.MathUtils.clamp(target,this.morph-buildDt/.55,this.morph+buildDt/.55)
+    this.installation.update(this.assembly,this.clock)
+    this.reveal=THREE.MathUtils.smoothstep(this.morph,.05,1)
+    const presence=THREE.MathUtils.smoothstep(nav.progress,.948,.952)
+    this.uniforms.uReveal.value=presence
+    this.uniforms.uMorph.value=this.reveal
+    this.particles.visible=presence>.001
+    this.energy.update(presence,this.reveal,reduced)
     this.uniforms.uMotion.value=reduced?0:1
     this.uniforms.uTime.value=this.clock
-    this.platform.update(this.assembly)
-    this.platform.fitToView(e.camera.instance)
     if(!reduced && !this.drag)this.rotation+=dt*INSTAGRAM_ROTATION_SPEED
     const spin=Math.abs(this.rotation-this.previousRotation)/Math.max(dt,.001)
     this.previousRotation=this.rotation
     this.stir=reduced?0:THREE.MathUtils.lerp(this.stir,Math.min(Math.max(0,spin-INSTAGRAM_ROTATION_SPEED)*.35,1),1-Math.exp(-dt*5))
     this.uniforms.uStir.value=this.stir
     this.uniforms.uFlow.value=reduced?0:instagramFlowPulse(this.clock)
-    this.model.rotation.set(.06,this.rotation-.16,0)
+    // The statue is fixed in its world frame; only the camera descends.
+    this.model.rotation.set(0,0,this.logoRoll)
     this.model.updateWorldMatrix(true,false)
     if(this.gpu && (!reduced || !this.wasReduced)) {
-      this.physics.uReset.value=this.reveal<.02 || reduced?1:0
+      this.physics.uReset.value=this.reveal<.98 || reduced?1:0
       this.physics.uActive.value=0
       e.camera.instance.getWorldDirection(this.axis)
       this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)
@@ -209,6 +213,7 @@ export default class InstagramHologram {
     this.group.removeFromParent()
     this.offset?.material.dispose();this.velocity?.material.dispose()
     this.gpu?.dispose();this.restTexture?.dispose();this.normalTexture?.dispose();this.zeroTexture?.dispose()
-    this.geometry?.dispose();this.material?.dispose();this.installation?.destroy();this.surface?.destroy();this.platform?.destroy()
+    this.geometry?.dispose();this.material?.dispose();this.installation?.destroy();this.energy?.destroy()
   }
 }
+

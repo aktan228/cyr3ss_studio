@@ -1,0 +1,90 @@
+.instagram-contact-root {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
+  z-index: 4;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+.instagram-contact-root[hidden] { display: none; }
+.liquid-metal-button {
+  --liquid-radius: 10px;
+  --paper-x: 50%;
+  --paper-y: 50%;
+  position: relative;
+  width: 202px;
+  height: 56px;
+  perspective: 700px;
+  border-radius: var(--liquid-radius);
+}
+.liquid-metal-button.is-icon { width: 56px; }
+.paper-metal-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--liquid-radius);
+  transform-style: preserve-3d;
+  transform: rotateX(var(--paper-rx, 0deg)) rotateY(var(--paper-ry, 0deg));
+  transition: transform .8s cubic-bezier(.34,1.56,.64,1), box-shadow .4s;
+  box-shadow: 0 4px 16px #03182b66, 0 0 0 1px #69c9ff22;
+  background: linear-gradient(135deg, #92dfff, #12517b 25%, #b1e8ff 45%, #103655 65%, #73cdff);
+}
+.paper-metal-shader { position: absolute; inset: 0; border-radius: var(--liquid-radius); overflow: hidden; pointer-events: none; }
+.paper-metal-shader canvas { display: block; width: 100%; height: 100%; }
+.paper-metal-face {
+  position: absolute;
+  inset: 2px;
+  border-radius: max(0px, calc(var(--liquid-radius) - 2px));
+  background: radial-gradient(ellipse 100px 55px at var(--paper-x) var(--paper-y), #63bdff22, transparent 80%), linear-gradient(160deg, #123451eb, #09253fe8 50%, #071f36f0);
+  box-shadow: inset 0 1px 1px #9ce0ff30, inset 0 -2px 4px #02152a60;
+  pointer-events: none;
+  transition: opacity .5s;
+}
+.paper-metal-control {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 0 24px;
+  background: transparent;
+  border: none;
+  color: #d5efff;
+  cursor: pointer;
+  outline: none;
+  overflow: hidden;
+  text-decoration: none;
+  font: 500 14px/1 var(--font-main, sans-serif);
+  letter-spacing: .025em;
+  transform-style: preserve-3d;
+  transform: translateZ(25px);
+  transition: color .4s, width .4s ease, height .4s ease;
+}
+.paper-metal-content { display: inline-flex; align-items: center; justify-content: center; gap: 10px; pointer-events: none; }
+.paper-metal-content > svg { flex-shrink: 0; color: #8fdaff; }
+.paper-metal-arrow { margin-left: 8px; transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+.paper-metal-ripple {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #d9f4ff66 0%, #9fdbff00 70%);
+  pointer-events: none;
+  animation: paper-metal-ripple .6s ease-out forwards;
+}
+.liquid-metal-button.is-hovered .paper-metal-card { box-shadow: 0 6px 20px #03182b77, 0 0 22px #2b9dff30, 0 0 2px #a2e9ff80; }
+.liquid-metal-button.is-hovered .paper-metal-face { opacity: .83; }
+.liquid-metal-button.is-hovered .paper-metal-control { color: #fff; }
+.liquid-metal-button.is-hovered .paper-metal-arrow { transform: translate(2px,-2px); }
+.liquid-metal-button.is-pressed .paper-metal-card { transform: rotateX(var(--paper-rx, 0deg)) rotateY(var(--paper-ry, 0deg)) scale(.97); }
+.paper-metal-control:focus-visible { outline: 2px solid #99d8ff; outline-offset: -5px; }
+@keyframes paper-metal-ripple { from { transform: translate(-50%,-50%) scale(0); opacity: 1; } to { transform: translate(-50%,-50%) scale(24); opacity: 0; } }
+@media (max-height: 540px) { .instagram-contact-root { bottom: 12px; } .liquid-metal-button { height: 46px; } }
+@media (prefers-reduced-motion: reduce) {
+  .paper-metal-card, .paper-metal-face, .paper-metal-control, .paper-metal-arrow { transition: none; }
+  .paper-metal-card, .paper-metal-control, .paper-metal-arrow { transform: none !important; }
+  .paper-metal-ripple { display: none; animation: none; }
+}
+
+.paper-metal-fallback { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 0 24px; color: #d5efff; text-decoration: none; font: 500 14px var(--font-main, sans-serif); background: linear-gradient(155deg,#123451,#081f35); border: 1px solid #5bb4e6; }

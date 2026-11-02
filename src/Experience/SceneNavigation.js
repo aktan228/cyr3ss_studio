@@ -154,7 +154,10 @@ export default class SceneNavigation {
   update() {
     if (!this.experience.ready || !this.route || document.hidden || !this.transitioning) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
-    this.progress += (this.targetProgress - this.progress) * (1 - Math.exp(-dt * 18))
+    // Give the crown pass and camera descent time to read, in both directions.
+    const atHologram = this.progress > 0.9 || (this.progress === 0.9 && this.targetProgress > 0.9)
+    const response = atHologram && !this.reducedMotion.matches ? 2.5 : 18
+    this.progress += (this.targetProgress - this.progress) * (1 - Math.exp(-dt * response))
     if (Math.abs(this.targetProgress - this.progress) < 0.0001) this.progress = this.targetProgress
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = VISIT_STOPS.findIndex(value => Math.abs(p - value) < 0.0001 && this.targetProgress === value)
@@ -193,4 +196,5 @@ export default class SceneNavigation {
     window.removeEventListener('pointercancel', this.onTouchEnd)
   }
 }
+
 

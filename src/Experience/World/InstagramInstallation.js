@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { shellVertex, shellFragment } from './InstagramShaders.js'
 import InstagramProjector from './InstagramProjector.js'
 import InstagramCapsule from './InstagramCapsule.js'
+import InstagramContainerRings from './InstagramContainerRings.js'
 
 // Switch between 'capsule', 'projector' and 'field' to compare the variants.
 export const INSTAGRAM_PRESENTATION='field'
 
 export function installationStages(progress) {
-  return { shell:THREE.MathUtils.smoothstep(progress,0,.65), particles:THREE.MathUtils.smoothstep(progress,.4,1) }
+  return { shell:THREE.MathUtils.smoothstep(progress,.05,.9), particles:THREE.MathUtils.smoothstep(progress,.22,1) }
 }
 
 export default class InstagramInstallation {
@@ -30,6 +31,7 @@ export default class InstagramInstallation {
     this.group.add(this.shell)
     this.projector=style==='projector'?new InstagramProjector(this.group,shared):null
     this.capsule=style==='capsule'?new InstagramCapsule(this.group,shared):null
+    this.rings=style==='field'?new InstagramContainerRings(this.group,shared):null
   }
 
   update(progress) {
@@ -38,6 +40,7 @@ export default class InstagramInstallation {
     this.shell.visible=stage.shell>.001
     this.projector?.update(progress)
     this.capsule?.update(progress)
+    this.rings?.update(progress)
     return stage
   }
 
@@ -46,5 +49,6 @@ export default class InstagramInstallation {
     this.shell.geometry.dispose();this.shell.material.dispose()
     this.projector?.destroy()
     this.capsule?.destroy()
+    this.rings?.destroy()
   }
 }

@@ -9,7 +9,7 @@ export function arrivalDistance(camera) {
 }
 
 export function arrivalDirection(index,approach,up) {
-  return index===4?approach.clone().multiplyScalar(Math.cos(.07)).addScaledVector(up,Math.sin(.07)).normalize():approach.clone()
+  return approach.clone()
 }
 
 export function createJourneyPath(camera) {
@@ -29,7 +29,10 @@ export function createJourneyPath(camera) {
   targets.push(targets[0].clone().addScaledVector(headings[1], 20).addScaledVector(up, 0.45))
   targets.push(targets[1].clone().addScaledVector(headings[2], 24).addScaledVector(up, -0.35))
   targets.push(targets[2].clone().addScaledVector(headings[3], 22).addScaledVector(up, 0.6))
-  targets.push(targets[3].clone().addScaledVector(headings[4], 26))
+  // Place SOCIALS below the preceding corridor: we arrive from the sky,
+  // rather than first climbing above the object in front of the viewer.
+  targets.push(targets[3].clone().addScaledVector(headings[4], 26)
+    .addScaledVector(up, -(arrivalDistance(camera)*1.5+2)))
   const approachDirections = headings.map(heading => heading.clone().negate())
   const turnSides = headings.map(heading => new THREE.Vector3().crossVectors(heading, up).normalize())
   const extent = Math.max(24, camera.distance * Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.max(1, camera.instance.aspect) * 2)
@@ -44,10 +47,43 @@ export function createJourneyPath(camera) {
   return { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
 }
 
+// Align directly above the target, dive on its vertical axis, then arc to front.
+function statueArrivalPose(route, raw, position, focus, up) {
+  const target=route.targets[4], start=route.positions[5], end=route.positions[6]
+  const front=end.clone().sub(target).normalize(), vertical=route.up
+  const distance=end.distanceTo(target)
+  const availableHeight=start.clone().sub(target).dot(vertical)
+  const height=Math.min(1.3+distance*.65, Math.max(2.4,availableHeight))
+  const high=target.clone().addScaledVector(vertical,availableHeight)
+  const crown=target.clone().addScaledVector(vertical,height)
+  // At exactly 90 degrees, world-up is parallel to sight. A horizontal up
+  // vector keeps lookAt stable; it rotates continuously during the front arc.
+  const topUp=front.clone().negate()
+  if(raw<=.48) {
+    position.copy(start).lerp(high,THREE.MathUtils.smootherstep(raw,.18,.48))
+    focus.copy(route.focuses[5]).lerp(target,smooth(raw,0,.30))
+    up.copy(route.ups[5]).lerp(topUp,THREE.MathUtils.smootherstep(raw,0,.48)).normalize()
+  } else if(raw<=.90) {
+    // No lateral offset and no oblique view during the dive.
+    position.copy(high).lerp(crown,THREE.MathUtils.smootherstep(raw,.48,.90))
+    focus.copy(target)
+    up.copy(topUp)
+  } else {
+    const descend=THREE.MathUtils.smootherstep(raw,.90,1)
+    const angle=Math.PI*.5*(1-descend)
+    const horizontal=Math.cos(angle)*distance, altitude=Math.sin(angle)*height
+    position.copy(target).addScaledVector(front,horizontal).addScaledVector(vertical,altitude)
+    focus.copy(target)
+    up.copy(vertical).multiplyScalar(horizontal).addScaledVector(front,-altitude).normalize()
+  }
+  return position
+}
+
 export function journeyPose(route, progress, position, focus, up) {
   let index = 0
   while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
   const raw = THREE.MathUtils.clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
+  if (index === 5) return statueArrivalPose(route,raw,position,focus,up)
   const turning = index >= 2
   // Look down the next corridor first, then leave the viewing stop.
   const flight = turning ? smooth(raw, 0.18, 1) : smooth(raw, 0, 1)
@@ -61,3 +97,4 @@ export function journeyPose(route, progress, position, focus, up) {
   up.copy(route.ups[index]).lerp(route.ups[index + 1], flight).normalize()
   return position
 }
+
