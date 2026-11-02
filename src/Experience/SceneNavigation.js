@@ -42,6 +42,7 @@ export default class SceneNavigation {
       available[next].focus()
     }
     this.onTouchStart = event => {
+      if (!experience.ready) return
       if (event.pointerType === 'touch') this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
     }
     this.onTouchMove = event => {
@@ -192,3 +193,4 @@ export default class SceneNavigation {
     window.removeEventListener('pointercancel', this.onTouchEnd)
   }
 }
+

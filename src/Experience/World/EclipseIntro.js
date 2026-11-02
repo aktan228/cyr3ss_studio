@@ -1,137 +1,116 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
-
-const ease = (time, start, end) => THREE.MathUtils.smoothstep(time, start, end)
+import FlightScenery from './FlightScenery.js'
+import { flightPose, FLIGHT_DURATION } from './FlightPath.js'
 
 export default class EclipseIntro {
   constructor(experience) {
     this.experience = experience
     this.planet = experience.world.planetCore
-    this.environment = experience.world.environment
-    this.stars = experience.world.stars
-    this.nebula = experience.world.nebula
     this.elapsed = 0
     this.active = false
     this.done = false
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-    this.background = new THREE.Color(Config.colors.bg)
-    this.black = new THREE.Color(0)
+    this.position = new THREE.Vector3()
+    this.rotation = new THREE.Euler(0,0,0,'YXZ')
+    this.turn = new THREE.Quaternion()
     this.planet.group.visible = false
-    this.stars.points.visible = false
+    experience.world.stars.points.visible = false
     experience.renderer.instance.setClearColor(0x000000)
-    this.createRim()
+    this.scenery = new FlightScenery(experience)
     this.motionChanged = () => { if (this.active && this.reducedMotion.matches) this.finish() }
+    this.onKey = event => { if (this.active && event.key === 'Escape') this.finish() }
     this.reducedMotion.addEventListener('change', this.motionChanged)
-  }
-
-  createRim() {
-    this.material = new THREE.ShaderMaterial({
-      uniforms: {
-        uSweep: { value: 0 },
-        uOpacity: { value: 0 },
-      },
-      vertexShader: `
-        varying vec3 vNormal;
-        varying vec3 vView;
-        varying vec3 vLocal;
-        void main() {
-          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-          vNormal = normalize(normalMatrix * normal);
-          vView = -viewPosition.xyz;
-          vLocal = position;
-          gl_Position = projectionMatrix * viewPosition;
-        }
-      `,
-      fragmentShader: `
-        uniform float uSweep;
-        uniform float uOpacity;
-        varying vec3 vNormal;
-        varying vec3 vView;
-        varying vec3 vLocal;
-        void main() {
-          float facing = abs(dot(normalize(vNormal), normalize(vView)));
-          float edge = 1.0 - facing;
-          float rim = pow(edge, 14.0);
-          float halo = pow(edge, 5.0) * 0.12;
-          float angle = mod(atan(vLocal.y, vLocal.x) + 4.712389, 6.283185) / 6.283185;
-          float trail = 1.0 - smoothstep(uSweep - 0.025, uSweep + 0.015, angle);
-          float head = exp(-pow((angle - uSweep) * 38.0, 2.0));
-          float strength = (rim + halo) * (trail * 0.68 + head * 2.4) * uOpacity;
-          gl_FragColor = vec4(vec3(0.28, 0.62, 1.0) * (1.0 + head), strength);
-        }
-      `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    this.rim = new THREE.Mesh(new THREE.SphereGeometry(this.planet.bodyRadius * 1.075, 96, 64), this.material)
-    this.rim.visible = false
-    this.experience.scene.add(this.rim)
+    window.addEventListener('keydown', this.onKey)
+    this.skip = document.createElement('button')
+    this.skip.type = 'button'
+    this.skip.className = 'intro-skip'
+    this.skip.textContent = 'SKIP INTRO'
+    this.skip.setAttribute('aria-label', 'Skip space flight and open home')
+    this.skip.hidden = true
+    this.onSkip = () => this.finish()
+    this.skip.addEventListener('click', this.onSkip)
+    document.body.append(this.skip)
   }
 
   fitCamera() {
     const camera = this.experience.camera
-    const halfFov = THREE.MathUtils.degToRad(camera.instance.fov / 2)
+    const halfFov = THREE.MathUtils.degToRad(Config.camera.fov / 2)
     const desktop = this.experience.sizes.width >= 1024
-    const minimumDistance = desktop ? 5.75 : 5.5
-    const coverage = desktop ? 0.47 : 0.62
-    const distance = Math.max(minimumDistance, this.planet.framingRadius / (Math.tan(halfFov) * Math.min(1, camera.instance.aspect) * coverage))
-    camera.distance = distance
+    camera.distance = Math.max(desktop ? 5.75 : 5.5,
+      this.planet.framingRadius / (Math.tan(halfFov)*Math.min(1,camera.instance.aspect)*(desktop ? 0.47 : 0.62)))
     camera.targetDistance = camera.distance
-    camera.updateCameraTransform()
+    if (this.active) this.apply(this.elapsed)
+    else camera.updateCameraTransform()
   }
 
   start() {
     if (this.active || this.done) return
     this.fitCamera()
-    this.rim.scale.setScalar(this.planet.bodyRadius * 1.075 / this.rim.geometry.parameters.radius)
     this.active = true
+    this.skip.hidden = false
     this.planet.group.visible = true
-    this.stars.points.visible = true
-    this.rim.visible = true
-    document.body.dataset.intro = 'eclipse'
+    this.experience.world.stars.points.visible = true
+    this.scenery.root.visible = true
     this.apply(0)
     if (this.reducedMotion.matches) this.finish()
   }
 
   apply(time) {
-    const surface = ease(time, 0.45, 2.4)
-    this.planet.setReveal(surface)
-    const space = ease(time, 2.8, 4.4)
-    this.material.uniforms.uSweep.value = ease(time, 0.4, 2.5) * 1.04
-    this.material.uniforms.uOpacity.value = ease(time, 0.3, 0.8) * (1 - ease(time, 2.5, 3.8))
-    this.environment.ambientLight.intensity = 1.2 * surface
-    this.environment.fillLight.intensity = 1.15 * surface
-    this.environment.keyLight.intensity = 3.2 * surface
-    this.environment.rimLight.intensity = 1.1 * ease(time, 1.6, 3.6)
-    this.stars.setReveal(space)
-    this.nebula.setReveal(space)
-    this.experience.renderer.instance.setClearColor(this.black.copy(this.background).multiplyScalar(space))
+    const {camera, world} = this.experience
+    const pose = flightPose(time, camera.distance, this.position, this.rotation)
+    camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
+    this.turn.setFromEuler(this.rotation)
+    camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
+    camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
+    const fov = Config.camera.fov + pose.rush*21
+    if (camera.instance.fov !== fov) {
+      camera.instance.fov=fov
+      camera.instance.updateProjectionMatrix()
+    }
+    camera.instance.updateMatrixWorld()
+    this.planet.setReveal(1)
+    const light = THREE.MathUtils.smoothstep(time,0,1)
+    world.environment.ambientLight.intensity=1.2*light
+    world.environment.fillLight.intensity=1.15*light
+    world.environment.keyLight.intensity=3.2*light
+    world.environment.rimLight.intensity=1.1*light
+    world.stars.setReveal(light*(0.45+pose.arrival*0.55))
+    // Keep the distant sky around the viewer while crossing the star shell.
+    world.stars.points.position.copy(camera.instance.position).multiplyScalar(1-pose.arrival)
+    world.nebula.setReveal(THREE.MathUtils.smoothstep(time,8,11))
+    this.scenery.update(time,pose.rush,pose.fade)
+    this.experience.renderer.instance.setClearColor(Config.colors.bg)
+    document.body.dataset.intro = time<2 ? 'drift' : time<7.5 ? 'acceleration' : 'arrival'
   }
 
   update() {
     if (!this.active || document.hidden) return
-    // Progress uses elapsed time and pauses with the tab; no additional render loop.
-    this.elapsed += Math.min(this.experience.time.delta, 100) / 1000
-    const phase = this.elapsed < 0.8 ? 'eclipse' : this.elapsed < 2.5 ? 'rim' : 'reveal'
-    if (document.body.dataset.intro !== phase) document.body.dataset.intro = phase
+    this.elapsed += Math.min(this.experience.time.delta,64)/1000
     this.apply(this.elapsed)
-    if (this.elapsed >= 4.4) this.finish()
+    if (this.elapsed>=FLIGHT_DURATION) this.finish()
   }
 
   finish() {
     if (this.done) return
-    this.done = true
-    this.active = false
-    this.apply(4.4)
-    this.planet.group.visible = true
-    this.stars.points.visible = true
-    this.experience.scene.remove(this.rim)
-    this.rim.geometry.dispose()
-    this.material.dispose()
-    this.reducedMotion.removeEventListener('change', this.motionChanged)
-    this.experience.ready = true
+    this.done=true
+    this.active=false
+    this.apply(FLIGHT_DURATION)
+    const camera=this.experience.camera
+    camera.focus.set(0,0,0)
+    camera.orbitQuaternion.copy(camera.homeQuaternion)
+    camera.angularVelocity.x=0; camera.angularVelocity.y=0
+    camera.updateCameraTransform()
+    this.scenery.destroy()
+    this.reducedMotion.removeEventListener('change',this.motionChanged)
+    window.removeEventListener('keydown',this.onKey)
+    const focused = document.activeElement === this.skip
+    this.skip.removeEventListener('click',this.onSkip)
+    this.skip.remove()
+    this.experience.ready=true
     document.body.classList.add('scene-ready')
-    document.body.dataset.intro = 'complete'
+    document.body.dataset.intro='complete'
+    if (focused) document.querySelector('#home-brand')?.focus({preventScroll:true})
   }
 }
+

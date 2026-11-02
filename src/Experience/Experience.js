@@ -63,7 +63,7 @@ export default class Experience {
   update() {
     this.intro.update()
     this.navigation.update()
-    if (!this.navigation.transitioning) this.camera.update()
+    if (!this.intro.active && !this.navigation.transitioning) this.camera.update()
     this.world.update()
     this.asteroidHologram.update()
 
@@ -75,3 +75,4 @@ export default class Experience {
     }
   }
 }
+
