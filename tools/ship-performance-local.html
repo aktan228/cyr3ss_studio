@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Ship flyby performance comparison</title>
+<style>body{margin:0;background:#091323;color:#d7ebff;font:14px monospace}iframe{width:100%;height:72vh;border:0}button{padding:12px;margin:8px}pre{white-space:pre-wrap;padding:12px}</style>
+<iframe src="/" title="CYR3S benchmark scene"></iframe><button id="run">Run comparison</button><button id="live">Observe two natural flights</button><pre id="results">Load scene, then run.</pre>
+<script type="module">
+const frame=document.querySelector('iframe'), output=document.querySelector('#results');
+const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const percentile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.min(values.length-1,Math.floor(values.length*p))];
+document.querySelector('#live').onclick=async()=>{
+ const e=frame.contentWindow.experience;if(!e){output.textContent='Scene unavailable';return}
+ e.intro.finish();const f=e.world.shipFlybys;
+ while(!f.ships[0]||!f.ships[1])await tick();
+ f.reset();const renderer=e.renderer.instance,autoReset=renderer.info.autoReset;
+ const render=e.postProcessing.update.bind(e.postProcessing),samples=[],counts=new Map();
+ renderer.info.autoReset=false;document.querySelector('#live').disabled=true;
+ e.postProcessing.update=()=>{
+  renderer.info.reset();const start=performance.now();render();const ms=performance.now()-start;
+  const index=f.active?.index??-1,age=f.active?f.elapsed-f.active.start:0;
+  if(index>=0&&age<FLIGHT_SAMPLE_END){samples.push({index,age,ms,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});counts.set(index,(counts.get(index)||0)+1)}
+ };
+ const FLIGHT_SAMPLE_END=1.5;
+ const started=performance.now();
+ while(performance.now()-started<20000){await tick();output.textContent='Observing natural flights: '+JSON.stringify({counts:Object.fromEntries(counts),elapsed:f.elapsed,ready:e.ready,intro:e.intro.active,hidden:frame.contentDocument.hidden,reduced:f.motion.matches,wall:performance.now()-started});if(counts.get(1)>40)break}
+ e.postProcessing.update=render;renderer.info.autoReset=autoReset;
+ const result=[0,1].map(index=>{const s=samples.filter(v=>v.index===index);return {ship:index,samples:s.length,maxRenderSubmitMs:s.length?Math.max(...s.map(v=>v.ms)):null,medianRenderSubmitMs:s.length?percentile(s.map(v=>v.ms),.5):null,drawCalls:s.length?percentile(s.map(v=>v.calls),.5):null,triangles:s.length?percentile(s.map(v=>v.triangles),.5):null,transmissiveMaterials:[...f.ships[index].userData.paint].filter(m=>m.transmission>0).length,multipassMaterials:[...f.ships[index].userData.paint].filter(m=>m.side===2&&!m.forceSinglePass).length}});
+ output.textContent=JSON.stringify(result,null,2);document.querySelector('#live').disabled=false;
+};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ const e=frame.contentWindow.experience;
+ if(!e){output.textContent='Scene unavailable';return}
+ e.intro.finish();
+ const f=e.world.shipFlybys, renderer=e.renderer.instance;
+ while(!f.ships[0]||!f.ships[1]) await tick();
+ const update=f.update; f.update=()=>{}; f.reset();
+ const stats=[], saved=new Map();
+ f.ships.forEach(ship=>ship.userData.paint.forEach(m=>saved.set(m,{transmission:m.transmission,forceSinglePass:m.forceSinglePass})));
+ const render=e.postProcessing.update.bind(e.postProcessing);let cpu=0;
+ const oldAutoReset=renderer.info.autoReset;renderer.info.autoReset=false;
+ e.postProcessing.update=()=>{renderer.info.reset();const start=performance.now();render();cpu=performance.now()-start};
+ const gl=renderer.getContext(), ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+ try{
+  for(const scenario of ['idle','ship0-original','ship0-light','ship1-original','ship1-light']){
+   output.textContent=JSON.stringify(stats,null,2)+'\nMeasuring '+scenario;
+   for(const [m,state] of saved){Object.assign(m,state);m.needsUpdate=true}
+   f.ships.forEach(s=>s.visible=false);f.root.visible=scenario!=='idle';f.trail.visible=false;
+   if(scenario!=='idle'){
+    const index=Number(scenario[4]),ship=f.ships[index];f.captureFlightFrame();ship.visible=true;
+    ship.position.set(-0.65,0.8,0);ship.quaternion.identity();
+    if(scenario.endsWith('light'))ship.userData.paint.forEach(m=>{if('transmission'in m)m.transmission=0;m.forceSinglePass=true;m.needsUpdate=true});
+   }
+   for(let n=0;n<30;n++)await tick();
+   const intervals=[],costs=[],gpu=[],queries=[];let previous=performance.now();
+   // GPU queries surround only the composer call; results are read asynchronously.
+   const measured=e.postProcessing.update;
+   if(ext)e.postProcessing.update=()=>{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);measured();gl.endQuery(ext.TIME_ELAPSED_EXT);queries.push(q)};
+   for(let n=0;n<100;n++){
+    await tick();const now=performance.now();intervals.push(now-previous);previous=now;costs.push(cpu);
+    while(queries.length&&gl.getQueryParameter(queries[0],gl.QUERY_RESULT_AVAILABLE)){
+     const q=queries.shift();if(!gl.getParameter(ext.GPU_DISJOINT_EXT))gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);gl.deleteQuery(q);
+    }
+   }
+   e.postProcessing.update=measured;queries.forEach(q=>gl.deleteQuery(q));
+   stats.push({scenario,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,frameMedianMs:+percentile(intervals,.5).toFixed(2),frameP95Ms:+percentile(intervals,.95).toFixed(2),submitMedianMs:+percentile(costs,.5).toFixed(2),gpuMedianMs:gpu.length?+percentile(gpu,.5).toFixed(2):null});
+  }
+ }catch(error){stats.push({error:String(error)})}finally{
+  for(const [m,state]of saved){Object.assign(m,state);m.needsUpdate=true}
+  e.postProcessing.update=render;renderer.info.autoReset=oldAutoReset;f.reset();f.update=update;
+  output.textContent=JSON.stringify(stats,null,2);document.querySelector('#run').disabled=false;
+ }
+};
+</script></html>

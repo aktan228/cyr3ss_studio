@@ -5,6 +5,7 @@ import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
 import CrackingShell, { CRACKING_SHELL_END } from './CrackingShell.js'
 import { mountPlanetLogo } from './PlanetLogoMount.js'
+import { shardRouteReveal } from './JourneyWarp.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
 
 export default class PlanetCore {
@@ -163,7 +164,13 @@ export default class PlanetCore {
     const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
     const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
     const assigned = assignShardTargets(this.shardCenters, targets)
+    this.shardRouteOrder = assigned.map(target => targets.indexOf(target))
     assigned.forEach((center, index) => this.fractureUniforms.uShardTargets.value[index].copy(center))
+  }
+
+  setJourneyVisibility(progress) {
+    const order = this.shardRouteOrder ?? [0, 1, 2]
+    this.fractureUniforms.uShardVisibility.value.set(...order.map(visit => shardRouteReveal(progress, visit)))
   }
 
   setBurstTargets(worldCenters) {
@@ -180,7 +187,7 @@ export default class PlanetCore {
     this.fractureUniforms.uBreak.value = phases.separation
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
-    this.fractureUniforms.uSpin.value = phases.turn * (1 - phases.arrangement) * 7.5
+    this.fractureUniforms.uSpin.value = phases.spin
     this.fractureUniforms.uArrange.value = phases.arrangement
     const erosion = phases.erosion
     this.fractureUniforms.uErode.value = erosion

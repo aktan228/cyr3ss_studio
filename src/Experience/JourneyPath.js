@@ -1,11 +1,12 @@
 import * as THREE from 'three'
+import { Config } from './Config.js'
 
 export const smooth = (p, a, b) => THREE.MathUtils.smoothstep(p, a, b)
 export const VISIT_STOPS = [0, 0.5, 0.7, 0.8, 0.9, 1]
 export const PATH_STOPS = [0, 0.26, 0.5, 0.7, 0.8, 0.9, 1]
 
 export function arrivalDistance(camera) {
-  return Math.max(4.4, 1.5 / (Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
+  return Math.max(4.4, 1.5 / (Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
 }
 
 export function arrivalDirection(index,approach,up) {
@@ -86,7 +87,7 @@ export function journeyPose(route, progress, position, focus, up) {
   if (index === 5) return statueArrivalPose(route,raw,position,focus,up)
   const turning = index >= 2
   // Look down the next corridor first, then leave the viewing stop.
-  const flight = turning ? smooth(raw, 0.18, 1) : smooth(raw, 0, 1)
+  const flight = turning ? THREE.MathUtils.smootherstep(raw, 0.18, 1) : THREE.MathUtils.smootherstep(raw, 0, 1)
   const look = turning ? smooth(raw, 0, 0.30) : flight
   position.copy(route.positions[index]).lerp(route.positions[index + 1], flight)
   const turnSide = turning ? route.turnSides[index - 2] : route.side

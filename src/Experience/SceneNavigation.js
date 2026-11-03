@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import { createJourneyPath, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
+import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
+import { approachProgress, InspectionRejoin } from './JourneyInput.js'
+import JourneyWarp from './World/JourneyWarp.js'
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -9,7 +12,16 @@ export default class SceneNavigation {
     this.targetProgress = 0
     this.transitioning = false
     this.route = null
+    this.manual = false
+    this.inputStopHeld = false
+    this.lastWheelTime = -Infinity
     this.lookTarget = new THREE.Vector3()
+    this.flight = new JourneyFlight()
+    this.warp = new JourneyWarp(experience)
+    this.inspectionRejoin = new InspectionRejoin()
+    this.referenceCamera = new THREE.PerspectiveCamera()
+    this.referenceFocus = new THREE.Vector3()
+    this.inspecting = false
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     this.rail = document.querySelector('.world-route')
     this.steps = [...this.rail.querySelectorAll('.world-step')]
@@ -22,13 +34,21 @@ export default class SceneNavigation {
     this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? VISIT_STOPS.at(-2))
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
+      const now = event.timeStamp ?? performance.now()
+      // Consume the trackpad/wheel tail at an object. Only a fresh gesture
+      // may depart; never queue travel past the object being inspected.
+      if (now - this.lastWheelTime > 250) this.inputStopHeld = false
+      this.lastWheelTime = now
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
       this.advance(THREE.MathUtils.clamp(pixels, -240, 240) / 3600)
     }
     this.onKey = event => {
       if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return
-      if (['ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); this.advance(0.14) }
-      if (['ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); this.advance(-0.14) }
+      if (['ArrowDown', 'PageDown', ' ', 'ArrowUp', 'PageUp'].includes(event.key)) {
+        event.preventDefault()
+        if (!event.repeat) this.inputStopHeld = false
+        this.advance(['ArrowUp', 'PageUp'].includes(event.key) ? -0.14 : 0.14)
+      }
       if (event.key === 'Home') { event.preventDefault(); this.select(0) }
       if (event.key === 'End') { event.preventDefault(); this.select(1) }
     }
@@ -43,7 +63,10 @@ export default class SceneNavigation {
     }
     this.onTouchStart = event => {
       if (!experience.ready) return
-      if (event.pointerType === 'touch') this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      if (event.pointerType === 'touch') {
+        this.inputStopHeld = false
+        this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      }
     }
     this.onTouchMove = event => {
       if (event.pointerType !== 'touch' || this.touch?.id !== event.pointerId) return
@@ -51,7 +74,7 @@ export default class SceneNavigation {
       const dx = this.touch.x - event.clientX
       this.touch.y = event.clientY; this.touch.x = event.clientX
       if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 1) this.advance(dy / 1700)
-      else if (!this.transitioning && this.index !== 5 && Math.abs(dx) > Math.abs(dy)) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
+      else if (!(this.index === 5 && this.progress === 1) && Math.abs(dx) > Math.abs(dy) && this.beginInspection()) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
     }
     this.onTouchEnd = () => { this.touch = null }
     this.rail.addEventListener('click', this.onClick)
@@ -67,17 +90,20 @@ export default class SceneNavigation {
   }
 
   advance(amount) {
-    const next = THREE.MathUtils.clamp(this.targetProgress + amount, 0, 1)
+    if (this.inputStopHeld || amount === 0) return
+    const base = this.manual ? this.targetProgress : this.progress
+    const next = this.reducedMotion.matches ? THREE.MathUtils.clamp(base + amount, 0, 1) : approachProgress(base, amount)
     // Catch a stop only when crossing it. Proximity snapping swallowed small
     // wheel/touch deltas while trying to leave HOME or an asteroid.
     const stops = amount > 0 ? VISIT_STOPS : [...VISIT_STOPS].reverse()
     const crossed = stops.find(stop => amount > 0
-      ? stop > this.targetProgress && stop <= next
-      : stop < this.targetProgress && stop >= next)
-    this.select(crossed ?? next)
+      ? stop > base && stop <= next
+      : stop < base && stop >= next)
+    this.select(crossed ?? next, true)
+    if (crossed !== undefined) this.inputStopHeld = true
   }
 
-  select(progress) {
+  select(progress, manual = false) {
     if (!this.experience.ready) return
     const target = THREE.MathUtils.clamp(progress, 0, 1)
     if (target === this.targetProgress) {
@@ -100,10 +126,42 @@ export default class SceneNavigation {
         this.route.ups[anchor].copy(camera.instance.up)
       }
     }
+    const reversedRejoin = this.inspectionRejoin.active && Math.sign(target - this.progress) !== this.inspectionRejoin.direction
+    if (this.inspecting || reversedRejoin) {
+      journeyPose(this.route, this.progress, this.referenceCamera.position, this.referenceFocus, this.referenceCamera.up)
+      this.referenceCamera.lookAt(this.referenceFocus)
+      this.flight.apply(this.route, this.progress, this.referenceCamera, this.reducedMotion.matches)
+      this.inspectionRejoin.capture(this.progress, target, camera.instance, this.referenceCamera, this.referenceFocus,
+        this.inspecting ? camera.focus : this.inspectionRejoin.pivot)
+      this.inspecting = false
+    }
     this.targetProgress = target
+    this.manual = manual
     this.transitioning = true
     camera.isDragging = false
     camera.angularVelocity = { x: 0, y: 0 }
+  }
+
+  beginInspection() {
+    if (!this.experience.ready || (this.transitioning && (!this.manual || this.progress !== this.targetProgress))) return false
+    if (!this.route || this.inspecting) return true
+    const camera = this.experience.camera
+    const resting = VISIT_STOPS.some(stop => this.progress === stop)
+    if (!resting) {
+      // A pivot on the current sight line preserves both position and framing
+      // when handing a paused, unfinished approach to the orbit controls.
+      const centers = this.progress >= .38 ? this.route.targets : [this.lookTarget]
+      const distance = Math.max(.1, Math.min(...centers.map(center => camera.instance.position.distanceTo(center))))
+      camera.focus.set(0, 0, -1).applyQuaternion(camera.instance.quaternion).multiplyScalar(distance).add(camera.instance.position)
+      camera.distance = camera.targetDistance = distance
+      camera.orbitQuaternion.copy(camera.instance.quaternion)
+    }
+    this.inspecting = true
+    this.transitioning = false
+    this.warp.hide()
+    this.experience.world.nebula.setReveal(1)
+    this.experience.world.stars.setReveal(1)
+    return true
   }
 
   resetHome() {
@@ -154,24 +212,27 @@ export default class SceneNavigation {
   update() {
     if (!this.experience.ready || !this.route || document.hidden || !this.transitioning) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
-    // Give the crown pass and camera descent time to read, in both directions.
-    const atHologram = this.progress > 0.9 || (this.progress === 0.9 && this.targetProgress > 0.9)
-    const response = atHologram && !this.reducedMotion.matches ? 2.5 : 18
-    this.progress += (this.targetProgress - this.progress) * (1 - Math.exp(-dt * response))
-    if (Math.abs(this.targetProgress - this.progress) < 0.0001) this.progress = this.targetProgress
+    // Wheel/touch input owns progress directly. Only an explicit chapter click
+    // runs a timed flight; releasing the wheel leaves no animation backlog.
+    this.progress = this.manual ? this.targetProgress
+      : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches)
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = VISIT_STOPS.findIndex(value => Math.abs(p - value) < 0.0001 && this.targetProgress === value)
     const atHome = p === 0
-    world.iceAsteroid.group.visible = !atHome && p < 0.97
+    world.iceAsteroid.group.visible = p >= .8 && p < .97
     const reduced = this.reducedMotion.matches
     world.planetCore.group.visible = true
     world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
-    this.experience.postProcessing?.setJourney(p, reduced)
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.85 ? 3 : p < 0.95 ? 4 : 5
+    world.planetCore.setJourneyVisibility?.(reduced ? VISIT_STOPS[reducedIndex] : p)
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
-    world.nebula.setReveal(1)
-    world.stars.setReveal(1)
+    this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced)
+    if (!reduced) this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
+    else this.inspectionRejoin.active = false
+    const rush = this.warp.update(p, reduced)
+    world.nebula.setReveal(1 - rush * .75)
+    world.stars.setReveal(1 - rush * .7)
     this.updateUI()
     if (stop >= 0) {
       this.transitioning = false
@@ -185,6 +246,7 @@ export default class SceneNavigation {
   }
 
   destroy() {
+    this.warp.destroy()
     this.rail.removeEventListener('click', this.onClick)
     this.rail.removeEventListener('keydown', this.onRailKey)
     this.hint.removeEventListener('click', this.onHint)

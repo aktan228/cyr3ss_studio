@@ -8,6 +8,7 @@ export function fracturePhases(progress) {
     turn: THREE.MathUtils.smoothstep(progress, 0.18, 0.64),
     erosion: THREE.MathUtils.smoothstep(progress, 0.20, 0.72),
     arrangement: THREE.MathUtils.smoothstep(progress, 0.78, 1),
+    spin: THREE.MathUtils.smootherstep(progress, 0.78, 1) * Math.PI * 2,
   }
 }
 
@@ -35,6 +36,7 @@ export function createFractureUniforms() {
     uBurst: { value: 0 },
     uSpin: { value: 0 },
     uIdleTime: { value: 0 },
+    uShardVisibility: { value: new THREE.Vector3(1, 1, 1) },
     uBurstTargets: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTurn: { value: 0 },
     uArrange: { value: 0 },
@@ -57,6 +59,7 @@ export function applyFractureMotion(material, uniforms) {
       attribute vec3 fractureCenter;
       attribute vec3 fractureAxis;
       attribute vec3 fractureParams;
+      varying float vShardId;
       uniform float uBreak;
       uniform float uBurst;
       uniform float uSpin;
@@ -67,15 +70,22 @@ export function applyFractureMotion(material, uniforms) {
       uniform float uErode;
       uniform vec3 uFlightAxis;
       uniform vec3 uShardTargets[3];
+      float shardPhase(float progress) {
+        return smoothstep(fractureParams.z * 0.10, 1.0, progress);
+      }
       vec3 shardRotate(vec3 v) {
         vec3 normal = normalize(fractureCenter);
         vec3 axis = cross(normal, uFlightAxis);
         axis = length(axis) < 0.001 ? normalize(fractureAxis) : normalize(axis);
-        float angle = acos(clamp(dot(normal, uFlightAxis), -1.0, 1.0)) * uTurn;
+        float angle = acos(clamp(dot(normal, uFlightAxis), -1.0, 1.0)) * shardPhase(uTurn);
         float c = cos(angle), s = sin(angle);
         vec3 aligned = v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
         vec3 spinAxis = normalize(fractureAxis);
-        float spinAngle = uSpin * fractureParams.x;
+        // Accumulate full revolutions during the visible flight. Integer turns
+        // leave the viewing pose unchanged and reverse scroll retraces them.
+        float spinProgress = shardPhase(uSpin / 6.28318530718);
+        float turns = fractureParams.z < 0.5 ? 1.0 : (fractureParams.z < 1.5 ? -1.0 : 2.0);
+        float spinAngle = spinProgress * 6.28318530718 * turns;
         float sc = cos(spinAngle), ss = sin(spinAngle);
         vec3 spun = aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
         float idleSpeed = fractureParams.z < 0.5 ? 0.12 : (fractureParams.z < 1.5 ? -0.085 : 0.105);
@@ -86,7 +96,7 @@ export function applyFractureMotion(material, uniforms) {
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
       #include <beginnormal_vertex>
-      vec3 erodedNormal = mix(objectNormal, asteroidNormal, uErode);
+      vec3 erodedNormal = mix(objectNormal, asteroidNormal, shardPhase(uErode));
       if (length(erodedNormal) < 0.001) erodedNormal = asteroidNormal;
       objectNormal = shardRotate(normalize(erodedNormal));
       #ifdef USE_TANGENT
@@ -95,16 +105,18 @@ export function applyFractureMotion(material, uniforms) {
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
+      vShardId = fractureParams.z;
       vec3 burstTarget = uBurstTargets[0];
       if (fractureParams.z > 0.5) burstTarget = uBurstTargets[1];
       if (fractureParams.z > 1.5) burstTarget = uBurstTargets[2];
       vec3 target = uShardTargets[0];
       if (fractureParams.z > 0.5) target = uShardTargets[1];
       if (fractureParams.z > 1.5) target = uShardTargets[2];
-      float opening = uBreak;
-      vec3 erodedPosition = mix(position, asteroidPosition, uErode);
+      float opening = shardPhase(uBreak);
+      float shardBurst = shardPhase(uBurst), shardArrange = shardPhase(uArrange);
+      vec3 erodedPosition = mix(position, asteroidPosition, shardPhase(uErode));
       vec3 separatedCenter = mix(fractureCenter, fractureCenter * 4.0, opening);
-      transformed = shardRotate(erodedPosition - fractureCenter) + mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange);
+      transformed = shardRotate(erodedPosition - fractureCenter) + mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange);
       float idlePhase = fractureParams.z * 2.1;
       vec3 idleOffset = vec3(
         (sin(uIdleTime * 0.37 + idlePhase) - sin(idlePhase)) * 0.025,
@@ -115,7 +127,17 @@ export function applyFractureMotion(material, uniforms) {
         vRockPosition = erodedPosition;
       #endif
     `)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
+      #include <common>
+      uniform vec3 uShardVisibility;
+      varying float vShardId;
+    `).replace('#include <clipping_planes_fragment>', `
+      #include <clipping_planes_fragment>
+      float shardVisibility = vShardId < 0.5 ? uShardVisibility.x : (vShardId < 1.5 ? uShardVisibility.y : uShardVisibility.z);
+      float screenDoor = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+      if (shardVisibility <= screenDoor) discard;
+    `)
   }
-  material.customProgramCacheKey = () => `${key}-three-eroding-asteroids-idle-v5`
+  material.customProgramCacheKey = () => `${key}-single-asteroid-arrival-v8`
   material.needsUpdate = true
 }

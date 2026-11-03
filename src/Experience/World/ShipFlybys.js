@@ -66,6 +66,10 @@ export default class ShipFlybys {
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         if (materials.has(material)) continue
         materials.add(material)
+        // A subpixel cockpit does not need screen-space refraction. Imported
+        // transmission otherwise renders the entire HOME scene again, resolves
+        // a multisampled target and generates mipmaps on every flyby frame.
+        if (material.isMeshPhysicalMaterial) material.transmission = 0
         const name = material.name.toLowerCase()
         if (/glass|window|cockpit/.test(name)) {
           material.color?.setHex(0x061a37)
@@ -115,6 +119,9 @@ export default class ShipFlybys {
         paint.add(material)
         material.userData.flybyOpacity = material.opacity
         material.transparent = true
+        // Preserve both sides and the final opacity fade without rendering
+        // every imported DoubleSide surface twice (back, then front).
+        material.forceSinglePass = true
       }
     })
     ship.userData.paint = paint

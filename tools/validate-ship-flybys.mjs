@@ -94,7 +94,37 @@ assert.equal(prepared.scale.x, 0.5, 'ship and engine scale are halved together')
 const modelSize = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3())
 assert.ok(Math.abs(Math.max(modelSize.x, modelSize.y, modelSize.z) - 0.35) < 1e-6)
 effect.disposeModel(prepared)
+
+// Imported cockpits must not trigger a full-scene transmission pass. Keep
+// double-sided miniature hulls and fading, but submit each surface only once.
+const cockpit = new THREE.MeshPhysicalMaterial({ name: 'Glass', transmission: 1, side: THREE.DoubleSide, opacity: 0.25 })
+const hull = new THREE.MeshStandardMaterial({ name: 'base-metal', side: THREE.DoubleSide })
+const glassGeometry = new THREE.BoxGeometry(1, 0.5, 2)
+const texturedHull = new THREE.Texture()
+hull.map = texturedHull
+const imported = new THREE.Group()
+imported.add(new THREE.Mesh(glassGeometry, [cockpit, hull]))
+const lightweight = effect.prepareShip(imported, { file: 'performance-test', color: 0xff0000, accent: 0xffff00 })
+assert.equal(cockpit.transmission, 0, 'miniature glass cannot request a full-scene refraction render')
+assert.equal(hull.map, texturedHull, 'retain the original texture detail')
+assert.equal(hull.side, THREE.DoubleSide, 'retain visibility from either side while tracking the ship')
+for (const material of lightweight.userData.paint) {
+  assert.equal(material.forceSinglePass, true, 'no separate front/back draws during the flight or fade')
+  assert.equal(material.transparent, true, 'keep the final flight fade')
+}
+assert.equal(cockpit.userData.flybyOpacity, 0.25, 'preserve the imported window alpha')
+const oldShip = effect.ships[effect.active.index]
+effect.ships[effect.active.index] = lightweight
+effect.root.add(lightweight)
+effect.elapsed = effect.active.start + SHIP_LIFETIME - 0.4
+effect.update()
+assert.ok(cockpit.opacity > 0 && cockpit.opacity < 0.25, 'glass still fades smoothly')
+assert.ok(hull.opacity > 0 && hull.opacity < 1, 'hull still fades smoothly')
+effect.ships[effect.active.index] = oldShip
+effect.disposeModel(lightweight)
+lightweight.removeFromParent()
 effect.destroy()
 assert.equal(effect.destroyed, true)
 console.log('PASS: half-size ships, 1.5x speed, world-space camera tracking, offscreen continuation, 11s cadence, wake, navigation, reduced motion and disposal')
+console.log('PASS: no miniature transmission pass, single-pass double-sided materials, original textures and smooth opacity fade')
 

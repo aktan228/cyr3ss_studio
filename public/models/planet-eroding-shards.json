@@ -1,49 +1,64 @@
 {
   "shards": 3,
   "sourceSurfaceTriangles": 30720,
-  "vertices": 40134,
+  "vertices": 40446,
   "radius": 0.6588835380038202,
-  "crackGuidance": "five-sample edge emission watershed",
+  "crackGuidance": "weighted five-sample edge emission watershed",
+  "surfaceShares": [
+    0.4970703125,
+    0.2999674479166667,
+    0.20296223958333334
+  ],
+  "desiredShares": [
+    0.5,
+    0.3,
+    0.2
+  ],
+  "shapeNames": [
+    "massive",
+    "elongated slab",
+    "angular splinter"
+  ],
   "irregularMatchingCuts": true,
-  "wallReliefAmplitude": 0.038,
+  "wallReliefAmplitude": 0.052,
   "closedManifold": true,
-  "minVolume": 0.39736019913265086,
+  "minVolume": 0.2437291471892077,
   "asteroidMorph": true,
   "wallSubdivisions": 12,
   "asteroidVolumes": [
-    0.22822274486977057,
-    0.2760764540154893,
-    0.17551450970484528
+    0.3441524847374109,
+    0.20683197150191351,
+    0.11129649940821323
   ],
   "parts": [
     {
       "id": 0,
-      "surfaceTriangles": 10294,
-      "boundaryEdges": 264,
+      "surfaceTriangles": 15270,
+      "boundaryEdges": 310,
       "center": [
-        0.3017268560247828,
-        0.2965130653584125,
-        0.01973517038076188
+        0.23087336610234274,
+        0.19917549620283453,
+        -0.007075312156072899
       ]
     },
     {
       "id": 1,
-      "surfaceTriangles": 10203,
-      "boundaryEdges": 251,
+      "surfaceTriangles": 9215,
+      "boundaryEdges": 267,
       "center": [
-        -0.31119720315518207,
-        -0.014700477941437971,
-        0.28993143085506623
+        -0.3605525389561879,
+        -0.08750583973906031,
+        0.25541184546652956
       ]
     },
     {
       "id": 2,
-      "surfaceTriangles": 10223,
-      "boundaryEdges": 269,
+      "surfaceTriangles": 6235,
+      "boundaryEdges": 233,
       "center": [
-        0.006590353770410006,
-        -0.2830211253448523,
-        -0.3095721552749147
+        -0.03602353582190575,
+        -0.36640424331334925,
+        -0.3597739251796734
       ]
     }
   ]

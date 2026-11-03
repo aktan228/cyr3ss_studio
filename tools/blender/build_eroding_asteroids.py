@@ -13,7 +13,7 @@ args.output.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(args.source))
 planet=bpy.data.objects['Imported_Planet']
-if not args.mobile:
+if False: # The intact runtime asset is never replaced by this generator.
  bpy.ops.object.select_all(action='DESELECT')
  for name in ['Imported_Planet','Imported_Orbital_Debris']:bpy.data.objects[name].select_set(True)
  bpy.ops.export_scene.gltf(filepath=str(args.output/'planet-runtime.glb'),export_format='GLB',use_selection=True,export_animations=False,export_cameras=False,export_lights=False)
@@ -78,15 +78,29 @@ for i in range(count):
  candidates=sorted(candidates,key=lambda k:float((1-score[k])*12+barrier[k]*0.04))
  seed=next(int(k) for k in candidates if int(k) not in seeds)
  seeds.append(seed)
-distance=np.full(len(triangles),np.inf);labels=np.full(len(triangles),-1,dtype=np.int32)
-heap=[]
-for label,seed in enumerate(seeds):distance[seed]=0;labels[seed]=label;heapq.heappush(heap,(0,seed))
-while heap:
- dist,i=heapq.heappop(heap)
- if dist!=distance[i]:continue
- for j,cost in neighbors[i]:
-  new=dist+cost
-  if new<distance[j]:distance[j]=new;labels[j]=labels[i];heapq.heappush(heap,(new,j))
+desired=np.array([.50,.30,.20])
+speeds=np.ones(count)
+best_error=math.inf
+for attempt in range(60):
+ distance=np.full(len(triangles),np.inf);labels=np.full(len(triangles),-1,dtype=np.int32)
+ heap=[]
+ for label,seed in enumerate(seeds):distance[seed]=0;labels[seed]=label;heapq.heappush(heap,(0,seed))
+ while heap:
+  dist,i=heapq.heappop(heap)
+  if dist!=distance[i]:continue
+  for j,cost in neighbors[i]:
+   new=dist+cost*speeds[labels[i]]
+   if new<distance[j]:distance[j]=new;labels[j]=labels[i];heapq.heappush(heap,(new,j))
+ shares=np.bincount(labels,minlength=count)/len(labels)
+ error=float(np.max(np.abs(shares-desired)))
+ if error<best_error:best_error=error;best_labels=labels.copy()
+ if error<.012:break
+ speeds*=np.maximum(shares/desired,.1)**.7
+ speeds/=speeds.mean()
+labels=best_labels
+shares=np.bincount(labels,minlength=count)/len(labels)
+assert best_error<.04,f'Asymmetric coverage not reached: {shares}'
+print('ASYMMETRIC_COVERAGE',shares.tolist(),flush=True)
 assert (labels>=0).all()
 print('PARTITION',count,'shards',len(triangles),'surface triangles',flush=True)
 
@@ -101,7 +115,7 @@ def broken_wall_point(idx,t):
   math.sin(x*10+y*4-t*12)+0.35*math.sin(y*25-z*16-t*17),
  ])
  tangent=waves-n*np.dot(waves,n)
- return coords[idx]*(1-t*(radius-0.055)/radius)+tangent*(0.038*math.sin(math.pi*t)*(1-0.65*t))
+ return coords[idx]*(1-t*(radius-0.055)/radius)+tangent*(0.052*math.sin(math.pi*t)*(1-0.65*t))
 
 verts=[];faces=[];face_uv=[];face_normals=[];material_indices=[]
 attributes={name:[] for name in ['_FRACTURE_CENTER','_FRACTURE_AXIS','_FRACTURE_PARAMS']}
@@ -172,8 +186,12 @@ for index,vertex in enumerate(verts):
  broad=0.10*math.sin(x*4.1+y*2.7+label)*math.cos(z*3.8-x)+0.055*math.sin(y*7.2-z*3.6+label*3)
  ridge=0.025*abs(math.sin(x*18+z*11)*math.cos(y*15-x*6))
  grain=0.008*math.sin(x*47+y*31)*math.cos(z*43-x*27)
- rock_radius=[0.37,0.405,0.35][label]*(1+broad+ridge+grain)
- shaped=n*rock_radius*np.array([[1.12,0.92,1.0],[0.94,1.09,0.93],[1.08,0.86,1.02]][label])
+ # Massive body, long flattened slab, small angular splinter. These are
+ # complementary source pieces with distinct closed target morphs.
+ dent=0.09*max(0,float(n@np.array([[.7,.2,.6],[-.3,.8,.5],[.5,-.7,.4]][label])))**8
+ facet=0.028*(abs(x)+abs(y)+abs(z)-1.4) if label==2 else 0
+ rock_radius=[0.43,0.39,0.32][label]*(1+broad+ridge+grain-dent-facet)
+ shaped=n*rock_radius*np.array([[1.05,0.95,1.0],[1.3,0.67,0.93],[0.85,1.15,0.82]][label])
  asteroid_positions.append(center+shaped)
 asteroid_positions=np.array(asteroid_positions)
 asteroid_normals=np.zeros_like(asteroid_positions);target_volumes=np.zeros(count)
@@ -208,6 +226,6 @@ obj.matrix_world=planet.matrix_world.copy()
 bpy.ops.object.select_all(action='DESELECT');obj.select_set(True);bpy.context.view_layer.objects.active=obj
 bpy.ops.export_scene.gltf(filepath=str(args.output/('planet-eroding-shards-mobile.glb' if args.mobile else 'planet-eroding-shards.glb')),export_format='GLB',use_selection=True,
  export_animations=False,export_cameras=False,export_lights=False,export_attributes=True)
-metadata={'shards':count,'sourceSurfaceTriangles':len(triangles),'vertices':len(verts),'radius':radius,'crackGuidance':'five-sample edge emission watershed','irregularMatchingCuts':True,'wallReliefAmplitude':0.038,'closedManifold':True,'minVolume':float(volumes.min()),'asteroidMorph':True,'wallSubdivisions':wall_steps,'asteroidVolumes':target_volumes.tolist(),'parts':report}
+metadata={'shards':count,'sourceSurfaceTriangles':len(triangles),'vertices':len(verts),'radius':radius,'crackGuidance':'weighted five-sample edge emission watershed','surfaceShares':shares.tolist(),'desiredShares':desired.tolist(),'shapeNames':['massive','elongated slab','angular splinter'],'irregularMatchingCuts':True,'wallReliefAmplitude':0.052,'closedManifold':True,'minVolume':float(volumes.min()),'asteroidMorph':True,'wallSubdivisions':wall_steps,'asteroidVolumes':target_volumes.tolist(),'parts':report}
 (args.output/('planet-eroding-shards-mobile.json' if args.mobile else 'planet-eroding-shards.json')).write_text(json.dumps(metadata,indent=2),encoding='utf-8')
 print('FRACTURES_COMPLETE',json.dumps({k:v for k,v in metadata.items() if k!='parts'}),flush=True)

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const root = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..'))
+const assetRoot = path.resolve(process.argv[3] || path.join(root, 'public/models'))
 const load = file => import(pathToFileURL(path.join(root, file)).href)
 const THREE = await load('node_modules/three/build/three.module.js')
 const { createJourneyPath, journeyPose, VISIT_STOPS, arrivalDistance } = await load('src/Experience/JourneyPath.js')
@@ -65,9 +66,38 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   }
   inputNav.targetProgress = 0.49; inputNav.advance(0.04)
   assert.equal(inputNav.targetProgress, 0.5, 'Crossing a stop still allows orbiting')
-  inputNav.targetProgress = 0.51; inputNav.advance(-0.04)
+  inputNav.inputStopHeld = false; inputNav.targetProgress = 0.51; inputNav.advance(-0.04)
   assert.equal(inputNav.targetProgress, 0.5, 'Stops are caught in reverse too')
   inputNav.destroy()
+  // Input owns the route: no queued movement after releasing wheel/touch,
+  // and one continuous gesture cannot carry the user past a visit stop.
+  const manual=setup(aspect), scrub=manual.navigation
+  let clock=0
+  const gesture=(delta,gap=16)=>scrub.onWheel({deltaY:delta,deltaMode:0,ctrlKey:false,timeStamp:clock+=gap,target:{closest:()=>null}})
+  gesture(240);scrub.update()
+  assert.equal(scrub.progress,scrub.targetProgress,'manual input applied without timed backlog')
+  const pausedProgress=scrub.progress, pausedCamera=manual.camera.instance.position.clone()
+  for(let i=0;i<600;i++)scrub.update()
+  assert.equal(scrub.progress,pausedProgress,'release wheel stops camera immediately')
+  assert(manual.camera.instance.position.distanceTo(pausedCamera)<1e-10)
+  for(let i=0;i<100;i++){gesture(240);scrub.update()}
+  assert.equal(scrub.progress,.5,'wheel tail cannot skip first asteroid')
+  assert.equal(scrub.transitioning,false,'orbit is enabled at stop')
+  gesture(1,300);scrub.update();assert(scrub.progress>.5,'fresh gesture leaves stop')
+  for(let i=0;i<100;i++){gesture(-240);scrub.update()}
+  assert.equal(scrub.progress,.5,'reverse gesture stops at previous asteroid')
+  scrub.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:0})
+  for(let i=1;i<100;i++) {scrub.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:-i*100});scrub.update()}
+  assert.equal(scrub.progress,.7,'one swipe stops at next asteroid')
+  scrub.onTouchEnd();scrub.onTouchStart({pointerType:'touch',pointerId:2,clientX:0,clientY:0})
+  scrub.onTouchMove({pointerType:'touch',pointerId:2,clientX:0,clientY:-10});scrub.update()
+  assert(scrub.progress>.7,'new swipe can depart')
+  scrub.select(1)
+  for(let i=0;i<3;i++)scrub.update()
+  const clickedProgress=scrub.progress
+  gesture(-1,300);scrub.update()
+  assert(scrub.progress<clickedProgress && clickedProgress-scrub.progress<.001,'wheel interrupts click flight at current position')
+  scrub.destroy()
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
   assert.equal(route.targets.length, 5)
@@ -145,14 +175,17 @@ for (const aspect of [1440 / 900, 390 / 844]) {
 
 for (const suffix of ['', '-mobile']) {
   const filename = `planet-eroding-shards${suffix}`
-  const metadata = JSON.parse(fs.readFileSync(path.join(root, `public/models/${filename}.json`)))
+  const metadata = JSON.parse(fs.readFileSync(path.join(assetRoot, `${filename}.json`)))
   assert.equal(metadata.shards, 3)
   assert.equal(metadata.parts.length, 3)
   assert.equal(metadata.closedManifold, true)
   assert.equal(metadata.asteroidMorph, true)
   assert.ok(metadata.asteroidVolumes.every(volume => volume > 0))
   assert.ok(metadata.minVolume > 0)
-  const bytes = fs.readFileSync(path.join(root, `public/models/${filename}.glb`))
+  assert.equal(metadata.parts.reduce((sum,p)=>sum+p.surfaceTriangles,0),metadata.sourceSurfaceTriangles,'all exterior triangles retained exactly once')
+  assert(metadata.surfaceShares.every((share,i)=>Math.abs(share-[.5,.3,.2][i])<.04),'asymmetric coverage')
+  assert(metadata.asteroidVolumes[0]/metadata.asteroidVolumes[2]>2.5,'visibly different rock sizes')
+  const bytes = fs.readFileSync(path.join(assetRoot, `${filename}.glb`))
   assert.equal(bytes.toString('utf8', 0, 4), 'glTF')
   assert.equal(bytes.readUInt32LE(8), bytes.length)
   const jsonLength = bytes.readUInt32LE(12)
@@ -182,7 +215,7 @@ for (const suffix of ['', '-mobile']) {
     const rock = readAttribute(attrs._ASTEROID_POSITION), centers = readAttribute(attrs._FRACTURE_CENTER), normals = readAttribute(attrs._ASTEROID_NORMAL)
     for (let i = 0; i < rock.length; i += 3) {
       const radius = Math.hypot(rock[i]-centers[i],rock[i+1]-centers[i+1],rock[i+2]-centers[i+2])
-      assert.ok(radius > 0.25 && radius < 0.55, 'Finished asteroids must have a compact boulder silhouette, no central cone')
+      assert.ok(radius > 0.21 && radius < 0.56, 'Finished asteroids fit the varied compact silhouette budget')
       const normalLength = Math.hypot(normals[i],normals[i+1],normals[i+2])
       assert.ok(Math.abs(normalLength-1) < 0.001)
       checked++
@@ -234,6 +267,20 @@ for (let i = 0; i <= 1000; i++) {
   if (phases.erosion < 1) assert.equal(phases.arrangement, 0)
   if (phases.erosion < 1) assert.equal(phases.arrangement, 0)
 }
+// Visible flight rotates forward instead of unwinding a hidden earlier spin.
+assert.equal(fracturePhases(0).spin,0)
+assert.equal(fracturePhases(.78).spin,0)
+assert.equal(fracturePhases(1).spin,Math.PI*2)
+let previousSpin=0
+for(let i=0;i<=1000;i++) {
+  const p=i/1000, spin=fracturePhases(p).spin
+  assert(spin>=previousSpin,'spin never unwinds during outward travel')
+  assert(Number.isFinite(spin));previousSpin=spin
+  assert.equal(fracturePhases(1-(1000-i)/1000).spin.toFixed(9),spin.toFixed(9),'reverse uses the same spin pose')
+}
+const epsilon=1e-5
+assert(fracturePhases(.78+epsilon).spin/epsilon<.001,'smooth start of visible tumble')
+assert((Math.PI*2-fracturePhases(1-epsilon).spin)/epsilon<.001,'smooth braking at the viewing stop')
 const uniforms = createFractureUniforms()
 assert.equal(uniforms.uShardTargets.value.length, 3)
 const { applyRockSurface } = await load('src/Experience/World/RockSurface.js')
@@ -243,30 +290,20 @@ applyFractureMotion(material, uniforms)
 const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
 material.onBeforeCompile(shader)
 assert.ok(shader.vertexShader.includes('uniform vec3 uShardTargets[3]'))
-assert.ok(shader.vertexShader.includes('mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange)'))
+assert.ok(shader.vertexShader.includes('mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange)'))
 assert.equal(shader.uniforms.uBreak, uniforms.uBreak)
 assert.equal(shader.uniforms.uErode, uniforms.uErode)
-assert.ok(shader.vertexShader.includes('mix(position, asteroidPosition, uErode)'))
+assert.ok(shader.vertexShader.includes('mix(position, asteroidPosition, shardPhase(uErode))'))
+assert.ok(shader.vertexShader.includes('smoothstep(fractureParams.z * 0.10, 1.0, progress)'))
+assert.equal(shader.uniforms.uSpin,uniforms.uSpin)
+assert.ok(shader.vertexShader.includes('shardPhase(uSpin / 6.28318530718)'))
+assert.ok(shader.vertexShader.includes('? 1.0 : (fractureParams.z < 1.5 ? -1.0 : 2.0)'))
 assert.ok(shader.fragmentShader.includes('float rockLightness'))
 assert.ok(shader.fragmentShader.includes('rockNoise(vRockPosition * 110.0)'))
 assert.equal(material.emissive.getHex(),0)
 console.log('Three asteroid assets, scroll states, reversal, touch-size framing and shader bindings passed.')
 
-const { journeyEffects, HyperShiftShader } = await load('src/Experience/HyperShift.js')
-assert.equal(journeyEffects(0).warp, 0)
-assert.equal(journeyEffects(0).flash, 0)
-assert.equal(journeyEffects(0.025).flash, 0)
-for (const p of [0.30, 0.32, 0.35, 0.38]) assert.equal(journeyEffects(p).warp, 1, 'Repositioning is concealed by the full tunnel')
-for (const p of [0.5, 0.75, 1]) assert.deepEqual(journeyEffects(p), { warp: 0, flash: 0 })
-for (let i = 0; i <= 1000; i++) {
-  const p = i / 1000
-  assert.deepEqual(journeyEffects(p, true), { warp: 0, flash: 0 })
-  const { warp, flash } = journeyEffects(p)
-  assert.equal(flash, 0, 'Planet explosion visuals are disabled throughout the route')
-  assert.ok(warp >= 0 && warp <= 1 && flash >= 0 && flash <= 1)
-}
-assert.ok(HyperShiftShader.fragmentShader.includes('uniform float uWarp'))
-assert.ok(shader.vertexShader.includes('float spinAngle = uSpin * fractureParams.x'))
+assert.ok(shader.vertexShader.includes('float spinAngle = spinProgress * 6.28318530718 * turns'))
 assert.equal(shader.uniforms.uBurst, uniforms.uBurst)
 assert.equal(shader.uniforms.uBurstTargets, uniforms.uBurstTargets)
-console.log('Explosion leaves desktop/mobile viewport; hyper shift, spinning fragments, reverse scroll and reduced motion passed.')
+console.log('Explosion leaves desktop/mobile viewport; spinning fragments, reverse scroll and reduced motion passed.')

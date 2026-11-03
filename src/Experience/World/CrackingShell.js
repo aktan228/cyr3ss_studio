@@ -22,14 +22,15 @@ export function applyCrackingMotion(material, uniforms) {
       uniform float uCrack, uRelease;
       vec3 crackingRotate(vec3 v) {
         vec3 axis = normalize(fractureAxis);
-        float angle = uRelease * (2.5 + fractureParams.x * 2.5);
+        float release = smoothstep(fractureParams.y * 1.8, 1.0, uRelease);
+        float angle = release * (2.5 + fractureParams.x * 2.5);
         float c = cos(angle), s = sin(angle);
         return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
       }
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
       #include <beginnormal_vertex>
-      vec3 rockNormal = mix(objectNormal, asteroidNormal, uRelease);
+      vec3 rockNormal = mix(objectNormal, asteroidNormal, smoothstep(fractureParams.y * 1.8, 1.0, uRelease));
       if (length(rockNormal) < 0.001) rockNormal = asteroidNormal;
       objectNormal = crackingRotate(normalize(rockNormal));
       #ifdef USE_TANGENT
@@ -39,16 +40,17 @@ export function applyCrackingMotion(material, uniforms) {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       float localCrack = smoothstep(fractureParams.y * 1.5, 1.0, uCrack);
-      vec3 rockPosition = mix(position, asteroidPosition, uRelease);
+      float release = smoothstep(fractureParams.y * 1.8, 1.0, uRelease);
+      vec3 rockPosition = mix(position, asteroidPosition, release);
       // Tiny fissures first; only the later release launches and spins the rocks.
-      vec3 center = fractureCenter * (1.0 + localCrack * 0.075 + pow(uRelease, 1.4) * 65.0);
+      vec3 center = fractureCenter * (1.0 + localCrack * 0.075 + pow(release, 1.4) * 65.0);
       transformed = crackingRotate(rockPosition - fractureCenter) + center;
       #ifdef ROCK_SURFACE
         vRockPosition = rockPosition;
       #endif
     `)
   }
-  material.customProgramCacheKey = () => `${key}-crack-then-release-v2`
+  material.customProgramCacheKey = () => `${key}-staggered-crack-then-release-v3`
   material.needsUpdate = true
 }
 
