@@ -40,7 +40,7 @@ export default class Camera {
   setOrbitControls() {
     window.addEventListener('pointerdown', (e) => {
       const navigation = this.experience.navigation
-      if (!this.experience.ready || (navigation?.index === 5 && navigation.progress === 1) || e.pointerType === 'touch' || e.target !== this.canvas) return
+      if (!this.experience.ready || (navigation?.index === 4 && navigation.progress === 1) || e.pointerType === 'touch' || e.target !== this.canvas) return
       if (navigation && !navigation.beginInspection()) return
       this.isDragging = true
       this.previousPointer = { x: e.clientX, y: e.clientY }

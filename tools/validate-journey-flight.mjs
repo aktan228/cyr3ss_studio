@@ -24,7 +24,7 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
     maxFov=Math.max(maxFov,pose.fov)
     assert.equal(pose.fov,45,'no lens zoom anywhere along the route')
     if(p>=.4) clearance=Math.min(clearance,...route.targets.map(t=>pose.position.distanceTo(t)))
-    if(p>=.948) {
+    if(p>=.896) {
       const base=new THREE.Vector3();journeyPose(route,p,base,new THREE.Vector3(),new THREE.Vector3())
       assert(pose.position.distanceTo(base)<1e-9,'vertical dive and front arc remain exact')
     }
@@ -54,7 +54,7 @@ for(const stops of [VISIT_STOPS,[...VISIT_STOPS].reverse()]) {
       assert(p>=Math.min(start,target)&&p<=Math.max(start,target),'no overshoot')
     }
     assert.equal(p,target);assert(frames>150&&frames<400,'flight has time to accelerate and settle')
-    if (Math.min(start,target)===.9) assert(frames<210,'Instagram leg settles within 3.5 seconds both ways')
+    if (Math.min(start,target)===.8) assert(frames<210,'Instagram leg settles within 3.5 seconds both ways')
   }
 }
 assert(advanceJourney(0,1/3600,.016)>0,'tiny input leaves home')

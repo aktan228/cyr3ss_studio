@@ -54,7 +54,7 @@ export default class AsteroidHologram {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
     if (!e.ready || !nav.route || document.hidden) { this.root.hidden = true; return }
     let index = 0
-    for (let i = 1; i < 4; i++) if (Math.abs(nav.progress - VISIT_STOPS[i + 1]) < Math.abs(nav.progress - VISIT_STOPS[index + 1])) index = i
+    for (let i = 1; i < 3; i++) if (Math.abs(nav.progress - VISIT_STOPS[i + 1]) < Math.abs(nav.progress - VISIT_STOPS[index + 1])) index = i
     const opacity = THREE.MathUtils.smoothstep(1 - Math.abs(nav.progress - VISIT_STOPS[index + 1]) / 0.045, 0, 1)
     if (opacity < 0.01 || !core.fractureAsset?.visible) { this.root.hidden = true; return }
     const target = nav.route.targets[index], camera = e.camera.instance
@@ -71,7 +71,6 @@ export default class AsteroidHologram {
       (Math.sin(t * 0.51 + phase) - Math.sin(phase)) * 0.035,
       (Math.cos(t * 0.29 + phase) - Math.cos(phase)) * 0.018)
     this.point.add(targets[label]).applyMatrix4(core.model.matrixWorld)
-    if (index === 3) e.world.iceAsteroid.rock.getWorldPosition(this.point)
     camera.updateMatrixWorld(true)
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion)
     this.edge.copy(this.point).addScaledVector(this.right, 1.5).project(camera)

@@ -7,7 +7,7 @@ import { VISIT_STOPS } from '../src/Experience/JourneyPath.js'
 
 const element=()=>({disabled:false,dataset:{},style:{setProperty(){}},addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){}})
 function setup(aspect) {
-  const rail=element();rail.querySelectorAll=()=>Array.from({length:6},element)
+  const rail=element();rail.querySelectorAll=()=>Array.from({length:5},element)
   const nodes={'.world-route':rail,'#scroll-hint':element(),'#world-status':element()}
   globalThis.document={hidden:false,body:{dataset:{}},querySelector:s=>nodes[s]}
   globalThis.window={addEventListener(){},removeEventListener(){}}
@@ -21,7 +21,7 @@ function setup(aspect) {
   const e={ready:true,camera,canvas:element(),sizes:{height:900,width:900*aspect},time:{delta:16},
     intro:{fitCamera:()=>camera.updateCameraTransform()},world:{
       planetCore:{group:{},setFlightAxis(){},setShardTargets(){},setBurstTargets(){},setFracture(){}},
-      iceAsteroid:{group:{},setTarget(){}},instagram:{setTarget(){}},stars:{setReveal(){}},nebula:{setReveal(){}},
+      instagram:{setTarget(){}},stars:{setReveal(){}},nebula:{setReveal(){}},
     }}
   e.navigation=new Navigation(e);camera.experience=e
   return e
@@ -37,7 +37,7 @@ for(let i=1;i<VISIT_STOPS.length;i++) {
   assert.equal(approachProgress(b-span*.01,span),b,'large input catches stop')
   assert.equal(approachProgress(a+span*.01,-span),a)
 }
-for(const aspect of [1.6,390/844,844/390]) for(const progress of [.44,.67,.78,.89,.975]) {
+for(const aspect of [1.6,390/844,844/390]) for(const progress of [.44,.67,.78,.94,.975]) {
   const e=setup(aspect),nav=e.navigation,camera=e.camera
   nav.select(progress,true);nav.update()
   const p=camera.instance.position.clone(),q=camera.instance.quaternion.clone()

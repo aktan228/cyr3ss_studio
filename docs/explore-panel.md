@@ -1,6 +1,6 @@
 # Asteroid Explore panel
 
-All four asteroid Explore buttons open the same native HTML modal with the
+All three asteroid Explore buttons open the same native HTML modal with the
 current asteroid number and placeholder Lorem ipsum content. The scene remains
 visible behind a blurred backdrop. Close using the cross, Escape, or backdrop;
 native dialog focus returns to Explore. Panel wheel/keyboard/pointer events do
@@ -36,3 +36,6 @@ error from an initially reserved local name was corrected and no new shader
 errors appeared. Existing optional /api/health reports backend offline; this
 feature has no API dependency. Reduced-motion paths are implemented, browser
 OS preference was not toggled. No real-device FPS claim.
+
+2026-11-04: asteroid 04 removed from the runtime and route. Only three
+Explore panels remain; ASTEROID 03 leads directly to Instagram.

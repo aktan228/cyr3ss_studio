@@ -4,8 +4,8 @@ import { PATH_STOPS } from './JourneyPath.js'
 
 // Travel time, rather than progress units: short corridor legs deserve as
 // much screen time as the departure. Small wheel deltas still respond at once.
-const PACING_STOPS = [0, 0.5, 0.7, 0.8, 0.9, 0.948, 0.99, 1]
-const TIMES = [0, 5, 8.5, 12, 15.5, 16.55, 17.45, 18.5]
+const PACING_STOPS = [0, 0.5, 0.7, 0.8, 0.896, 0.98, 1]
+const TIMES = [0, 5, 8.5, 12, 13.05, 13.95, 15]
 function remap(value, from, to) {
   let i = 0
   while (i < from.length - 2 && value > from[i + 1]) i++
@@ -36,7 +36,7 @@ export default class JourneyFlight {
     const raw = THREE.MathUtils.clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
     // Leave HOME still while the shell separates. At SOCIALS finish the
     // banking before alignment, preserving the perpendicular crown descent.
-    const end = index === 5 ? 0.48 : 1
+    const end = index === 4 ? 0.48 : 1
     const u = THREE.MathUtils.clamp(raw / end, 0, 1)
     const envelope = reduced || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2
     const wave = Math.sin(Math.PI * 2 * u)

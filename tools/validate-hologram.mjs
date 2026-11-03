@@ -15,14 +15,13 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
   const route = createJourneyPath({ instance: camera, focus: new THREE.Vector3(), distance: camera.position.length() })
   const core = { model: new THREE.Group(), fractureAsset: {visible:true}, motionPreference:{matches:false},
     fractureUniforms:{uShardTargets:{value:route.targets},uIdleTime:{value:3}} }
-  const e = { ready:true, sizes:{width,height},camera:{instance:camera},world:{planetCore:core,iceAsteroid:{rock:new THREE.Group()}},navigation:{route,progress:.5} }
+  const e = { ready:true, sizes:{width,height},camera:{instance:camera},world:{planetCore:core},navigation:{route,progress:.5} }
   const opened = []
   e.explorePanel = { open: (index, opener) => opened.push({ index, opener }) }
   const holo = new Hologram(e)
-  for (let i=0;i<4;i++) {
+  for (let i=0;i<3;i++) {
     e.navigation.progress=VISIT_STOPS[i+1]
     camera.position.copy(route.positions[i+2]);camera.lookAt(route.targets[i])
-    e.world.iceAsteroid.rock.position.copy(route.targets[3])
     holo.update()
     assert.equal(layer.hidden,false)
     let prevented = false
@@ -38,7 +37,6 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
       (Math.sin(time*.37+phase)-Math.sin(phase))*.025,
       (Math.sin(time*.51+phase)-Math.sin(phase))*.035,
       (Math.cos(time*.29+phase)-Math.cos(phase))*.018)).project(camera)
-    if (i === 3) center.copy(route.targets[3]).project(camera)
     const centerX = (center.x*.5+.5)*width, centerY = (-center.y*.5+.5)*height
     assert.ok(Math.hypot(points[0]-centerX, points[1]-centerY)>20, 'The title connector must not reach the asteroid center')
     const layout=hologramLayout(width,height,width/2,height/2,120)
@@ -66,5 +64,5 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
   camera.lookAt(camera.position.clone().sub(route.targets[0].clone().sub(camera.position)))
   holo.update();assert.equal(layer.hidden,true,'Hide a panel whose object is behind the camera')
   e.navigation.route=null;holo.update();assert.equal(layer.hidden,true)
-  console.log(JSON.stringify({width,height,fourObjectPanels:true,connectorTracking:true,hiddenDuringTravel:true}))
+  console.log(JSON.stringify({width,height,threeObjectPanels:true,connectorTracking:true,hiddenDuringTravel:true}))
 }

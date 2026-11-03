@@ -60,7 +60,7 @@ export default class ExplorePanel {
   get isOpen() { return this.root.open }
 
   open(index, opener) {
-    if (this.isOpen || index < 0 || index > 3) return
+    if (this.isOpen || index < 0 || index > 2) return
     this.opener = opener
     this.root.querySelector('.explore-number').textContent = String(index + 1).padStart(2, '0')
     const { navigation, camera } = this.experience

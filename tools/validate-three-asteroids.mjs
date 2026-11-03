@@ -11,6 +11,8 @@ const { createJourneyPath, journeyPose, VISIT_STOPS, arrivalDistance } = await l
 const { default: Navigation } = await load('src/Experience/SceneNavigation.js')
 const { applyFractureMotion, createFractureUniforms, fracturePhases, assignShardTargets } = await load('src/Experience/World/FractureMotion.js')
 
+assert.deepEqual(VISIT_STOPS, [0, .5, .7, .8, 1], 'Only three asteroid stops precede Instagram')
+
 function element() {
   return { disabled: false, hidden: false, textContent: '', dataset: {}, handlers: {},
     style: { setProperty() {} }, addEventListener(name, fn) { this.handlers[name] = fn }, removeEventListener() {},
@@ -18,7 +20,7 @@ function element() {
 }
 
 function setup(aspect) {
-  const steps = Array.from({ length: 6 }, element)
+  const steps = Array.from({ length: 5 }, element)
   const rail = element(); rail.querySelectorAll = () => steps
   const title = element(), caption = element(); caption.querySelector = () => title
   const elements = { '.world-route': rail, '#scroll-hint': element(), '#world-status': element(), '#asteroid-caption': caption }
@@ -39,7 +41,7 @@ function setup(aspect) {
   camera.updateCameraTransform()
   const core = { group: { visible: true }, fracture: 0, setFracture(p) { this.fracture = p }, setFlightAxis() {}, setBurstTargets(targets) { this.burstTargets = targets }, setShardTargets(targets) { this.targets = targets } }
   const experience = { ready: true, camera, canvas: element(), sizes: { width: aspect * 900, height: 900 }, time: { delta: 16 },
-    world: { instagram: { setTarget(target) { this.target = target.clone() } }, iceAsteroid: { group: { visible: false }, setTarget(target) { this.target = target.clone() } }, planetCore: core, stars: { setReveal() {} }, nebula: { setReveal() {} } },
+    world: { instagram: { setTarget(target) { this.target = target.clone() } }, planetCore: core, stars: { setReveal() {} }, nebula: { setReveal() {} } },
     intro: { fitCamera() { camera.updateCameraTransform() } },
   }
   return { navigation: new Navigation(experience), camera, core }
@@ -100,7 +102,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   scrub.destroy()
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
-  assert.equal(route.targets.length, 5)
+  assert.equal(route.targets.length, 4)
   const secondLeg = route.targets[1].clone().sub(route.targets[0])
   const thirdLeg = route.targets[2].clone().sub(route.targets[1])
   assert.ok(secondLeg.dot(route.turnSides[0]) > 12, 'The second asteroid lies down the right corridor')
@@ -153,11 +155,10 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.equal(nav.transitioning, false)
     assert.equal(nav.index, index)
     assert.equal(core.fracture, 1)
-    assert.ok(camera.focus.distanceTo(index === 5 ? nav.experience.world.instagram.target : index === 4 ? nav.experience.world.iceAsteroid.target : core.targets[index - 1]) < 1e-8)
+    assert.ok(camera.focus.distanceTo(index === 4 ? nav.experience.world.instagram.target : core.targets[index - 1]) < 1e-8)
   }
   for (const stop of [...VISIT_STOPS].reverse().slice(1)) { nav.select(stop); settle(); assert.equal(nav.progress, stop) }
   assert.equal(core.fracture, 0)
-  assert.equal(nav.experience.world.iceAsteroid.group.visible, false)
   assert.equal(nav.route, null)
   assert.ok(camera.focus.length() < 1e-8)
   nav.reducedMotion.matches = true
@@ -170,7 +171,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   nav.select(0); settle()
   assert.equal(core.fracture, 0)
   nav.destroy()
-  console.log(JSON.stringify({ aspect, visits: 5, reverseAssembly: true, noAutoplay: true, reducedMotion: true, cameraClearance: clearance }))
+  console.log(JSON.stringify({ aspect, visits: 4, reverseAssembly: true, noAutoplay: true, reducedMotion: true, cameraClearance: clearance }))
 }
 
 for (const suffix of ['', '-mobile']) {

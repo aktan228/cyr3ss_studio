@@ -142,7 +142,7 @@ export default class InstagramHologram {
   update() {
     const e=this.experience,nav=e.navigation
     if(document.hidden){this.onLeave();return}
-    const active=e.ready && nav?.route && (nav.progress>.9 || this.assembly>0)
+    const active=e.ready && nav?.route && (nav.progress>.8 || this.assembly>0)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
     if(!active) {this.assembly=0;this.morph=0;this.reveal=0;this.rotation=0;this.previousRotation=0;this.stir=0;this.logoRoll=0;this.onLeave();return}
@@ -154,13 +154,13 @@ export default class InstagramHologram {
     this.uniforms.uFrameDt.value=dt
     if(!reduced)this.clock+=dt
     // A brief charge on approach; resolve into the statue before the crown pass.
-    const target=nav.progress>=.952?1:0
+    const target=nav.progress>=.904?1:0
     const buildDt=Math.min(e.time.delta/1000,.064)
     this.assembly=reduced?target:THREE.MathUtils.clamp(target,this.assembly-buildDt/1.1,this.assembly+buildDt/1.1)
     this.morph=reduced?target:THREE.MathUtils.clamp(target,this.morph-buildDt/.55,this.morph+buildDt/.55)
     this.installation.update(this.assembly,this.clock)
     this.reveal=THREE.MathUtils.smoothstep(this.morph,.05,1)
-    const presence=THREE.MathUtils.smoothstep(nav.progress,.948,.952)
+    const presence=THREE.MathUtils.smoothstep(nav.progress,.896,.904)
     this.uniforms.uReveal.value=presence
     this.uniforms.uMorph.value=this.reveal
     this.particles.visible=presence>.001

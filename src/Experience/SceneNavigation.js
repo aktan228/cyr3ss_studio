@@ -74,7 +74,7 @@ export default class SceneNavigation {
       const dx = this.touch.x - event.clientX
       this.touch.y = event.clientY; this.touch.x = event.clientX
       if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 1) this.advance(dy / 1700)
-      else if (!(this.index === 5 && this.progress === 1) && Math.abs(dx) > Math.abs(dy) && this.beginInspection()) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
+      else if (!(this.index === 4 && this.progress === 1) && Math.abs(dx) > Math.abs(dy) && this.beginInspection()) this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
     }
     this.onTouchEnd = () => { this.touch = null }
     this.rail.addEventListener('click', this.onClick)
@@ -115,8 +115,7 @@ export default class SceneNavigation {
       this.route = createJourneyPath(camera)
       this.experience.world.planetCore.setFlightAxis(this.route.direction)
       this.experience.world.planetCore.setShardTargets(this.route.targets.slice(0, 3))
-      this.experience.world.iceAsteroid.setTarget(this.route.targets[3], this.route.approachDirections[3], this.route.up)
-      this.experience.world.instagram.setTarget(this.route.targets[4], this.route.approachDirections[4], this.route.up)
+      this.experience.world.instagram.setTarget(this.route.targets[3], this.route.approachDirections[3], this.route.up)
       this.experience.world.planetCore.setBurstTargets(this.route.burstTargets)
     } else {
       const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
@@ -189,7 +188,7 @@ export default class SceneNavigation {
 
   updateUI() {
     const p = this.progress
-    this.index = p < 0.40 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.85 ? 3 : p < 0.95 ? 4 : 5
+    this.index = p < 0.40 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     this.steps.forEach((step, i) => {
       if (i === this.index) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
@@ -201,11 +200,11 @@ export default class SceneNavigation {
     this.hint.dataset.direction = p > 0.999 ? 'up' : 'down'
     this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the asteroids to Instagram')
     const number = Math.max(1, this.index).toString().padStart(2, '0')
-    const title = this.index === 5 ? 'INSTAGRAM / @cyr3s_com' : 'ASTEROID ' + number
+    const title = this.index === 4 ? 'INSTAGRAM / @cyr3s_com' : 'ASTEROID ' + number
     const stage = p < 0.001 ? 'HOME WORLD' : p < 0.40 ? 'THREE PLANET FRAGMENTS' : title
     if (this.status.textContent !== stage) this.status.textContent = stage
     const resting = VISIT_STOPS.some(stop => Math.abs(p - stop) < 0.0001)
-    document.body.dataset.world = p < 0.001 ? 'home' : resting ? (this.index === 5 ? 'socials' : 'asteroid') : 'journey'
+    document.body.dataset.world = p < 0.001 ? 'home' : resting ? (this.index === 4 ? 'socials' : 'asteroid') : 'journey'
     document.body.dataset.worldTransition = resting ? 'complete' : 'active'
   }
 
@@ -219,11 +218,10 @@ export default class SceneNavigation {
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = VISIT_STOPS.findIndex(value => Math.abs(p - value) < 0.0001 && this.targetProgress === value)
     const atHome = p === 0
-    world.iceAsteroid.group.visible = p >= .8 && p < .97
     const reduced = this.reducedMotion.matches
     world.planetCore.group.visible = true
     world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
-    const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.85 ? 3 : p < 0.95 ? 4 : 5
+    const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     world.planetCore.setJourneyVisibility?.(reduced ? VISIT_STOPS[reducedIndex] : p)
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
@@ -241,7 +239,7 @@ export default class SceneNavigation {
       camera.targetDistance = camera.distance
       camera.orbitQuaternion.copy(camera.instance.quaternion)
       camera.updateCameraTransform()
-      if (atHome) { this.route = null; world.iceAsteroid.group.visible = false }
+      if (atHome) this.route = null
     }
   }
 

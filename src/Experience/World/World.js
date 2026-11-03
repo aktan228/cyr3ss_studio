@@ -5,7 +5,6 @@ import Nebula from './Nebula.js'
 import PlanetCore from './PlanetCore.js'
 import MilkyWay from './MilkyWay.js'
 import DistantGalaxy from './DistantGalaxy.js'
-import IceAsteroid from './IceAsteroid.js'
 import InstagramHologram from './InstagramHologram.js'
 import ShipFlybys from './ShipFlybys.js'
 import PassingStars from './PassingStars.js'
@@ -26,14 +25,12 @@ export default class World {
 
     // Detailed Alien Monolith / Planet Core
     this.planetCore = new PlanetCore()
-    this.iceAsteroid = new IceAsteroid(this.experience)
     this.instagram = new InstagramHologram(this.experience)
     this.shipFlybys = new ShipFlybys(this.experience)
     this.passingStars = new PassingStars(this.experience)
   }
 
   update() {
-    this.iceAsteroid.update()
     this.instagram.update()
     this.nebula.update()
     this.milkyWay.update()
