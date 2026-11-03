@@ -41,8 +41,14 @@ export default class AsteroidHologram {
     this.edge = new THREE.Vector3()
     this.right = new THREE.Vector3()
     this.index = -1
-    this.explore.addEventListener('click', event => event.preventDefault())
+    this.onExplore = event => {
+      event.preventDefault()
+      if (!this.root.hidden) this.experience.explorePanel?.open(this.index, this.explore)
+    }
+    this.explore.addEventListener('click', this.onExplore)
   }
+
+  destroy() { this.explore.removeEventListener('click', this.onExplore) }
 
   update() {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
@@ -96,7 +102,7 @@ export default class AsteroidHologram {
       this.index = index
       const number = String(index + 1).padStart(2, '0')
       this.title.textContent = `ASTEROID ${number}`
-      this.explore.setAttribute('aria-label', `Explore asteroid ${number}, coming soon`)
+      this.explore.setAttribute('aria-label', `Explore asteroid ${number}`)
       this.root.setAttribute('aria-label', `Asteroid ${number} linked holographic panel`)
     }
     this.root.style.opacity = opacity

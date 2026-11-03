@@ -1,3 +1,4 @@
+import ExplorePanel from './UI/ExplorePanel.js'
 import { mountLiquidMetalButton } from './UI/LiquidMetalButton.js'
 import Experience from './Experience/Experience.js'
 import ArrivalLoader from './UI/ArrivalLoader.js'
@@ -13,6 +14,7 @@ const arrival = new ArrivalLoader(() => { experience.intro.start() })
 try {
   arrival.manager.itemStart('procedural-scene')
   experience = new Experience(canvas, arrival.manager)
+  experience.explorePanel = new ExplorePanel(experience)
   arrival.manager.itemEnd('procedural-scene')
 } catch (error) {
   console.error('Unable to initialize scene:', error)
@@ -38,3 +40,5 @@ document.querySelector('#home-brand').addEventListener('click', () => {
 // Mount the React/Paper shader widget only for the completed Instagram chapter.
 const disposeInstagramButton = mountLiquidMetalButton(document.querySelector('#instagram-contact-root'))
 if (import.meta.hot) import.meta.hot.dispose(disposeInstagramButton)
+
+if (import.meta.hot) import.meta.hot.dispose(() => experience?.explorePanel?.destroy())

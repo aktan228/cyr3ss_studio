@@ -16,6 +16,8 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
   const core = { model: new THREE.Group(), fractureAsset: {visible:true}, motionPreference:{matches:false},
     fractureUniforms:{uShardTargets:{value:route.targets},uIdleTime:{value:3}} }
   const e = { ready:true, sizes:{width,height},camera:{instance:camera},world:{planetCore:core,iceAsteroid:{rock:new THREE.Group()}},navigation:{route,progress:.5} }
+  const opened = []
+  e.explorePanel = { open: (index, opener) => opened.push({ index, opener }) }
   const holo = new Hologram(e)
   for (let i=0;i<4;i++) {
     e.navigation.progress=VISIT_STOPS[i+1]
@@ -23,6 +25,11 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
     e.world.iceAsteroid.rock.position.copy(route.targets[3])
     holo.update()
     assert.equal(layer.hidden,false)
+    let prevented = false
+    nodes['.holo-explore'].handlers.click({preventDefault(){prevented=true}})
+    assert.equal(prevented,true)
+    assert.equal(opened.at(-1).index,i,'Explore opens the current asteroid')
+    assert.equal(opened.at(-1).opener,nodes['.holo-explore'])
     assert.equal(nodes['.holo-title'].textContent,`ASTEROID 0${i+1}`)
     const points=nodes['.holo-leader'].attrs.points.split(/[ ,]/).map(Number)
     assert.ok(points.every(Number.isFinite),'The object connector must have finite coordinates')
@@ -50,7 +57,7 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
   }
   let prevented=false
   nodes['.holo-explore'].handlers.click({preventDefault(){prevented=true}})
-  assert.equal(prevented,true,'Placeholder Explore does not jump or navigate')
+  assert.equal(prevented,true,'Explore does not jump or navigate')
   e.navigation.progress=.32;holo.update();assert.equal(layer.hidden,true,'No panel during hyper shift')
   e.navigation.progress=.5;camera.position.copy(route.positions[2]);camera.lookAt(route.targets[0])
   holo.update();const before=nodes['.holo-leader'].attrs.points
