@@ -28,7 +28,7 @@ for(const aspect of [1440/900,390/844,844/390]) {
   const route=createJourneyPath({instance:camera,focus:new THREE.Vector3(),distance:8.5})
   const parent=new THREE.Group()
   parent.position.copy(route.targets[3]);parent.scale.setScalar(.72)
-  parent.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(route.approachDirections[4],new THREE.Vector3(),route.up))
+  parent.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(route.approachDirections[3],new THREE.Vector3(),route.up))
   const surface=new Surface(parent,source,{narrow:aspect<1})
   assert.notEqual(surface.mesh.geometry,source.geometry,'The close-up has its own dense terrain')
   assert.equal(surface.mesh.geometry.attributes.position.count,(aspect<1?145:225)**2)

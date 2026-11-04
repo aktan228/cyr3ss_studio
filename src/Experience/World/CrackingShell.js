@@ -11,6 +11,7 @@ export function crackingPhases(progress) {
 }
 
 export function applyCrackingMotion(material, uniforms) {
+  material.defines = { ...material.defines, CRACKING_MOTION: 1 }
   const previous = material.onBeforeCompile, key = material.customProgramCacheKey()
   material.onBeforeCompile = shader => {
     previous.call(material, shader)
@@ -42,6 +43,10 @@ export function applyCrackingMotion(material, uniforms) {
       float localCrack = smoothstep(fractureParams.y * 1.5, 1.0, uCrack);
       float release = smoothstep(fractureParams.y * 1.8, 1.0, uRelease);
       vec3 rockPosition = mix(position, asteroidPosition, release);
+      #ifdef PLANET_ENGRAVING
+        vEngravingStrength = 1.0 - release;
+        rockPosition += (engravedSurface(position, normal) - position) * (1.0 - release);
+      #endif
       // Tiny fissures first; only the later release launches and spins the rocks.
       vec3 center = fractureCenter * (1.0 + localCrack * 0.075 + pow(release, 1.4) * 65.0);
       transformed = crackingRotate(rockPosition - fractureCenter) + center;
@@ -50,7 +55,7 @@ export function applyCrackingMotion(material, uniforms) {
       #endif
     `)
   }
-  material.customProgramCacheKey = () => `${key}-staggered-crack-then-release-v3`
+  material.customProgramCacheKey = () => `${key}-rigid-engraved-crack-release-v4`
   material.needsUpdate = true
 }
 
@@ -59,10 +64,11 @@ export default class CrackingShell {
     this.asset = asset
     this.uniforms = { uCrack: { value: 0 }, uRelease: { value: 0 } }
     const crust = source.clone()
+    crust.defines = { ...source.defines }
     crust.onBeforeCompile = source.onBeforeCompile
     crust.customProgramCacheKey = source.customProgramCacheKey
-    const rock = new THREE.MeshStandardMaterial({ color: 0xaaa69f, roughness: 0.96, metalness: 0.05 })
-    applyRockSurface(rock, { glow: true })
+    const rock = new THREE.MeshStandardMaterial({ color: 0x59616d, roughness: 0.96, metalness: 0.05 })
+    applyRockSurface(rock, { glow: true, glowStrength: 0.12 })
     this.materials = [crust, rock]
     for (const material of this.materials) applyCrackingMotion(material, this.uniforms)
     asset.traverse(mesh => {

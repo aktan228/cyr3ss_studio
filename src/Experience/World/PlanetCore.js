@@ -4,7 +4,7 @@ import Experience from '../Experience.js'
 import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
 import CrackingShell, { CRACKING_SHELL_END } from './CrackingShell.js'
-import { mountPlanetLogo } from './PlanetLogoMount.js'
+import { createPlanetEngraving, applyPlanetEngraving } from './PlanetEngraving.js'
 import { shardRouteReveal } from './JourneyWarp.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
 
@@ -48,14 +48,18 @@ export default class PlanetCore {
         this.experience.loadingManager.itemError('/models/planet-runtime.glb')
         return
       }
-      const bounds = new THREE.Box3().setFromObject(body)
+      // Measure the actual rotated vertices, rather than the loose rotated
+      // accessor box, so the hero really occupies its intended framing radius.
+      const bounds = new THREE.Box3().setFromObject(body, true)
       const center = bounds.getCenter(new THREE.Vector3())
       const size = bounds.getSize(new THREE.Vector3())
       const scale = this.framingRadius * 2 / Math.max(size.x, size.y, size.z)
       this.model.scale.setScalar(scale)
       this.model.position.copy(center).multiplyScalar(-scale)
       body.updateWorldMatrix(true, false)
-      if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere()
+      // GLTFLoader's AABB-derived sphere is conservative (sqrt(3) too large
+      // for this sphere). Measure the vertices for surface projection/depth.
+      body.geometry.computeBoundingSphere()
       this.bodyRadius = body.geometry.boundingSphere.radius * body.matrixWorld.getMaxScaleOnAxis()
       this.model.traverse(mesh => {
         if (!mesh.isMesh) return
@@ -82,11 +86,10 @@ export default class PlanetCore {
           }
         }
       })
-      this.logo = mountPlanetLogo(body, this.experience.camera.homeQuaternion, this.bodyRadius)
-      this.logo.materials.forEach(material => {
-        material.userData.revealEmission = material.emissiveIntensity
-        this.materials.add(material)
-      })
+      this.crustCompile = body.material.onBeforeCompile
+      this.crustProgramKey = body.material.customProgramCacheKey
+      this.engraving = createPlanetEngraving(body, this.experience.camera.homeQuaternion)
+      applyPlanetEngraving(body.material, this.engraving)
       this.prepareFractures()
       this.setReveal(this.reveal)
     }, undefined, error => { console.error('Unable to load assets/planet.blend export:', error) })
@@ -113,8 +116,11 @@ export default class PlanetCore {
     if (!this.body || !this.fractureAsset || !this.crackingAsset || this.fracturesReady) return
     const source = this.body.material
     const crust = source.clone()
-    crust.onBeforeCompile = source.onBeforeCompile
-    crust.customProgramCacheKey = source.customProgramCacheKey
+    // These three bodies become visible only after erosion has completed.
+    // Their original crust shader avoids stretching a spherical engraving
+    // across the compact asteroid morph. The cracking shell carries the mark.
+    crust.onBeforeCompile = this.crustCompile
+    crust.customProgramCacheKey = this.crustProgramKey
     applyFractureMotion(crust, this.fractureUniforms)
     const interior = new THREE.MeshStandardMaterial({ color: 0xaaa69f, roughness: 0.96, metalness: 0.05, emissive: 0x000000 })
     interior.userData.revealEmission = 0
@@ -182,7 +188,6 @@ export default class PlanetCore {
 
   setFracture(progress) {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
-    if (this.logo) this.logo.group.visible = this.reveal > 0 && this.fractureProgress === 0
     const phases = fracturePhases(this.fractureProgress)
     this.fractureUniforms.uBreak.value = phases.separation
     this.fractureUniforms.uTurn.value = phases.turn
@@ -199,10 +204,7 @@ export default class PlanetCore {
 
   setReveal(progress) {
     this.reveal = THREE.MathUtils.clamp(progress, 0, 1)
-    if (this.logo) {
-      this.logo.group.visible = this.reveal > 0 && this.fractureProgress === 0
-      this.logo.materials.forEach(material => { material.opacity = this.reveal })
-    }
+    if (this.engraving) this.engraving.uniforms.uEngravingReveal.value = this.reveal
     for (const material of this.materials) {
       if (material.userData.revealColor) material.color.copy(material.userData.revealColor).multiplyScalar(this.reveal)
       if (material.userData.revealEmission !== undefined) material.emissiveIntensity = material.userData.revealEmission * this.reveal
@@ -213,7 +215,7 @@ export default class PlanetCore {
     if (!this.body || !this.experience.ready || this.experience.intro?.active || document.hidden || this.motionPreference.matches) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
     if (this.fractureProgress === 0) {
-      this.body.rotation.y = (this.body.rotation.y + dt * 0.035) % (Math.PI * 2)
+      this.body.rotation.y = (this.body.rotation.y + dt * 0.006) % (Math.PI * 2)
       // Freeze the same orientation for the cracking shell when scroll starts.
       if (this.crackingAsset) this.crackingAsset.rotation.copy(this.body.rotation)
     }
@@ -238,6 +240,7 @@ export default class PlanetCore {
 
   destroy() {
     this.destroyed = true
+    this.engraving?.dispose()
     this.disposeModel()
     this.group.removeFromParent()
   }
