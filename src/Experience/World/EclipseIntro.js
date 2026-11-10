@@ -101,7 +101,13 @@ export default class EclipseIntro {
     camera.orbitQuaternion.copy(camera.homeQuaternion)
     camera.angularVelocity.x=0; camera.angularVelocity.y=0
     camera.updateCameraTransform()
-    this.scenery.destroy()
+    // Detach immediately; release GPU resources outside the HOME handoff frame.
+    this.scenery.root.removeFromParent()
+    if (window.requestIdleCallback) {
+      window.requestIdleCallback(() => this.scenery.destroy(), { timeout: 1200 })
+    } else {
+      this.scenery.destroy()
+    }
     this.reducedMotion.removeEventListener('change',this.motionChanged)
     window.removeEventListener('keydown',this.onKey)
     const focused = document.activeElement === this.skip

@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { createJourneyPath, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
 import { approachProgress, InspectionRejoin } from './JourneyInput.js'
-import JourneyWarp from './World/JourneyWarp.js'
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -17,7 +16,6 @@ export default class SceneNavigation {
     this.lastWheelTime = -Infinity
     this.lookTarget = new THREE.Vector3()
     this.flight = new JourneyFlight()
-    this.warp = new JourneyWarp(experience)
     this.inspectionRejoin = new InspectionRejoin()
     this.referenceCamera = new THREE.PerspectiveCamera()
     this.referenceFocus = new THREE.Vector3()
@@ -157,7 +155,6 @@ export default class SceneNavigation {
     }
     this.inspecting = true
     this.transitioning = false
-    this.warp.hide()
     this.experience.world.nebula.setReveal(1)
     this.experience.world.stars.setReveal(1)
     return true
@@ -228,9 +225,8 @@ export default class SceneNavigation {
     this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced)
     if (!reduced) this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
     else this.inspectionRejoin.active = false
-    const rush = this.warp.update(p, reduced)
-    world.nebula.setReveal(1 - rush * .75)
-    world.stars.setReveal(1 - rush * .7)
+    world.nebula.setReveal(1)
+    world.stars.setReveal(1)
     this.updateUI()
     if (stop >= 0) {
       this.transitioning = false
@@ -244,7 +240,6 @@ export default class SceneNavigation {
   }
 
   destroy() {
-    this.warp.destroy()
     this.rail.removeEventListener('click', this.onClick)
     this.rail.removeEventListener('keydown', this.onRailKey)
     this.hint.removeEventListener('click', this.onHint)

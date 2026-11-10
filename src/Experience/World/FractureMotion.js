@@ -37,6 +37,9 @@ export function createFractureUniforms() {
     uSpin: { value: 0 },
     uIdleTime: { value: 0 },
     uShardVisibility: { value: new THREE.Vector3(1, 1, 1) },
+    uGuideShard: { value: -1 },
+    uGuideArrangement: { value: 0 },
+    uGuideStrength: { value: 0 },
     uBurstTargets: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTurn: { value: 0 },
     uArrange: { value: 0 },
@@ -60,6 +63,9 @@ export function applyFractureMotion(material, uniforms) {
       attribute vec3 fractureAxis;
       attribute vec3 fractureParams;
       varying float vShardId;
+      varying vec3 vGuideLocal;
+      uniform float uGuideShard;
+      uniform float uGuideArrangement;
       uniform float uBreak;
       uniform float uBurst;
       uniform float uSpin;
@@ -106,6 +112,7 @@ export function applyFractureMotion(material, uniforms) {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vShardId = fractureParams.z;
+      vGuideLocal = asteroidPosition - fractureCenter;
       vec3 burstTarget = uBurstTargets[0];
       if (fractureParams.z > 0.5) burstTarget = uBurstTargets[1];
       if (fractureParams.z > 1.5) burstTarget = uBurstTargets[2];
@@ -114,6 +121,9 @@ export function applyFractureMotion(material, uniforms) {
       if (fractureParams.z > 1.5) target = uShardTargets[2];
       float opening = shardPhase(uBreak);
       float shardBurst = shardPhase(uBurst), shardArrange = shardPhase(uArrange);
+      if (abs(fractureParams.z - uGuideShard) < 0.5) {
+        shardArrange = max(shardArrange, uGuideArrangement);
+      }
       vec3 erodedPosition = mix(position, asteroidPosition, shardPhase(uErode));
       vec3 separatedCenter = mix(fractureCenter, fractureCenter * 4.0, opening);
       transformed = shardRotate(erodedPosition - fractureCenter) + mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange);
@@ -131,13 +141,29 @@ export function applyFractureMotion(material, uniforms) {
       #include <common>
       uniform vec3 uShardVisibility;
       varying float vShardId;
+      varying vec3 vGuideLocal;
+      uniform float uGuideShard;
+      uniform float uGuideStrength;
     `).replace('#include <clipping_planes_fragment>', `
       #include <clipping_planes_fragment>
       float shardVisibility = vShardId < 0.5 ? uShardVisibility.x : (vShardId < 1.5 ? uShardVisibility.y : uShardVisibility.z);
       float screenDoor = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       if (shardVisibility <= screenDoor) discard;
     `)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (abs(vShardId - uGuideShard) < 0.5) {
+        // A broken mineral seam catches cold light on one side of the silhouette.
+        float guideBand = 1.0 - smoothstep(0.015, 0.09,
+          abs(vGuideLocal.y + vGuideLocal.x * 0.35 + sin(vGuideLocal.z * 9.0) * 0.035));
+        float guideSide = smoothstep(-0.15, 0.35, vGuideLocal.x);
+        float guideEdge = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);
+        outgoingLight *= 1.0 - uGuideStrength * 0.65;
+        outgoingLight += vec3(0.015, 0.18, 0.42) * guideBand * guideSide
+          * (0.3 + guideEdge) * uGuideStrength;
+      }
+      #include <opaque_fragment>
+    `)
   }
-  material.customProgramCacheKey = () => `${key}-single-asteroid-arrival-v8`
+  material.customProgramCacheKey = () => `${key}-guided-asteroid-arrival-v9`
   material.needsUpdate = true
 }

@@ -30,6 +30,11 @@ export default class Environment {
     this.rimLight = new THREE.DirectionalLight(Config.colors.cyr3sBlue, 1.1)
     this.rimLight.position.set(-6, -3, -4)
     this.scene.add(this.rimLight)
+
+    // Keep the light layout stable across intro → HOME. Removing a light
+    // changes NUM_DIR_LIGHTS and compiles new material programs on arrival.
+    this.introLight = new THREE.DirectionalLight(0xb4d7ff, 0)
+    this.scene.add(this.introLight)
   }
 
   alignToGalaxy() {

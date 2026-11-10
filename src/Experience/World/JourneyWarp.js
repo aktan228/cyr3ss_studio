@@ -8,7 +8,7 @@ export function warpRush(progress, reduced = false) {
 // Reveal stationary arrivals, not the hidden assembly of a group in the distance.
 export function shardRouteReveal(progress, visit) {
   if (progress <= .26) return 1
-  const range = [[.40, .47], [.52, .62], [.70, .77]][visit]
+  const range = [[.32, .355], [.52, .62], [.70, .77]][visit]
   return THREE.MathUtils.smootherstep(progress, ...range)
 }
 

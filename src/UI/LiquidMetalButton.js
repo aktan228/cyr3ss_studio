@@ -21,8 +21,14 @@ export function mountIntroSkipButton(intro) {
     disposed = true
     observer.disconnect()
     const focused = host.contains(document.activeElement)
-    root?.unmount()
     host.remove()
+    const mountedRoot = root
+    root = null
+    if (mountedRoot && window.requestIdleCallback) {
+      window.requestIdleCallback(() => mountedRoot.unmount(), { timeout: 1200 })
+    } else {
+      mountedRoot?.unmount()
+    }
     fallback.classList.remove('has-metal-button')
     if (intro.done && focused) document.querySelector('#home-brand')?.focus({ preventScroll: true })
   }

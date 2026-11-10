@@ -14,6 +14,7 @@ function fixture(aspect=1.6) {
  camera.orbitQuaternion.copy(camera.homeQuaternion)
  const world={planetCore:{group:new THREE.Group(),framingRadius:1.65,setReveal(v){this.reveal=v}},stars:{points:new THREE.Points(),setReveal(){}},nebula:{setReveal(){}},environment:{}}
  for(const key of ['ambientLight','fillLight','keyLight','rimLight']) world.environment[key]={intensity:0}
+ world.environment.introLight = new THREE.DirectionalLight(0xb4d7ff,0)
  const e={camera,world,scene:new THREE.Scene(),sizes:{width:aspect<1?390:1440},time:{delta:16},renderer:{instance:{setClearColor(){}}},ready:false}
  e.intro=new EclipseIntro(e)
  return e

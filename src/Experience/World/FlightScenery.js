@@ -13,9 +13,8 @@ export default class FlightScenery {
     this.createRocks(experience.sizes.width < 768 ? 32 : 60)
     this.createPlanets()
     this.createStars(experience.sizes.width < 768 ? 480 : 900)
-    const light = new THREE.DirectionalLight(0xb4d7ff, 3.5)
-    light.position.set(-30, 25, 60)
-    this.root.add(light)
+    const light = experience.world.environment.introLight
+    light.position.set(-30, 25, 60).applyQuaternion(experience.camera.homeQuaternion)
     this.light = light
   }
 
@@ -97,6 +96,7 @@ export default class FlightScenery {
   }
 
   destroy() {
+    this.light.intensity = 0
     this.root.removeFromParent()
     this.resources.forEach(resource => resource.dispose())
     this.resources.clear()
