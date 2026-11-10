@@ -24,8 +24,8 @@ export default class EclipseIntro {
     window.addEventListener('keydown', this.onKey)
     this.skip = document.createElement('button')
     this.skip.type = 'button'
-    this.skip.className = 'intro-skip'
-    this.skip.textContent = 'SKIP INTRO'
+    this.skip.className = 'intro-skip liquid-metal-button paper-metal-fallback'
+    this.skip.textContent = 'SKIP'
     this.skip.setAttribute('aria-label', 'Skip space flight and open home')
     this.skip.hidden = true
     this.onSkip = () => this.finish()
@@ -81,7 +81,7 @@ export default class EclipseIntro {
     world.nebula.setReveal(THREE.MathUtils.smoothstep(time,8,11))
     this.scenery.update(time,pose.rush,pose.fade)
     this.experience.renderer.instance.setClearColor(Config.colors.bg)
-    document.body.dataset.intro = time<2 ? 'drift' : time<7.5 ? 'acceleration' : 'arrival'
+    document.body.dataset.intro = time<2 ? 'drift' : time<7.5 ? 'acceleration' : time<FLIGHT_DURATION-0.75 ? 'arrival' : 'settling'
   }
 
   update() {

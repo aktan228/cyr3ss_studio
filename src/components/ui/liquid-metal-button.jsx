@@ -22,14 +22,13 @@ function useReducedMotion() {
   return reduced
 }
 
-export function LiquidMetalButton({ label = 'Get Started', viewMode = 'text', href, className, radius = 10, onClick, ariaLabel, icon: Icon }) {
+export function LiquidMetalButton({ label = 'Get Started', viewMode = 'text', href, className, radius = 10, onClick, ariaLabel, icon: Icon, autoFocus = false, onReady, showArrow = true }) {
   const shellRef = useRef(null)
   const buttonRef = useRef(null)
   const shaderRef = useRef(null)
   const mountRef = useRef(null)
   const nextRipple = useRef(0)
   const reduced = useReducedMotion()
-  const [dimensions, setDimensions] = useState({ width: viewMode === 'icon' ? 56 : 202, height: 56 })
   const [isHovered, setIsHovered] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
   const [isPressed, setIsPressed] = useState(false)
@@ -37,14 +36,7 @@ export function LiquidMetalButton({ label = 'Get Started', viewMode = 'text', hr
   const [ripples, setRipples] = useState([])
   const lit = isHovered || isFocused
 
-  useEffect(() => {
-    const observer = new ResizeObserver(entries => {
-      const { width, height } = entries[0].contentRect
-      setDimensions(old => old.width === width && old.height === height ? old : { width, height })
-    })
-    observer.observe(shellRef.current)
-    return () => observer.disconnect()
-  }, [])
+  useEffect(() => { onReady?.() }, [onReady])
 
   useEffect(() => {
     let mount
@@ -109,16 +101,17 @@ export function LiquidMetalButton({ label = 'Get Started', viewMode = 'text', hr
         <div ref={shaderRef} className="paper-metal-shader" aria-hidden="true" />
         <div className="paper-metal-face" aria-hidden="true" />
         <Control ref={buttonRef} id={href ? 'instagram-contact' : undefined}
+          autoFocus={autoFocus}
           {...(href ? { href, target: '_blank', rel: 'noopener noreferrer' } : { type: 'button' })}
           onClick={handleClick} onMouseEnter={() => setIsHovered(true)} onMouseLeave={handleLeave}
           onPointerMove={handleMove} onPointerDown={() => setIsPressed(true)}
           onPointerUp={() => setIsPressed(false)} onPointerCancel={handleLeave}
           onFocus={() => setIsFocused(true)} onBlur={() => { setIsFocused(false); setIsPressed(false); resetTilt() }}
           className="paper-metal-control"
-          style={{ width: `${dimensions.width}px`, height: `${dimensions.height}px`, borderRadius: `${radius}px` }}
+          style={{ width: '100%', height: '100%', borderRadius: `${radius}px` }}
           aria-label={ariaLabel ?? (href ? `${label} (opens in a new tab)` : label)}>
           <span className="paper-metal-content">
-            {viewMode === 'icon' ? (Icon ? <Icon size={20} aria-hidden="true" /> : <Sparkles size={20} aria-hidden="true" />) : <>{Icon ? <Icon size={19} aria-hidden="true" /> : null}<span>{label}</span><ArrowUpRight className="paper-metal-arrow" size={18} aria-hidden="true" /></>}
+            {viewMode === 'icon' ? (Icon ? <Icon size={20} aria-hidden="true" /> : <Sparkles size={20} aria-hidden="true" />) : <>{Icon ? <Icon size={19} aria-hidden="true" /> : null}<span>{label}</span>{showArrow ? <ArrowUpRight className="paper-metal-arrow" size={18} aria-hidden="true" /> : null}</>}
           </span>
           {ripples.map(ripple => <span key={ripple.id} className="paper-metal-ripple"
             style={{ left: `${ripple.x}px`, top: `${ripple.y}px` }} aria-hidden="true"

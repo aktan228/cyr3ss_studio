@@ -367,8 +367,8 @@ body.scene-ready #app { visibility: visible; }
 body[data-world='socials'] .scroll-hint { display: none; }
 
 /* First-person flight: the home HUD appears only after camera handoff. */
-.intro-skip { position:fixed; right:32px; bottom:28px; z-index:9; padding:10px 14px; border:1px solid #ffffff30; border-radius:2px; background:#0006; color:#c2cedd; font:10px 'Space Grotesk',sans-serif; letter-spacing:.16em; cursor:pointer; }
-.intro-skip:hover { color:white; border-color:#71b5ff; }
+.intro-skip { position:fixed; right:32px; bottom:max(28px, calc(env(safe-area-inset-bottom) + 18px)); z-index:9; cursor:pointer; }
+.intro-skip:hover { color:white; }
 .intro-skip:focus-visible { outline:2px solid #71b5ff; outline-offset:4px; }
 .intro-skip[hidden] { display:none; }
-@media(max-width:600px) { .intro-skip { right:18px; bottom:20px; } }
+@media(max-width:600px) { .intro-skip { right:18px; bottom:max(20px, calc(env(safe-area-inset-bottom) + 12px)); } }
