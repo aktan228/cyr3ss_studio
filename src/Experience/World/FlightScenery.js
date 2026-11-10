@@ -10,7 +10,7 @@ export default class FlightScenery {
     experience.scene.add(this.root)
     this.resources = new Set()
     this.dummy = new THREE.Object3D()
-    this.createRocks(experience.sizes.width < 768 ? 48 : 90)
+    this.createRocks(experience.sizes.width < 768 ? 32 : 60)
     this.createPlanets()
     this.createStars(experience.sizes.width < 768 ? 480 : 900)
     const light = new THREE.DirectionalLight(0xb4d7ff, 3.5)
@@ -34,7 +34,7 @@ export default class FlightScenery {
     applyRockSurface(material)
     this.rocks = new THREE.InstancedMesh(geometry, material, count)
     for (let i=0; i<count; i++) {
-      const angle = i*2.399963, radius = 9 + (Math.sin(i*19.7)*0.5+0.5)*24
+      const angle = i*2.399963, radius = 14 + (Math.sin(i*19.7)*0.5+0.5)*42
       this.dummy.position.set(Math.cos(angle)*radius, Math.sin(angle)*radius*0.7, 25+(i/count)*330)
       this.dummy.rotation.set(i*1.3, i*0.7, i*2.1)
       this.dummy.scale.setScalar(0.35+(Math.sin(i*7.3)*0.5+0.5)*1.55)
@@ -47,7 +47,7 @@ export default class FlightScenery {
   createPlanets() {
     const geometry = this.own(new THREE.SphereGeometry(1, 48, 32))
     this.planets = []
-    const specs = [[-23,10,302,10,0x665245], [24,-12,212,14,0x325b74], [-30,17,108,17,0x655565]]
+    const specs = [[-32,14,320,7,0x665245], [38,-18,185,9,0x325b74], [-45,24,50,11,0x655565]]
     for (const [x,y,z,r,color] of specs) {
       const material = this.own(new THREE.MeshStandardMaterial({color, roughness: 0.88, metalness: 0.05}))
       material.onBeforeCompile = shader => {
@@ -65,39 +65,34 @@ export default class FlightScenery {
       this.planets.push(planet); this.root.add(planet)
     }
     const ringMaterial = this.own(new THREE.MeshBasicMaterial({color:0xa9a2ac, side:THREE.DoubleSide, transparent:true, opacity:0.24, depthWrite:false}))
-    const ring = new THREE.Mesh(this.own(new THREE.RingGeometry(21,28,128)), ringMaterial)
+    const ring = new THREE.Mesh(this.own(new THREE.RingGeometry(13.6,18.1,128)), ringMaterial)
     ring.position.copy(this.planets[2].position); ring.rotation.set(1.05,0.35,0.25)
     this.root.add(ring)
   }
 
   createStars(count) {
-    const vertices = new Float32Array(count*6), seeds = new Float32Array(count*4)
-    for(let i=0; i<count; i++) {
-      const angle = i*2.399963, radius=7+((i*0.618034)%1)*90
-      seeds.set([Math.cos(angle)*radius, Math.sin(angle)*radius, ((i*0.754877)%1)*420-30, 0.3+((i*0.56984)%1)*0.7], i*4)
+    const vertices = new Float32Array(count*3)
+    // Independent, repeatable samples avoid the visible spiral of evenly spaced stars.
+    let seed = 0x73c3a91
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 0x100000000
     }
-    this.seeds = seeds
+    for(let i=0; i<count; i++) {
+      const angle = random()*Math.PI*2, radius = Math.sqrt(random())*97
+      vertices.set([Math.cos(angle)*radius, Math.sin(angle)*radius, random()*420-30], i*3)
+    }
     const geometry = this.own(new THREE.BufferGeometry())
-    geometry.setAttribute('position', new THREE.BufferAttribute(vertices,3).setUsage(THREE.DynamicDrawUsage))
-    const colors = new Float32Array(count*6)
-    for(let i=0;i<count;i++) { colors.set([0.25,0.43,0.7,0.65,0.8,1],i*6) }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors,3))
-    this.starMaterial = this.own(new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false}))
-    this.trails = new THREE.LineSegments(geometry,this.starMaterial)
-    this.trails.frustumCulled = false
-    this.root.add(this.trails)
+    geometry.setAttribute('position', new THREE.BufferAttribute(vertices,3))
+    this.starMaterial = this.own(new THREE.PointsMaterial({color:0xa6ccff, size:0.32, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false}))
+    this.stars = new THREE.Points(geometry,this.starMaterial)
+    this.stars.frustumCulled = false
+    this.root.add(this.stars)
   }
 
   update(time, rush, fade) {
     this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,7.5,10))
     this.starMaterial.opacity = fade*0.65
-    const positions = this.trails.geometry.attributes.position
-    for(let i=0; i<this.seeds.length/4; i++) {
-      const offset=i*4, x=this.seeds[offset], y=this.seeds[offset+1], z=this.seeds[offset+2]
-      const length=(0.12+ rush*9)*this.seeds[offset+3]
-      positions.setXYZ(i*2,x,y,z-length); positions.setXYZ(i*2+1,x,y,z)
-    }
-    positions.needsUpdate=true
     this.planets.forEach((planet,i) => { planet.rotation.y=time*(0.025+i*0.01) })
   }
 
