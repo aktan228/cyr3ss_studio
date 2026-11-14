@@ -38,7 +38,6 @@ export function createFractureUniforms() {
     uIdleTime: { value: 0 },
     uShardVisibility: { value: new THREE.Vector3(1, 1, 1) },
     uGuideShard: { value: -1 },
-    uGuideArrangement: { value: 0 },
     uGuideStrength: { value: 0 },
     uBurstTargets: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTurn: { value: 0 },
@@ -65,7 +64,6 @@ export function applyFractureMotion(material, uniforms) {
       varying float vShardId;
       varying vec3 vGuideLocal;
       uniform float uGuideShard;
-      uniform float uGuideArrangement;
       uniform float uBreak;
       uniform float uBurst;
       uniform float uSpin;
@@ -76,6 +74,9 @@ export function applyFractureMotion(material, uniforms) {
       uniform float uErode;
       uniform vec3 uFlightAxis;
       uniform vec3 uShardTargets[3];
+      float shardDepthScale() {
+        return abs(fractureParams.z - uGuideShard) < 0.5 ? 1.0 + 0.5 * uArrange : 1.0;
+      }
       float shardPhase(float progress) {
         return smoothstep(fractureParams.z * 0.10, 1.0, progress);
       }
@@ -105,8 +106,13 @@ export function applyFractureMotion(material, uniforms) {
       vec3 erodedNormal = mix(objectNormal, asteroidNormal, shardPhase(uErode));
       if (length(erodedNormal) < 0.001) erodedNormal = asteroidNormal;
       objectNormal = shardRotate(normalize(erodedNormal));
+      // Inverse transpose of the depth stretch keeps lighting on the thicker rock correct.
+      objectNormal += uFlightAxis * dot(objectNormal, uFlightAxis) * (1.0 / shardDepthScale() - 1.0);
+      objectNormal = normalize(objectNormal);
       #ifdef USE_TANGENT
         objectTangent = shardRotate(objectTangent);
+        objectTangent += uFlightAxis * dot(objectTangent, uFlightAxis) * (shardDepthScale() - 1.0);
+        objectTangent = normalize(objectTangent);
       #endif
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
@@ -121,12 +127,11 @@ export function applyFractureMotion(material, uniforms) {
       if (fractureParams.z > 1.5) target = uShardTargets[2];
       float opening = shardPhase(uBreak);
       float shardBurst = shardPhase(uBurst), shardArrange = shardPhase(uArrange);
-      if (abs(fractureParams.z - uGuideShard) < 0.5) {
-        shardArrange = max(shardArrange, uGuideArrangement);
-      }
       vec3 erodedPosition = mix(position, asteroidPosition, shardPhase(uErode));
       vec3 separatedCenter = mix(fractureCenter, fractureCenter * 4.0, opening);
-      transformed = shardRotate(erodedPosition - fractureCenter) + mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange);
+      vec3 shardOffset = shardRotate(erodedPosition - fractureCenter);
+      shardOffset += uFlightAxis * dot(shardOffset, uFlightAxis) * (shardDepthScale() - 1.0);
+      transformed = shardOffset + mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange);
       float idlePhase = fractureParams.z * 2.1;
       vec3 idleOffset = vec3(
         (sin(uIdleTime * 0.37 + idlePhase) - sin(idlePhase)) * 0.025,
@@ -153,17 +158,18 @@ export function applyFractureMotion(material, uniforms) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (abs(vShardId - uGuideShard) < 0.5) {
         // A broken mineral seam catches cold light on one side of the silhouette.
-        float guideBand = 1.0 - smoothstep(0.015, 0.09,
-          abs(vGuideLocal.y + vGuideLocal.x * 0.35 + sin(vGuideLocal.z * 9.0) * 0.035));
-        float guideSide = smoothstep(-0.15, 0.35, vGuideLocal.x);
+        vec3 guideDirection = normalize(vGuideLocal + vec3(0.00001));
+        float guideBand = 1.0 - smoothstep(0.08, 0.30,
+          abs(guideDirection.y + guideDirection.x * 0.35 + sin(guideDirection.z * 9.0) * 0.06));
+        float guideSide = smoothstep(-0.35, 0.15, guideDirection.x);
         float guideEdge = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);
-        outgoingLight *= 1.0 - uGuideStrength * 0.65;
-        outgoingLight += vec3(0.015, 0.18, 0.42) * guideBand * guideSide
-          * (0.3 + guideEdge) * uGuideStrength;
+        outgoingLight *= 1.0 - uGuideStrength * 0.20;
+        outgoingLight += vec3(0.025, 0.40, 1.15) * guideSide
+          * (guideBand * 0.75 + guideEdge * 0.65) * uGuideStrength;
       }
       #include <opaque_fragment>
     `)
   }
-  material.customProgramCacheKey = () => `${key}-guided-asteroid-arrival-v9`
+  material.customProgramCacheKey = () => `${key}-thicker-first-asteroid-v10`
   material.needsUpdate = true
 }

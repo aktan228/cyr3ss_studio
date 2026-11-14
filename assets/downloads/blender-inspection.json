@@ -1,0 +1,779 @@
+[
+  {
+    "file": "assets\\downloads\\asteroid-1a\\Asteroid_1a.blend",
+    "objects": [
+      {
+        "name": "1",
+        "type": "CAMERA",
+        "location": [
+          2.0367953777313232,
+          5.804231643676758,
+          1.2253581285476685
+        ],
+        "scale": [
+          1.000000238418579,
+          1.0000001192092896,
+          1.0000001192092896
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "Asteroid_1a",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0000001192092896,
+          1.0,
+          1.0000001192092896
+        ],
+        "dimensions": [
+          3.6969246864318848,
+          2.5329742431640625,
+          2.4279210567474365
+        ],
+        "modifiers": [],
+        "vertices": 11816,
+        "polygons": 11880,
+        "materials": [
+          "Asteroid1a"
+        ],
+        "uv": [
+          "UVMap"
+        ]
+      },
+      {
+        "name": "light_fill_01",
+        "type": "LIGHT",
+        "location": [
+          15.239643096923828,
+          -4.387018203735352,
+          6.246025085449219
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_key_02",
+        "type": "LIGHT",
+        "location": [
+          8.09868049621582,
+          -5.858658790588379,
+          5.517428874969482
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747636526823044,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rig",
+        "type": "EMPTY",
+        "location": [
+          0.1295689344406128,
+          -0.0038847513496875763,
+          0.02415013313293457
+        ],
+        "scale": [
+          2.1246626377105713,
+          2.1246626377105713,
+          2.124662399291992
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rim_01",
+        "type": "LIGHT",
+        "location": [
+          9.938552856445312,
+          -9.212350845336914,
+          8.55292797088623
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      }
+    ],
+    "images": [
+      {
+        "name": "Asteroid1a_Color_2K.png",
+        "path": "//2K\\Asteroid1a_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1a_Height_2K.png",
+        "path": "//2K\\Asteroid1a_Height_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1a_Metallic_2K.png",
+        "path": "//2K\\Asteroid1a_Metallic_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1a_Normal_OpenGL_2K.png",
+        "path": "//2K\\Asteroid1a_Normal_OpenGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1a_Roughness_2K.png",
+        "path": "//2K\\Asteroid1a_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      }
+    ]
+  },
+  {
+    "file": "assets\\downloads\\asteroid-1e\\Asteroid_1e.blend",
+    "objects": [
+      {
+        "name": "1",
+        "type": "CAMERA",
+        "location": [
+          2.0492076873779297,
+          6.415133476257324,
+          1.4233314990997314
+        ],
+        "scale": [
+          1.000000238418579,
+          1.0000001192092896,
+          1.0000001192092896
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "Asteroid_1e",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          4.329999923706055,
+          2.819999933242798,
+          2.299999713897705
+        ],
+        "modifiers": [],
+        "vertices": 14057,
+        "polygons": 14055,
+        "materials": [
+          "Asteroid_1e"
+        ],
+        "uv": [
+          "UVMap"
+        ]
+      },
+      {
+        "name": "light_fill_01",
+        "type": "LIGHT",
+        "location": [
+          15.239643096923828,
+          -4.387018203735352,
+          6.246025085449219
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_key_02",
+        "type": "LIGHT",
+        "location": [
+          8.09868049621582,
+          -5.858658790588379,
+          5.517428874969482
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747636526823044,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rig",
+        "type": "EMPTY",
+        "location": [
+          0.1295689344406128,
+          -0.0038847513496875763,
+          0.02415013313293457
+        ],
+        "scale": [
+          2.1246626377105713,
+          2.1246626377105713,
+          2.124662399291992
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rim_01",
+        "type": "LIGHT",
+        "location": [
+          9.938552856445312,
+          -9.212350845336914,
+          8.55292797088623
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      }
+    ],
+    "images": [
+      {
+        "name": "Asteroid1e_Color_2K.png",
+        "path": "//2K\\Asteroid1e_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1e_Displacement_2K.png",
+        "path": "//2K\\Asteroid1e_Displacement_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1e_Metalness_2K.png",
+        "path": "//2K\\Asteroid1e_Metalness_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1e_NormalOpenGL_2K.png",
+        "path": "//2K\\Asteroid1e_NormalOpenGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid1e_Roughness_2K.png",
+        "path": "//2K\\Asteroid1e_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      }
+    ]
+  },
+  {
+    "file": "assets\\downloads\\asteroid-2a\\Asteroid_2a.blend",
+    "objects": [
+      {
+        "name": "1",
+        "type": "CAMERA",
+        "location": [
+          2.0367953777313232,
+          5.804231643676758,
+          1.2253581285476685
+        ],
+        "scale": [
+          1.000000238418579,
+          1.0000001192092896,
+          1.0000001192092896
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "Asteroid_2a",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          2.8178153038024902,
+          1.7264366149902344,
+          1.7201625108718872
+        ],
+        "modifiers": [],
+        "vertices": 10878,
+        "polygons": 10881,
+        "materials": [
+          "Asteroid2a"
+        ],
+        "uv": [
+          "UVMap"
+        ]
+      },
+      {
+        "name": "light_fill_01",
+        "type": "LIGHT",
+        "location": [
+          15.239643096923828,
+          -4.387018203735352,
+          6.246025085449219
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_key_02",
+        "type": "LIGHT",
+        "location": [
+          8.09868049621582,
+          -5.858658790588379,
+          5.517428874969482
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747636526823044,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rig",
+        "type": "EMPTY",
+        "location": [
+          0.1295689344406128,
+          -0.0038847513496875763,
+          0.02415013313293457
+        ],
+        "scale": [
+          2.1246626377105713,
+          2.1246626377105713,
+          2.124662399291992
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "light_rim_01",
+        "type": "LIGHT",
+        "location": [
+          9.938552856445312,
+          -9.212350845336914,
+          8.55292797088623
+        ],
+        "scale": [
+          0.08747635036706924,
+          0.08747635781764984,
+          0.08747635781764984
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      }
+    ],
+    "images": [
+      {
+        "name": "Asteroid2a_Color_2K.png",
+        "path": "//2K\\Asteroid2a_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid2a_Displacement_2K.png",
+        "path": "//2K\\Asteroid2a_Displacement_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid2a_Metalness_2K.png",
+        "path": "//2K\\Asteroid2a_Metalness_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid2a_NormalGL_2K.png",
+        "path": "//2K\\Asteroid2a_NormalGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Asteroid2a_Roughness_2K.png",
+        "path": "//2K\\Asteroid2a_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ],
+        "packed": true
+      }
+    ]
+  },
+  {
+    "file": "assets\\downloads\\blendswap-29297\\planet_with_asteroid_belt.blend",
+    "objects": [
+      {
+        "name": "Camera",
+        "type": "CAMERA",
+        "location": [
+          0.007741689682006836,
+          -10.174488067626953,
+          -0.003936365246772766
+        ],
+        "scale": [
+          1.0,
+          1.0000001192092896,
+          1.0000001192092896
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "Cube",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          20.782039642333984,
+          23.178382873535156,
+          9.964570999145508
+        ],
+        "modifiers": [
+          {
+            "name": "Subsurf",
+            "type": "SUBSURF"
+          },
+          {
+            "name": "Displace",
+            "type": "DISPLACE"
+          }
+        ],
+        "vertices": 72,
+        "polygons": 54,
+        "materials": [
+          "Material"
+        ],
+        "uv": []
+      },
+      {
+        "name": "emitter",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          12.760819435119629,
+          12.760819435119629,
+          0.0
+        ],
+        "modifiers": [
+          {
+            "name": "ParticleSystem 1",
+            "type": "PARTICLE_SYSTEM"
+          }
+        ],
+        "vertices": 64,
+        "polygons": 32,
+        "materials": [],
+        "uv": []
+      },
+      {
+        "name": "Lamp",
+        "type": "LIGHT",
+        "location": [
+          10.796895027160645,
+          1.2318248748779297,
+          1.4101271629333496
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "modifiers": []
+      },
+      {
+        "name": "real_star_field.png",
+        "type": "MESH",
+        "location": [
+          0.0,
+          6.625293731689453,
+          0.0
+        ],
+        "scale": [
+          152.01791381835938,
+          152.01791381835938,
+          152.01791381835938
+        ],
+        "dimensions": [
+          12.356016159057617,
+          6.950259208679199,
+          0.0
+        ],
+        "modifiers": [],
+        "vertices": 4,
+        "polygons": 1,
+        "materials": [
+          "real_star_field"
+        ],
+        "uv": [
+          "UVMap"
+        ]
+      },
+      {
+        "name": "Sphere",
+        "type": "MESH",
+        "location": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "dimensions": [
+          2.0000014305114746,
+          2.0000011920928955,
+          2.0
+        ],
+        "modifiers": [],
+        "vertices": 1986,
+        "polygons": 2048,
+        "materials": [
+          "planetday"
+        ],
+        "uv": []
+      }
+    ],
+    "images": [
+      {
+        "name": "Earth-Clouds27002.jpg",
+        "path": "//..\\textures\\Earth-Clouds27002.jpg",
+        "size": [
+          2743,
+          1371
+        ],
+        "packed": true
+      },
+      {
+        "name": "night_texture.png",
+        "path": "//..\\textures\\night_texture.png",
+        "size": [
+          800,
+          800
+        ],
+        "packed": true
+      },
+      {
+        "name": "real_star_field.png",
+        "path": "//..\\textures\\real_star_field.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "packed": true
+      },
+      {
+        "name": "Render Result",
+        "path": "",
+        "size": [
+          0,
+          0
+        ],
+        "packed": false
+      },
+      {
+        "name": "RockSmooth0068_2_S.png",
+        "path": "//..\\Desktop\\RockSmooth0068_2_S.png",
+        "size": [
+          700,
+          700
+        ],
+        "packed": true
+      },
+      {
+        "name": "star_field_full_gal.jpg",
+        "path": "//..\\textures\\starfield nasa\\star_field_full_gal.jpg",
+        "size": [
+          2000,
+          1000
+        ],
+        "packed": true
+      },
+      {
+        "name": "Stygia 4096x2048 Bump.jpg",
+        "path": "//..\\textures\\planets\\Stygia\\Stygia 4096x2048 Bump.jpg",
+        "size": [
+          4096,
+          2048
+        ],
+        "packed": true
+      },
+      {
+        "name": "Stygia 4096x2048.jpg",
+        "path": "//..\\textures\\planets\\Stygia\\Stygia 4096x2048.jpg",
+        "size": [
+          4096,
+          2048
+        ],
+        "packed": true
+      }
+    ]
+  }
+]

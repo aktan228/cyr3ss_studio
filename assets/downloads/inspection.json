@@ -1,0 +1,401 @@
+[
+  {
+    "folder": "asteroid-1a",
+    "blend": "Asteroid_1a.blend",
+    "blender_version": "401",
+    "datablocks": {
+      "Object": 6,
+      "Mesh": 1,
+      "Material": 2,
+      "Image": 5
+    },
+    "meshes": [
+      {
+        "totvert": 11816,
+        "totedge": 23694,
+        "totpoly": 11880,
+        "totloop": 47388,
+        "totface": 0
+      }
+    ],
+    "image_paths": [
+      "//2K\\Asteroid1a_Color_2K.png",
+      "//2K\\Asteroid1a_Height_2K.png",
+      "//2K\\Asteroid1a_Metallic_2K.png",
+      "//2K\\Asteroid1a_Normal_OpenGL_2K.png",
+      "//2K\\Asteroid1a_Roughness_2K.png"
+    ],
+    "png_files": [
+      {
+        "file": "2K\\Asteroid1a_AORM_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Height_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Metallic_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Mixed_AO_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Normal_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Normal_DirectX_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Normal_OpenGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1a_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "Asteroid1a _1.png",
+        "size": [
+          1000,
+          1000
+        ]
+      },
+      {
+        "file": "embedded-preview.png",
+        "size": [
+          128,
+          128
+        ]
+      }
+    ]
+  },
+  {
+    "folder": "asteroid-1e",
+    "blend": "Asteroid_1e.blend",
+    "blender_version": "401",
+    "datablocks": {
+      "Object": 6,
+      "Mesh": 1,
+      "Material": 1,
+      "Image": 5
+    },
+    "meshes": [
+      {
+        "totvert": 14057,
+        "totedge": 28110,
+        "totpoly": 14055,
+        "totloop": 56220,
+        "totface": 0
+      }
+    ],
+    "image_paths": [
+      "//2K\\Asteroid1e_Color_2K.png",
+      "//2K\\Asteroid1e_Displacement_2K.png",
+      "//2K\\Asteroid1e_Metalness_2K.png",
+      "//2K\\Asteroid1e_NormalOpenGL_2K.png",
+      "//2K\\Asteroid1e_Roughness_2K.png"
+    ],
+    "png_files": [
+      {
+        "file": "2K\\Asteroid1e_AO_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_AORM_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_Displacement_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_Metalness_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_NormalDirctX_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_NormalOpenGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid1e_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "Asteroid_1e.png",
+        "size": [
+          1000,
+          1000
+        ]
+      },
+      {
+        "file": "embedded-preview.png",
+        "size": [
+          128,
+          128
+        ]
+      }
+    ]
+  },
+  {
+    "folder": "asteroid-2a",
+    "blend": "Asteroid_2a.blend",
+    "blender_version": "402",
+    "datablocks": {
+      "Object": 6,
+      "Mesh": 1,
+      "Material": 1,
+      "Image": 5
+    },
+    "meshes": [
+      {
+        "totvert": 10878,
+        "totedge": 21757,
+        "totpoly": 10881,
+        "totloop": 43514,
+        "totface": 0
+      }
+    ],
+    "image_paths": [
+      "//2K\\Asteroid2a_Color_2K.png",
+      "//2K\\Asteroid2a_Displacement_2K.png",
+      "//2K\\Asteroid2a_Metalness_2K.png",
+      "//2K\\Asteroid2a_NormalGL_2K.png",
+      "//2K\\Asteroid2a_Roughness_2K.png"
+    ],
+    "png_files": [
+      {
+        "file": "2K\\Asteroid2a_AO_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_AORM_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_Color_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_Displacement_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_Metalness_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_NormalDX_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_NormalGL_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "2K\\Asteroid2a_Roughness_2K.png",
+        "size": [
+          2048,
+          2048
+        ]
+      },
+      {
+        "file": "Asteroid_2a.png",
+        "size": [
+          1000,
+          1000
+        ]
+      },
+      {
+        "file": "embedded-preview.png",
+        "size": [
+          128,
+          128
+        ]
+      }
+    ]
+  },
+  {
+    "folder": "blendswap-29297",
+    "blend": "planet_with_asteroid_belt.blend",
+    "blender_version": "265",
+    "datablocks": {
+      "Image": 8,
+      "Object": 6,
+      "Material": 5,
+      "Mesh": 4,
+      "ParticleSettings": 1
+    },
+    "meshes": [
+      {
+        "totvert": 64,
+        "totedge": 96,
+        "totface": 0,
+        "totpoly": 32,
+        "totloop": 128
+      },
+      {
+        "totvert": 72,
+        "totedge": 108,
+        "totface": 0,
+        "totpoly": 54,
+        "totloop": 216
+      },
+      {
+        "totvert": 4,
+        "totedge": 4,
+        "totface": 0,
+        "totpoly": 1,
+        "totloop": 4
+      },
+      {
+        "totvert": 1986,
+        "totedge": 4032,
+        "totface": 0,
+        "totpoly": 2048,
+        "totloop": 8064
+      }
+    ],
+    "image_paths": [
+      "//../textures/Earth-Clouds27002.jpg",
+      "//../textures/night_texture.png",
+      "//../textures/real_star_field.png",
+      "",
+      "//../Desktop/RockSmooth0068_2_S.png",
+      "//../textures/starfield nasa/star_field_full_gal.jpg",
+      "//../textures/planets/Stygia/Stygia 4096x2048 Bump.jpg",
+      "//../textures/planets/Stygia/Stygia 4096x2048.jpg"
+    ],
+    "png_files": [
+      {
+        "file": "embedded-preview.png",
+        "size": [
+          128,
+          128
+        ]
+      }
+    ],
+    "packed_images": [
+      {
+        "path": "//../textures/Earth-Clouds27002.jpg",
+        "packed": true
+      },
+      {
+        "path": "//../textures/night_texture.png",
+        "packed": true
+      },
+      {
+        "path": "//../textures/real_star_field.png",
+        "packed": true
+      },
+      {
+        "path": "",
+        "packed": false
+      },
+      {
+        "path": "//../Desktop/RockSmooth0068_2_S.png",
+        "packed": true
+      },
+      {
+        "path": "//../textures/starfield nasa/star_field_full_gal.jpg",
+        "packed": true
+      },
+      {
+        "path": "//../textures/planets/Stygia/Stygia 4096x2048 Bump.jpg",
+        "packed": true
+      },
+      {
+        "path": "//../textures/planets/Stygia/Stygia 4096x2048.jpg",
+        "packed": true
+      }
+    ]
+  }
+]

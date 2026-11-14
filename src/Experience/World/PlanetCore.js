@@ -178,9 +178,8 @@ export default class PlanetCore {
   setJourneyVisibility(progress) {
     const order = this.shardRouteOrder ?? [0, 1, 2]
     this.fractureUniforms.uShardVisibility.value.set(...order.map(visit => shardRouteReveal(progress, visit)))
-    this.fractureUniforms.uGuideArrangement.value = THREE.MathUtils.smootherstep(progress, .26, .32)
-    this.fractureUniforms.uGuideStrength.value = THREE.MathUtils.smoothstep(progress, .30, .32)
-      * (1 - THREE.MathUtils.smootherstep(progress, .36, .49))
+    this.fractureUniforms.uGuideStrength.value = THREE.MathUtils.smoothstep(progress, .28, .305)
+      * (1 - THREE.MathUtils.smootherstep(progress, .40, .49))
   }
 
   setBurstTargets(worldCenters) {
