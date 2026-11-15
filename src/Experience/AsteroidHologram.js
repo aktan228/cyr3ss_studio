@@ -101,6 +101,8 @@ export default class AsteroidHologram {
       this.index = index
       const number = String(index + 1).padStart(2, '0')
       this.title.textContent = `ASTEROID ${number}`
+      this.title.setAttribute('data-text', `ASTEROID ${number}`)
+      this.title.setAttribute('aria-label', `ASTEROID ${number}`)
       this.explore.setAttribute('aria-label', `Explore asteroid ${number}`)
       this.root.setAttribute('aria-label', `Asteroid ${number} linked holographic panel`)
     }

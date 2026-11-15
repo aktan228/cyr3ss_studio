@@ -1,5 +1,24 @@
 # CYR3S — контекст и правила разработки
 
+## Единая страница Credits — 2026-11-15
+
+- В HUD и footer контактной формы добавлено `© 2026 CYR3S · Credits`, открывающее самостоятельную `/model-sources.html`. Чёрная адаптивная страница перечисляет авторов M81, планеты с поясом, Game Piggs, глобуса, Paper Shaders, эффектов cortiz2894 и шрифтов. Сохранены источники, изменения и оригинальные notices.
+- `tools/generate-third-party-notices.mjs` собирает copyright/license/NOTICE установленных production-зависимостей frontend/backend в public/licenses. Запускать после обновления зависимостей. Недостающие авторы/лицензии планет и неполные условия скачанных эффектов явно отмечены; атрибуция не заменяет разрешения. Подробнее docs/credits.md. Публикация/push не выполнялись.
+
+## Убрана смена контактной формы после открытия — 2026-11-15
+
+- Причина двух разных экранов: native fallback показывался сразу, React/layout/globe загружались лениво и заменяли его спустя несколько секунд. Теперь visual chunk предварительно монтируется во время загрузки сцены; если к клику ещё не готов, open ждёт завершения перед showModal (aria-busy на кнопке, повторные клики блокируются). При готовом дизайне открытие по-прежнему синхронное. Ошибка загрузки оставляет рабочий fallback. Ссылка Model sources из footer удалена по запросу пользователя; страница источников и лицензии сохранены отдельно.
+
+## Glitch-hover голографических панелей — 2026-11-15
+
+- ASTEROID и EXPLORE получили те же jolt/red/blue keyframes, что логотип и CONTACT US. Анимируется текст, чтобы не перезаписывать camera-projected transform панелей/лидеров. Номер в декоративных слоях обновляется вместе с заголовком для всех трёх астероидов; доступные имена сохранены. Панель имени принимает hover без cursor:pointer, EXPLORE поддерживает keyboard focus. Reduced motion отключает glitch.
+
+## Mercury вместо Arnessk в интро — 2026-11-15
+
+- По скриншоту пользователя определена Arnessk и заменена на Planet_01_Mercury.blend. Mercury занимает прежний слот z245 с теми же desktop/mobile координатами и радиусом 5; остальные планеты и маршрут сохранены.
+- tools/blender/export_mercury.py экспортирует единственный меш отдельным background Blender с disable-autoexec, без сохранения исходника. Сохранены авторские UV, Principled material и packed color 2048×1024. public/models/intro/planet_mercury.glb: 3968 triangles, 1 material, 966356 bytes. Загрузка и disposal используют существующий путь FlightScenery.
+- validate-intro-planets, validate-intro-assets, validate-space-intro и production build проходят (прежние use-client/large-chunk warnings). В браузере осмотрена фаза 4 s: Mercury на месте Arnessk, ошибок console нет. Скриншот: .migration-backups/mercury-replacement/mercury-preview.jpg. Мобильный браузер отдельно не проверялся; clearance desktop/mobile проверен валидатором. Push/публикация не выполнялись.
+
 ## Glitch-hover CONTACT US — 2026-11-15
 
 - CONTACT US использует те же arrival-brand-jolt/arrival-glitch-red/arrival-glitch-blue keyframes, что и логотип: лёгкое смещение и цветные срезы при hover/focus-visible. Слои декоративные, доступное имя задано на кнопке. Reduced motion отключает анимации. Подчёркивание и текстовая кнопка сохранены.

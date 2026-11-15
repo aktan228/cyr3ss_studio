@@ -12,7 +12,7 @@ export default class ContactPanel {
     this.root.setAttribute('aria-describedby', 'contact-description')
     this.root.innerHTML = `
       <div class="contact-sheet">
-        <header class="contact-header"><button type="button" class="contact-close" aria-label="Close contact form">×</button></header>
+        <header class="contact-header"><button type="button" class="contact-close" aria-label="Close contact form"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M6 6 18 18M18 6 6 18" /></svg></button></header>
         <div class="contact-layout">
           <div class="contact-intro"><span class="contact-eyebrow">START A CONVERSATION</span>
             <h1 id="contact-title">Let's build<br><span>what's next.</span></h1>
@@ -36,7 +36,7 @@ export default class ContactPanel {
             <button class="contact-submit" type="submit"><span>Send message</span><span aria-hidden="true">↗</span></button>
             <p class="contact-status" role="status" aria-live="polite" aria-atomic="true"></p>
           </form></div>
-        <footer class="contact-footer"><a href="/model-sources.html" target="_blank" rel="noopener noreferrer" style="color:inherit">Model sources</a><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
+        <footer class="contact-footer"><span>© 2026 CYR3S · <a href="/model-sources.html" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits</a></span><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
       </div>`
     document.body.append(this.root)
     this.form = this.root.querySelector('form')
@@ -79,6 +79,9 @@ export default class ContactPanel {
     this.form.addEventListener('input', this.onInput)
     this.form.addEventListener('focusout', this.onBlur)
     this.form.addEventListener('submit', this.onSubmit)
+    // Fetch and mount while the scene loader/intro is running, before CONTACT
+    // can be opened. Keep the complete layout hidden until it is ready.
+    this.loadDesign()
   }
 
   get isOpen() { return this.root.open }
@@ -96,9 +99,18 @@ export default class ContactPanel {
     })
   }
 
-  open() {
+  async open() {
     if (this.closeAnimation) { this.closeAnimation.cancel(); this.closeAnimation = null }
-    if (this.isOpen || !this.experience.ready) return
+    if (this.isOpen || this.opening || this.destroyed || !this.experience.ready) return
+    if (!this.design) {
+      this.opening = true
+      this.opener.setAttribute('aria-busy', 'true')
+      try { await this.loadDesign() } finally {
+        this.opening = false
+        this.opener.removeAttribute('aria-busy')
+      }
+      if (this.destroyed || !this.experience.ready) return
+    }
     const { navigation, camera } = this.experience
     navigation.targetProgress = navigation.progress
     navigation.transitioning = false
@@ -110,7 +122,6 @@ export default class ContactPanel {
     this.experience.explorePanel?.close()
     this.root.showModal()
     this.design?.setActive(true)
-    this.loadDesign()
     this.root.scrollTop = 0
     this.closeButton.focus({ preventScroll: true })
   }

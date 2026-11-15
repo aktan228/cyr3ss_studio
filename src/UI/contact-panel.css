@@ -17,7 +17,11 @@
 @keyframes contact-slide-in { from { transform:translateX(100%); } to { transform:translateX(0); } }
 .contact-sheet { min-height:100%; display:flex; flex-direction:column; background:radial-gradient(ellipse at 18% 45%,#0b284278,transparent 62%),#020710; }
 .contact-header { position:sticky; top:0; z-index:3; display:flex; justify-content:flex-end; padding:20px 3vw; background:#020710f0; }
-.contact-close { display:grid; place-items:center; width:44px; height:44px; border:1px solid #75bfff45; border-radius:4px; background:#081f35; color:#d6eaff; font:28px/1 var(--font-main); cursor:pointer; }
+.contact-close { display:grid; place-items:center; box-sizing:border-box; flex-shrink:0; width:44px; height:44px; padding:0; border:1px solid #75bfff45; border-radius:4px; background:#081f35; color:#d6eaff; cursor:pointer; transition:transform .16s ease,background .16s ease,border-color .16s ease; }
+.contact-close svg { display:block; pointer-events:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; transition:transform .16s ease; }
+.contact-close:active { transform:scale(.9); }
+.contact-close:active svg { transform:rotate(90deg); }
+@media(prefers-reduced-motion:reduce) { .contact-close,.contact-close svg { transition:none; } .contact-close:active,.contact-close:active svg { transform:none; } }
 .contact-close:hover { background:#123451; }
 .contact-design-host { flex:1; display:grid; align-items:center; }
 .contact-footer { display:flex; justify-content:space-between; gap:16px; padding:20px 4vw; border-top:1px solid #75bfff25; color:#86a6bf; font:9px var(--font-mono); letter-spacing:.12em; }
@@ -97,7 +101,7 @@
 .cw-heading h1,.cw-info h2,.cw-card > h2 { color:#fafafa; }
 .cw-heading > p,.cw-info > p,.cw-card > p,.contact-field label,.contact-status { color:#c4c4ce; }
 .cw-social { color:#d4d4d8; }
-.cw-globe-window { color:#a1a1aa; }
+.cw-globe-window { color:#429dff; }
 .cw-globe-fade { background:linear-gradient(transparent,#09090b); }
 .cw-global-label { color:#a1a1aa; }
 .cw-card { background:#18181b; border-color:#3f3f46; }

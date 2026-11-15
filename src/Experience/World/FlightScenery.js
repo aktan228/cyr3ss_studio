@@ -4,7 +4,7 @@ import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
 
 export const INTRO_PLANET_PLACEMENTS = [
   ['Tatooine', 5, -16, -3, 8, 330, 5.5],
-  ['Arnessk', 6, 28, 8, -12, 245, 5],
+  ['Mercury', 6, 28, 8, -12, 245, 5],
   ['Commerce', 7, -22, -7, 10, 145, 5],
   ['Ice Planet Blink', 8, 24, 8, -8, 90, 4],
 ]
@@ -45,7 +45,7 @@ export default class FlightScenery {
     const token = '/models/intro/install'
     manager.itemStart(token)
     const loader = new GLTFLoader(manager)
-    const names = ['asteroid-1a', 'asteroid-1e', 'asteroid-2a', 'belt-planet', 'belt-rock', 'tatooine', 'planet_arnessk', 'planet_commerce', 'ice_planet_blink']
+    const names = ['asteroid-1a', 'asteroid-1e', 'asteroid-2a', 'belt-planet', 'belt-rock', 'tatooine', 'planet_mercury', 'planet_commerce', 'ice_planet_blink']
     const models = names.map(name => loader.loadAsync(`/models/intro/${name}.glb`).then(gltf => {
       gltf.scene.traverse(node => { if (node.isMesh) this.trackMesh(node) })
       if (this.destroyed) this.disposeResources()

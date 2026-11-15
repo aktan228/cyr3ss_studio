@@ -362,9 +362,29 @@ body.scene-ready #app { visibility: visible; }
 .holo-explore > :last-child { color: #63c2ff; font-size: 18px; }
 .holo-explore:hover, .holo-explore:focus-visible { border-color: #92d7ff; color: #e1f5ff; background-color: #0088ff1a; }
 .holo-explore:focus-visible { outline: 2px solid #86d3ff; outline-offset: -4px; }
+.holo-name { pointer-events: auto; }
+.holo-title, .holo-action-label { position: relative; display: inline-block; }
+.holo-title::before, .holo-title::after, .holo-action-label::before, .holo-action-label::after {
+  content: attr(data-text); position: absolute; inset: 0; pointer-events: none;
+  opacity: 0; mix-blend-mode: screen; white-space: nowrap;
+}
+.holo-title::before, .holo-action-label::before { color: #ff406b; }
+.holo-title::after, .holo-action-label::after { color: #38caff; }
+.holo-name:hover .holo-title, .holo-explore:is(:hover, :focus-visible) .holo-action-label { animation: arrival-brand-jolt 2s linear infinite; }
+.holo-name:hover .holo-title::before, .holo-explore:is(:hover, :focus-visible) .holo-action-label::before { animation: arrival-glitch-red 2s linear infinite; }
+.holo-name:hover .holo-title::after, .holo-explore:is(:hover, :focus-visible) .holo-action-label::after { animation: arrival-glitch-blue 2s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .holo-name:hover .holo-title, .holo-explore:is(:hover, :focus-visible) .holo-action-label,
+  .holo-title::before, .holo-title::after, .holo-action-label::before, .holo-action-label::after { animation: none !important; }
+}
 @media (max-width: 679px) { .holo-title { font-size: 15px; } }
 
 body[data-world='socials'] .scroll-hint { display: none; }
+.site-legal { position:absolute; left:24px; bottom:max(10px,env(safe-area-inset-bottom)); pointer-events:auto; color:#a6b0bf; font:11px/1.5 var(--font-mono); }
+.site-legal a,.contact-footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.site-legal a:hover,.contact-footer a:hover { color:#fff; }
+.site-legal a:focus-visible { outline:2px solid #89d6ff; outline-offset:4px; }
+@media(max-width:600px) { .site-legal { left:18px; font-size:10px; } }
 
 /* First-person flight: the home HUD appears only after camera handoff. */
 .intro-skip { position:fixed; right:32px; bottom:max(28px, calc(env(safe-area-inset-bottom) + 18px)); z-index:9; cursor:pointer; }

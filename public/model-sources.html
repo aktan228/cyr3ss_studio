@@ -1,11 +1,42 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CYR3S model sources</title><style>body{max-width:680px;margin:60px auto;padding:24px;background:#09090b;color:#eee;font:16px/1.8 system-ui}a{color:#8bd0ff}</style><h1>Model sources</h1>      <details open>
-        <summary>Sources and licenses</summary>
-        <div class="scene-credits-panel">
-          <p class="scene-credits-title">SPACE MODELS</p>
-          <p>Asteroids 1a, 1e and 2a by Game Piggs.</p>
-          <a href="https://game-piggs.com" target="_blank" rel="noopener noreferrer">Game Piggs ↗</a>
-          <p>“planet_with_asteroid_belt” by spacehead, adapted for this scene: simplified geometry, PBR materials and atmosphere.</p>
-          <a href="https://blendswap.com/blend/29297" target="_blank" rel="noopener noreferrer">Original planet ↗</a>
-          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0 ↗</a>
-        </div>
-      </details></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Authors, sources and license information for CYR3S assets and software.">
+  <meta name="color-scheme" content="dark">
+  <title>Credits &amp; licenses — CYR3S</title>
+  <style>
+    :root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif;background:#09090b;color:#f4f4f5}
+    *{box-sizing:border-box}body{margin:0}main,footer{max-width:1000px;margin:auto;padding:32px 24px}
+    nav{margin-bottom:64px}a{color:#94d8ff;text-underline-offset:4px;overflow-wrap:anywhere}a:hover{color:#fff}a:focus-visible{outline:2px solid #94d8ff;outline-offset:5px}
+    h1{font-size:clamp(36px,7vw,64px);line-height:1.08;letter-spacing:-.04em;margin:0 0 24px}h2{font-size:24px;margin:56px 0 20px}h3{font-size:19px;margin:0 0 12px}
+    p,li,dd{font-size:16px;line-height:1.75;color:#c4c4cd}p{margin:12px 0}header p{max-width:720px}article{padding:24px 0;border-top:1px solid #34343d}
+    .eyebrow,dt{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#a1a1af}.eyebrow{margin-bottom:20px}dl{margin:20px 0 0}dt{margin-top:16px}dd{margin:4px 0 0}
+    .pending{padding:20px;border:1px solid #625139;border-radius:4px;background:#18150f}.pending h3{color:#efd3a2}.pending p{color:#d8cbb8}code{font-size:.9em;overflow-wrap:anywhere}ul{padding-left:22px}footer{border-top:1px solid #34343d;color:#a1a1af;font-size:12px;line-height:1.75;margin-top:40px}
+    @media(max-width:600px){main,footer{padding:24px 18px}nav{margin-bottom:44px}h2{margin-top:40px}article{padding:20px 0}}
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="Back"><a href="/">← Back to CYR3S</a></nav>
+  <header><p class="eyebrow">CYR3S / Credits</p><h1>Credits &amp; licenses</h1><p>The people and projects behind our models, imagery, effects and software. Third-party works remain subject to their respective license terms.</p></header>
+  <section aria-labelledby="visuals"><h2 id="visuals">Models &amp; imagery</h2>
+    <article><h3>M81 / Bode’s Galaxy</h3><p>NASA, ESA and the Hubble Heritage Team (STScI/AURA). Acknowledgment: A. Zezas and J. Huchra (Harvard-Smithsonian Center for Astrophysics).</p><dl><dt>Source &amp; license</dt><dd><a href="https://esahubble.org/images/heic0710a/">ESA/Hubble — heic0710a</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://esahubble.org/copyright/">Image terms</a></dd><dt>Changes</dt><dd>Resized and converted to WebP; adapted into a photographic relief with dust layers, stars and lighting. An artistic interpretation, not a scientific reconstruction.</dd></dl></article>
+    <article><h3>Planet with asteroid belt</h3><p><strong>spacehead</strong> — <code>planet_with_asteroid_belt</code>.</p><p><a href="https://blendswap.com/blend/29297">Blend Swap model</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> · <a href="/models/intro/BLENDSWAP_LICENSE.txt">Original license notice</a></p><p>Changes: simplified geometry, GLB conversion, adapted PBR materials and atmosphere; original belt placements reused as instances.</p><p>The bundled notice records the legacy source <a href="http://www.blendswap.com/blends/view/62760">Blend Swap / 62760</a>; both source identifiers are preserved here.</p></article>
+    <article><h3>Asteroids 1a, 1e &amp; 2a</h3><p>Models by <strong>Game Piggs</strong>, used in the intro and around C3.</p><p><a href="https://game-piggs.com">Game Piggs</a> · <a href="/licenses/game-piggs-readme.txt">Included author notice</a></p><p>Changes: simplified geometry, GLB conversion, adapted runtime materials, flight and rotation.</p><p>The supplied readme describes these as free models and credits Game Piggs, but does not include complete license terms. Usage permission still needs confirmation.</p></article>
+  </section>
+  <section aria-labelledby="interaction"><h2 id="interaction">Globe &amp; interactive effects</h2>
+    <article><h3>Instagram particle hologram</h3><p>Particle and pusher interaction adapted from <strong>Christian Ortiz / cortiz2894</strong>, <a href="https://github.com/cortiz2894/hologram-particles">hologram-particles</a>. Adapted into WebGL shaders with project-specific assembly and interaction.</p><p>A complete upstream license has not been recorded in the project; usage terms still need confirmation.</p></article>
+    <article><h3>Contact globe</h3><p><strong>world-atlas</strong> by <strong>Michael Bostock</strong>, using map data derived from Natural Earth. Projection and geometry use <strong>d3-geo</strong> and <strong>topojson-client</strong>.</p><p><a href="https://github.com/topojson/world-atlas">world-atlas</a> · <a href="https://www.naturalearthdata.com/">Natural Earth</a> · <a href="https://github.com/d3/d3-geo">d3-geo</a> · <a href="https://github.com/topojson/topojson-client">topojson-client</a></p><p>Adapted into an interactive, rotating wireframe globe. <a href="/licenses/world-atlas-LICENSE.txt">world-atlas license notice</a>; full software notices are linked below.</p></article>
+    <article><h3>Liquid metal controls</h3><p><strong>Paper Shaders</strong> — Copyright 2026 Paper.</p><p>Powered by <a href="https://shaders.paper.design">Paper Shaders</a>. Used for the liquid metal surface, with project-specific controls and animation.</p><p><a href="https://github.com/paper-design/shaders">Source</a> · <a href="/licenses/paper-shaders-LICENSE.txt">Apache-2.0 license</a> · <a href="/licenses/paper-shaders-NOTICE.txt">Original NOTICE</a></p></article>
+    <article><h3>Explore water ripple</h3><p>Adapted from the water distortion effect by <strong>cortiz2894</strong>.</p><p><a href="https://github.com/cortiz2894/mouse-effects/blob/main/src/components/water-distortion/ripple-effect.tsx">Original effect</a>. Adapted for the project’s vanilla Three.js render loop, HTML content, reduced motion and resource cleanup.</p><p>A complete upstream license has not been recorded in the project; attribution alone does not establish usage permission.</p></article>
+  </section>
+  <section aria-labelledby="pending"><h2 id="pending">Information still needed</h2><div class="pending"><h3>Uploaded planet models</h3><p>Author, original source and license information have not been supplied for these files:</p><ul><li>Tatooine — <code>Tatooine.blend</code></li><li>Mercury — <code>Planet_01_Mercury.blend</code></li><li>Commerce — <code>planet_commerce.blend</code></li><li>Ice Planet Blink — <code>ice_planet_blink.blend</code></li><li>Arnessk — <code>planet_arnessk.blend</code> (retained source; no longer displayed)</li><li>Original C3 planet — <code>assets/planet.blend</code> (authorship not documented)</li></ul><p>The displayed intro models were converted and optimized for the website. These entries record missing information and do not grant usage rights. Add the original authors and terms when confirmed.</p></div></section>
+  <section aria-labelledby="legacy"><h2 id="legacy">Retained project resources</h2><article><h3>Previous ship flybys</h3><p>Models sourced from <strong>cortiz2894 / cortizdev</strong>, <a href="https://github.com/cortiz2894/ship-selection-page">ship-selection-page</a>, revision <code>0d6c9ed2e8610750a42424ce2d13cde0b24a632d</code>. Retained in the project; the current C3 scene displays asteroids instead.</p><p>No standalone license was recorded for that revision. The source README’s learning-use statement is not treated as a full redistribution license.</p></article></section>
+  <section aria-labelledby="fonts"><h2 id="fonts">Typography</h2><article><h3>Plus Jakarta Sans &amp; Space Grotesk</h3><p>Copyright 2020 The Plus Jakarta Sans Project Authors; Copyright 2020 The Space Grotesk Project Authors. Served through Google Fonts, under the SIL Open Font License 1.1.</p><p><a href="https://github.com/tokotype/PlusJakartaSans">Plus Jakarta Sans source</a> · <a href="https://raw.githubusercontent.com/google/fonts/main/ofl/plusjakartasans/OFL.txt">License</a> · <a href="https://github.com/floriankarsten/space-grotesk">Space Grotesk source</a> · <a href="https://raw.githubusercontent.com/google/fonts/main/ofl/spacegrotesk/OFL.txt">License</a></p></article></section>
+  <section aria-labelledby="software"><h2 id="software">Software acknowledgments</h2><p>CYR3S uses React, Three.js, GSAP, Lenis, Motion, Radix UI, Lucide, Paper Shaders, D3, TopoJSON and other packages. Their copyright notices and supplied license texts, including installed backend production dependencies, are preserved together.</p><p><a href="/licenses/third-party-notices.txt">Read third-party software notices</a> · <a href="https://gsap.com/standard-license">GSAP standard license</a></p><p>Software licenses apply to their respective packages and do not establish rights to separate artwork or model files.</p></section>
+</main>
+<footer>© 2026 CYR3S. Third-party authors retain rights to their respective works.<br>Credits inventory updated November 15, 2026.</footer>
+</body>
+</html>
