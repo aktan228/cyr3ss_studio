@@ -33,9 +33,13 @@ export default class SceneNavigation {
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
       const now = event.timeStamp ?? performance.now()
-      // Consume the trackpad/wheel tail at an object. Only a fresh gesture
-      // may depart; never queue travel past the object being inspected.
-      if (now - this.lastWheelTime > 250) this.inputStopHeld = false
+      // A physical wheel notch is fresh intent even without a 250ms pause.
+      // Firefox reports lines; Chromium reports pixels with a legacy 120-unit
+      // wheel delta. Precision trackpad streams still keep their inertia lock.
+      const notch = event.deltaMode === 1 || (event.deltaMode === 0
+        && Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0) === 120
+        && Math.abs(event.deltaY) >= 40)
+      if (notch || now - this.lastWheelTime > 250) this.inputStopHeld = false
       this.lastWheelTime = now
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
       this.advance(THREE.MathUtils.clamp(pixels, -240, 240) / 3600)

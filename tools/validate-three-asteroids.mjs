@@ -100,6 +100,28 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   gesture(-1,300);scrub.update()
   assert(scrub.progress<clickedProgress && clickedProgress-scrub.progress<.001,'wheel interrupts click flight at current position')
   scrub.destroy()
+  // Reproduce repeated physical wheel notches without any drag or long pause.
+  for (const mode of ['lines', 'chromium']) {
+    const { navigation: n } = setup(aspect)
+    let stamp = 0
+    const notch = direction => {
+      n.onWheel({ deltaY: direction * (mode === 'lines' ? 3 : 100),
+        deltaMode: mode === 'lines' ? 1 : 0, wheelDeltaY: -direction * 120,
+        timeStamp: stamp += 80, ctrlKey: false, target: { closest: () => null } })
+      n.update()
+    }
+    for (const direction of [1, -1]) {
+      for (const stop of (direction > 0 ? VISIT_STOPS.slice(1, -1) : VISIT_STOPS.slice(1, -1).reverse())) {
+        n.select(stop - direction * .0001, true); n.update()
+        notch(direction)
+        assert.equal(n.progress, stop, 'arrival consumes the crossing notch')
+        assert.equal(n.inputStopHeld, true)
+        notch(direction)
+        assert.ok(direction * (n.progress - stop) > 0, `${mode}: next notch leaves every asteroid without orbit`)
+      }
+    }
+    n.destroy()
+  }
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
   assert.equal(route.targets.length, 4)

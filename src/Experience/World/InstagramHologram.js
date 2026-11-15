@@ -62,7 +62,7 @@ export default class InstagramHologram {
     this.assembly=0; this.morph=0; this.clock=0; this.reveal=0; this.rotation=0; this.drag=null; this.pointerInside=false
     this.pointer=new THREE.Vector2(); this.hit=new THREE.Vector3(); this.previous=new THREE.Vector3()
     this.pointerWorld=new THREE.Vector3(); this.worldScale=new THREE.Vector3()
-    this.previousRotation=0; this.stir=0; this.logoRoll=0
+    this.previousRotation=0; this.stir=0; this.logoYaw=0
     this.raycaster=new THREE.Raycaster(); this.plane=new THREE.Plane()
     this.center=new THREE.Vector3(); this.axis=new THREE.Vector3(); this.inverse=new THREE.Quaternion()
     this.onMove=e=>{
@@ -70,7 +70,7 @@ export default class InstagramHologram {
       this.pointerInside=e.target===experience.canvas
       if(this.drag?.id===e.pointerId) {
         this.rotation+=(e.clientX-this.drag.x)*.008
-        this.logoRoll+=(e.clientX-this.drag.x)*.008
+        this.logoYaw+=(e.clientX-this.drag.x)*.008
         this.drag.x=e.clientX
       }
     }
@@ -145,7 +145,7 @@ export default class InstagramHologram {
     const active=e.ready && nav?.route && (nav.progress>.8 || this.assembly>0)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
-    if(!active) {this.assembly=0;this.morph=0;this.reveal=0;this.rotation=0;this.previousRotation=0;this.stir=0;this.logoRoll=0;this.onLeave();return}
+    if(!active) {this.assembly=0;this.morph=0;this.reveal=0;this.rotation=0;this.previousRotation=0;this.stir=0;this.logoYaw=0;this.onLeave();return}
     if(!this.initialized)this.initialize()
     const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
     this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
@@ -173,8 +173,9 @@ export default class InstagramHologram {
     this.stir=reduced?0:THREE.MathUtils.lerp(this.stir,Math.min(Math.max(0,spin-INSTAGRAM_ROTATION_SPEED)*.35,1),1-Math.exp(-dt*5))
     this.uniforms.uStir.value=this.stir
     this.uniforms.uFlow.value=reduced?0:instagramFlowPulse(this.clock)
-    // The statue is fixed in its world frame; only the camera descends.
-    this.model.rotation.set(0,0,this.logoRoll)
+    // Keep the arrival front-facing. Drag turns the logo about the installation's
+    // upright axis like a display turntable, exposing its sides without rolling.
+    this.model.rotation.set(0,this.logoYaw,0)
     this.model.updateWorldMatrix(true,false)
     if(this.gpu && (!reduced || !this.wasReduced)) {
       this.physics.uReset.value=this.reveal<.98 || reduced?1:0
