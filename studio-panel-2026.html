@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin CMS — CYR3S Studio</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/admin/admin.css" />
+</head>
+<body>
+
+  <!-- Screen 1: Checking State (Identical to EFEM Studio) -->
+  <main id="screen-checking" class="screen-container is-active" style="align-items: center; justify-content: center; background-color: #0a0a0a;">
+    <p class="font-mono" style="font-size: 0.85rem; font-weight: 300; text-transform: uppercase; letter-spacing: 0.28em; color: #a1a1aa;">
+      Checking admin access...
+    </p>
+  </main>
+
+  <!-- Screen 2: Admin Login (EFEM Studio Aesthetic: White card on Neutral-950) -->
+  <main id="screen-login" class="screen-container login-screen" hidden>
+    <form id="login-form" class="login-card" autocomplete="off">
+      <p class="brand-eyebrow">CYR3S Studio</p>
+      <h1 class="login-title">Admin login</h1>
+
+      <div id="login-error" class="login-error" hidden></div>
+
+      <div class="login-field">
+        <label class="login-label" for="admin-email">Email</label>
+        <input class="login-input" type="email" id="admin-email" placeholder="admin@cyr3s.com" required autocomplete="username" />
+      </div>
+
+      <div class="login-field">
+        <label class="login-label" for="admin-password">Password</label>
+        <input class="login-input" type="password" id="admin-password" placeholder="••••••••" required autocomplete="current-password" />
+      </div>
+
+      <button id="login-btn" class="login-btn" type="submit">LOGIN</button>
+    </form>
+  </main>
+
+  <!-- Screen 3: Studio Admin Shell (Sidebar + Dynamic Sections) -->
+  <div id="screen-shell" class="screen-container admin-shell" hidden>
+
+    <!-- Sidebar (EFEM Studio Style) -->
+    <aside class="admin-sidebar">
+      <div>
+        <p class="sidebar-brand-title">CYR3S Studio</p>
+        <p class="sidebar-brand-sub">Admin CMS</p>
+      </div>
+
+      <p class="sidebar-nav-title">Navigation</p>
+      <nav class="sidebar-nav">
+        <button class="sidebar-link" data-nav="projects" type="button">
+          <span>Projects</span>
+        </button>
+        <button class="sidebar-link" data-nav="messages" type="button">
+          <span>Messages</span>
+          <span id="sidebar-messages-count" class="sidebar-link-badge" hidden>0</span>
+        </button>
+        <button class="sidebar-link" data-nav="analytics" type="button">
+          <span>Analytics</span>
+        </button>
+        <button class="sidebar-link" data-nav="settings" type="button">
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a class="sidebar-action-btn" href="/" target="_blank">View site ↗</a>
+        <button id="logout-btn" class="sidebar-action-btn" type="button">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="admin-content">
+      <!-- Dynamic Page Header -->
+      <header class="admin-page-header">
+        <div>
+          <p id="page-eyebrow" class="section-eyebrow">CYR3S STUDIO // PROJECTS</p>
+          <h1 id="page-title" class="page-title">Portfolio Showcase</h1>
+          <p id="page-desc" class="page-desc">Production case studies and studio digital engagements.</p>
+        </div>
+        <div id="header-actions">
+          <!-- Timeframe selector for analytics (hidden by default) -->
+          <div id="analytics-timeframe" class="timeframe-group" hidden>
+            <button class="timeframe-btn" data-timeframe="24h" type="button">24h</button>
+            <button class="timeframe-btn" data-timeframe="7d" type="button">7d</button>
+            <button class="timeframe-btn active" data-timeframe="30d" type="button">30d</button>
+            <button class="timeframe-btn" data-timeframe="90d" type="button">90d</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- View 1: Projects (EFEM Studio Default) -->
+      <section id="view-projects">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+          <p class="font-mono text-muted" style="font-size: 0.85rem;">Studio production case studies & portfolio showcase.</p>
+          <button id="btn-new-project" class="btn-white" type="button">+ NEW PROJECT</button>
+        </div>
+
+        <div class="table-card">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>PROJECT & CLIENT</th>
+                <th>CATEGORY</th>
+                <th>YEAR</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="projects-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 2: Messages / Inquiries (Leads) -->
+      <section id="view-messages" hidden>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 16px; flex-wrap: wrap;">
+          <div style="flex: 1; max-width: 360px;">
+            <input id="message-search" class="form-input font-mono" style="margin-bottom: 0;" type="text" placeholder="Search inquiries..." />
+          </div>
+          <div class="timeframe-group">
+            <button class="timeframe-btn message-filter-btn active" data-status="all" type="button">ALL</button>
+            <button class="timeframe-btn message-filter-btn" data-status="new" type="button">NEW</button>
+            <button class="timeframe-btn message-filter-btn" data-status="read" type="button">READ</button>
+            <button class="timeframe-btn message-filter-btn" data-status="archived" type="button">ARCHIVED</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table class="studio-table">
+            <thead>
+              <tr>
+                <th>TICKET</th>
+                <th>CLIENT</th>
+                <th>BUDGET</th>
+                <th>INQUIRY MESSAGE</th>
+                <th>STATUS</th>
+                <th>DATE</th>
+              </tr>
+            </thead>
+            <tbody id="messages-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- View 3: Analytics -->
+      <section id="view-analytics" hidden>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <p class="kpi-label">Unique Visitors</p>
+            <p id="kpi-visitors" class="kpi-val">0</p>
+            <p class="kpi-trend">↑ +18.4% vs last period</p>
+          </div>
+          <div class="kpi-card">
+            <p class="kpi-label">Page Views</p>
+            <p id="kpi-pageviews" class="kpi-val">0</p>
+            <p class="kpi-trend">↑ 3.4 views / session</p>
+          </div>
+          <div class="kpi-card">
+            <p class="kpi-label">Incoming Leads</p>
+            <p id="kpi-inquiries" class="kpi-val">0</p>
+            <p class="kpi-trend">Total submitted inquiries</p>
+          </div>
+          <div class="kpi-card">
+            <p class="kpi-label">Conversion Rate</p>
+            <p id="kpi-conversion" class="kpi-val">0%</p>
+            <p class="kpi-trend">Benchmark: 1.8% target</p>
+          </div>
+        </div>
+
+        <div class="analytics-two-col">
+          <!-- Daily Visitors Bar Chart -->
+          <div class="chart-card">
+            <p class="card-title">Daily Traffic Activity</p>
+            <div id="analytics-chart-bars" class="chart-bars-wrap"></div>
+          </div>
+
+          <!-- Devices Breakdown -->
+          <div class="chart-card">
+            <p class="card-title">Devices & Platforms</p>
+            <div id="analytics-device-list" style="margin-top: 14px;"></div>
+          </div>
+        </div>
+
+        <div class="analytics-two-col">
+          <!-- Traffic Sources -->
+          <div class="chart-card">
+            <p class="card-title">Traffic Channels</p>
+            <div id="analytics-traffic-sources" style="margin-top: 14px;"></div>
+          </div>
+
+          <!-- Client Lead Funnel -->
+          <div class="chart-card">
+            <p class="card-title">Lead Conversion Funnel</p>
+            <div id="analytics-funnel" style="margin-top: 14px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 4: Settings -->
+      <section id="view-settings" hidden>
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+          <!-- Studio Information Form -->
+          <div class="chart-card">
+            <p class="card-title">Studio Information</p>
+            <form id="settings-form" style="margin-top: 20px;">
+              <div>
+                <label class="form-label" for="set-sitename">Studio Brand Name</label>
+                <input class="form-input" id="set-sitename" required />
+              </div>
+              <div>
+                <label class="form-label" for="set-tagline">Studio Tagline</label>
+                <input class="form-input" id="set-tagline" />
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div>
+                  <label class="form-label" for="set-email">Public Email</label>
+                  <input class="form-input font-mono" type="email" id="set-email" required />
+                </div>
+                <div>
+                  <label class="form-label" for="set-phone">Phone Number</label>
+                  <input class="form-input font-mono" id="set-phone" />
+                </div>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div>
+                  <label class="form-label" for="set-instagram">Instagram URL</label>
+                  <input class="form-input font-mono" id="set-instagram" />
+                </div>
+                <div>
+                  <label class="form-label" for="set-telegram">Telegram Handle</label>
+                  <input class="form-input font-mono" id="set-telegram" />
+                </div>
+              </div>
+              <button class="btn-white" type="submit">SAVE SETTINGS</button>
+            </form>
+          </div>
+
+          <!-- Telegram & Server Status Card -->
+          <div>
+            <div class="chart-card" style="margin-bottom: 20px;">
+              <p class="card-title">Telegram Notifications</p>
+              <p class="text-muted" style="font-size: 0.85rem; margin-top: 8px;">Instant lead alerts delivered directly to studio Telegram chat.</p>
+              <div style="margin: 18px 0;">
+                <span id="settings-tg-badge" class="status-badge status-badge-archived">CHECKING...</span>
+              </div>
+              <button id="btn-test-tg" class="btn-outline" type="button">SEND TEST PING ↗</button>
+            </div>
+
+            <div class="chart-card">
+              <p class="card-title">Environment & Security</p>
+              <div class="breakdown-row" style="margin-top: 12px;">
+                <span>Stack</span><span class="font-mono text-muted">Node.js + Nginx Gateway</span>
+              </div>
+              <div class="breakdown-row">
+                <span>Auth Protocol</span><span class="font-mono text-muted">JWT Bearer (Bcrypt)</span>
+              </div>
+              <div class="breakdown-row">
+                <span>Data Isolation</span><span class="font-mono text-muted">Bridge Network :5000</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Over Drawer: Message Detail (EFEM Studio Style) -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="drawer-panel" class="drawer-panel" hidden>
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 20px; margin-bottom: 24px;">
+      <div>
+        <p class="section-eyebrow">INQUIRY DETAILS</p>
+        <h2 id="drawer-ticket" class="page-title font-mono" style="font-size: 1.4rem;">CYR-000000</h2>
+      </div>
+      <button id="drawer-close" class="btn-outline" type="button" style="padding: 6px 12px;">✕</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+      <div>
+        <p class="form-label">Client Name</p>
+        <p id="drawer-client" style="font-weight: 500; font-size: 1rem; color: #fff;"></p>
+      </div>
+      <div>
+        <p class="form-label">Contact Email</p>
+        <a id="drawer-email" class="font-mono" style="color: #38bdf8; text-decoration: none; font-size: 0.9rem;" href=""></a>
+      </div>
+      <div>
+        <p class="form-label">Company</p>
+        <p id="drawer-company" class="font-mono"></p>
+      </div>
+      <div>
+        <p class="form-label">Estimated Budget</p>
+        <p id="drawer-budget" class="font-mono" style="color: #4ade80;"></p>
+      </div>
+      <div>
+        <p class="form-label">Date Received</p>
+        <p id="drawer-date" class="font-mono text-muted" style="font-size: 0.85rem;"></p>
+      </div>
+    </div>
+
+    <div style="margin-bottom: 24px;">
+      <p class="form-label">Status</p>
+      <span id="drawer-status-badge" class="status-badge status-badge-new"></span>
+    </div>
+
+    <div style="margin-bottom: 32px;">
+      <p class="form-label">Message / Project Inquiry</p>
+      <div id="drawer-content" style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); padding: 18px; line-height: 1.6; white-space: pre-wrap; font-size: 0.92rem; color: #e4e4e7;"></div>
+    </div>
+
+    <div style="display: flex; gap: 10px; border-top: 1px solid var(--border-subtle); padding-top: 24px;">
+      <button id="btn-drawer-delete" class="btn-outline" type="button" style="color: #f87171; border-color: rgba(248,113,113,0.3);">DELETE</button>
+      <button id="btn-drawer-archive" class="btn-outline" type="button" style="margin-left: auto;">ARCHIVE</button>
+      <button id="btn-drawer-read" class="btn-white" type="button">MARK AS READ</button>
+    </div>
+  </aside>
+
+  <!-- Modal: Create / Edit Project (Hidden by default) -->
+  <div id="project-modal" class="modal-overlay" hidden>
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 16px; margin-bottom: 24px;">
+        <h2 id="modal-proj-heading" class="page-title" style="font-size: 1.35rem;">Project Details</h2>
+        <button id="project-modal-close" class="btn-outline" type="button" style="padding: 4px 10px;">✕</button>
+      </div>
+
+      <form id="project-form">
+        <div>
+          <label class="form-label" for="proj-title">Project Title</label>
+          <input class="form-input" id="proj-title" placeholder="e.g. Nexus Core" required />
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+          <div>
+            <label class="form-label" for="proj-client">Client / Brand</label>
+            <input class="form-input" id="proj-client" placeholder="e.g. Acme Corp" />
+          </div>
+          <div>
+            <label class="form-label" for="proj-category">Category</label>
+            <input class="form-input" id="proj-category" placeholder="e.g. Autonomous AI" required />
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+          <div>
+            <label class="form-label" for="proj-year">Production Year</label>
+            <input class="form-input font-mono" id="proj-year" placeholder="2026" required />
+          </div>
+          <div>
+            <label class="form-label" for="proj-status">Publication Status</label>
+            <select class="form-select font-mono" id="proj-status">
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="form-label" for="proj-summary">Executive Summary</label>
+          <textarea class="form-textarea" id="proj-summary" rows="3" placeholder="Brief description of the digital engagement..." required></textarea>
+        </div>
+        <div>
+          <label class="form-label" for="proj-tech">Technology Stack (Comma-separated)</label>
+          <input class="form-input font-mono" id="proj-tech" placeholder="Python, FastAPI, Redis, Three.js" />
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px;">
+          <button class="btn-white" type="submit">SAVE PROJECT</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-wrap"></div>
+
+  <script type="module" src="/src/admin/admin.js"></script>
+</body>
+</html>

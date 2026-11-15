@@ -1,14 +1,15 @@
 import express from 'express'
 import cors from 'cors'
-import dotenv from 'dotenv'
+import 'dotenv/config'
+import { randomUUID } from 'node:crypto'
 import rateLimit from 'express-rate-limit'
 
-import { ASTEROID_PROJECTS } from './data/projects.js'
-import { saveLead, getAllLeads } from './services/storage.js'
+import { getProjects, getProject, saveLead, recordAnalyticsEvent } from './services/storage.js'
 import { notifyNewLead } from './services/telegram.js'
 import { validateContact } from './services/contact-validation.js'
+import { authRouter } from './routers/auth.js'
+import { adminRouter } from './routers/admin.js'
 
-dotenv.config()
 
 const app = express()
 const PORT = process.env.PORT || 5000
@@ -21,7 +22,7 @@ app.set('trust proxy', 1)
 // Rate Limiting (Security & Anti-Spam)
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200, // Limit each IP to 200 requests per window
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Слишком много запросов. Попробуйте позже.', status: 429 }
@@ -29,7 +30,7 @@ const generalLimiter = rateLimit({
 
 const contactLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 submissions per 15 minutes
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Превышен лимит отправки заявок. Пожалуйста, подождите 15 минут.', status: 429 }
@@ -39,7 +40,7 @@ const contactLimiter = rateLimit({
 app.use(generalLimiter)
 app.use(cors({
   origin: CORS_ORIGIN === '*' ? '*' : CORS_ORIGIN.split(','),
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }))
 app.use(express.json())
@@ -64,7 +65,7 @@ const healthHandler = (req, res) => {
   res.status(200).json({
     status: 'healthy',
     service: 'cyr3s-backend',
-    version: '1.1.0',
+    version: '1.2.0',
     timestamp: new Date().toISOString(),
     uptime: uptimeSeconds,
     environment: NODE_ENV
@@ -75,25 +76,20 @@ app.get('/api/health', healthHandler)
 app.get('/health', healthHandler)
 
 // ==========================================
-// 2. Projects & Asteroids API (EXPLORE data)
+// 2. Public Projects & Asteroids API (EXPLORE)
 // ==========================================
-// Get all projects / asteroids
-app.get('/api/projects', (req, res) => {
+app.get('/api/projects', async (req, res) => {
+  const projects = await getProjects()
   res.status(200).json({
     success: true,
-    count: ASTEROID_PROJECTS.length,
-    data: ASTEROID_PROJECTS
+    count: projects.length,
+    data: projects
   })
 })
 
-// Get specific asteroid project by ID or number (e.g. /api/projects/1 or /api/projects/asteroid-01)
-app.get('/api/projects/:param', (req, res) => {
+app.get('/api/projects/:param', async (req, res) => {
   const { param } = req.params
-  const project = ASTEROID_PROJECTS.find(p => 
-    p.id === param || 
-    p.asteroidNumber === parseInt(param, 10) ||
-    p.code.toLowerCase().replace(/\s+/g, '-') === param.toLowerCase()
-  )
+  const project = await getProject(param)
 
   if (!project) {
     return res.status(404).json({
@@ -109,14 +105,14 @@ app.get('/api/projects/:param', (req, res) => {
 })
 
 // ==========================================
-// 3. Contact & Lead Intake (with rate limit)
+// 3. Public Contact / Lead Intake
 // ==========================================
 app.post('/api/contact', contactLimiter, async (req, res) => {
   const validation = validateContact(req.body)
   if (validation) return res.status(400).json({ ...validation, status: 400 })
   const { name, email, message, budget, company } = req.body
 
-  const ticketId = `CYR-${Date.now().toString().slice(-6)}`
+  const ticketId = `CYR-${randomUUID()}`
   const lead = {
     ticketId,
     name: name?.trim() || null,
@@ -124,6 +120,7 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
     email: email.trim(),
     message: message.trim(),
     budget: budget || null,
+    status: 'new',
     timestamp: new Date().toISOString(),
     ip: req.ip
   }
@@ -144,6 +141,30 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
     timestamp: lead.timestamp
   })
 })
+
+// ==========================================
+// 4. Public Visitor Analytics Ingestion
+// ==========================================
+app.post('/api/analytics/event', async (req, res) => {
+  const { type = 'pageview', path: eventPath = '/', referrer: clientReferrer = '' } = req.body || {}
+  const event = {
+    type,
+    path: eventPath,
+    ip: req.ip || req.socket.remoteAddress,
+    userAgent: req.headers['user-agent'] || '',
+    referrer: clientReferrer || req.headers['referer'] || req.headers['referrer'] || 'direct',
+    timestamp: new Date().toISOString()
+  }
+
+  await recordAnalyticsEvent(event).catch(err => console.error('[Analytics Event Error]', err.message))
+  res.status(204).end()
+})
+
+// ==========================================
+// 5. Auth & Admin API Routers
+// ==========================================
+app.use('/api/auth', authRouter)
+app.use('/api/admin', adminRouter)
 
 // 404 handler for API routes
 app.use('/api', (req, res) => {
@@ -177,3 +198,5 @@ const shutdown = (signal) => {
 
 process.on('SIGTERM', () => shutdown('SIGTERM'))
 process.on('SIGINT', () => shutdown('SIGINT'))
+
+export { app, server }

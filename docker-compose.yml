@@ -1,5 +1,8 @@
+name: cyr3s-studio
+
 services:
-  web:
+  frontend:
+    container_name: frontend
     build:
       context: .
       dockerfile: Dockerfile
@@ -12,6 +15,7 @@ services:
       - cyr3s-network
 
   backend:
+    container_name: backend
     build:
       context: ./server
       dockerfile: Dockerfile
@@ -19,6 +23,13 @@ services:
       - PORT=5000
       - NODE_ENV=production
       - CORS_ORIGIN=*
+      - JWT_SECRET=${JWT_SECRET:-cyr3s-studio-dev-secret-key-2026}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@cyr3s.com}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./server/data:/app/data
     expose:
       - "5000"
     restart: unless-stopped

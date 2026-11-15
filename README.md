@@ -33,6 +33,23 @@ Telegram notifications require `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`;
 without them, messages are saved locally. Keep the data directory writable and
 persistent when deploying. A static frontend alone cannot receive messages.
 
+## Admin panel
+
+Open `/studio-panel-2026.html` (or `/studio-panel-2026/messages` for Incoming Leads).
+Start both Vite and the backend as above. Contact submissions appear in Incoming
+Leads with name, company, email, message, date and status. Search includes Company;
+read/archive actions are saved in the same persistent storage as the form.
+Existing leads are preserved; records without a status are shown as new.
+
+For local development, the branch defaults are `admin@cyr3s.com` / `admin`.
+Configure `ADMIN_EMAIL`, `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`) and `JWT_SECRET`
+in `server/.env` before starting the backend. For Docker Compose these values
+come from the root `.env` or shell environment. Use your own credentials and
+secret for deployment.
+
+Run `npm --prefix server test` for isolated API tests (temporary data, Telegram
+disabled). The Nginx header check requires a deployed `TEST_URL`.
+
 ## Production Build
 
 ```bash

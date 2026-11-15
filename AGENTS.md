@@ -1,5 +1,13 @@
 # CYR3S — контекст и правила разработки
 
+## Merge admin-panel и контактная форма — 2026-11-15
+
+- В main объединена feature/admin-panel (160713b; локальная ссылка origin/admin-panel из-за конфликта старого origin/feature). Разрешены конфликты API, Vite и API_CONTRACT с сохранением ContactWithGlobe, Tailwind/alias, строгой валидации, Company и ответа 503 при ошибке сохранения.
+- Contact и Incoming Leads используют одно leads.json / LEADS_DATA_DIR. Company показана в списке и drawer, участвует в поиске; старые записи без статуса считаются new. Уникальные ticket ID, очередь изменений и запись через временный файл предотвращают потерю параллельных заявок/статусов. dotenv загружается до модулей auth/storage. Прямые маршруты studio-panel-2026 работают в Vite dev/preview; production использует Nginx из ветки.
+- Backend API suite: 18 passed, 1 skipped (заголовки Nginx требуют TEST_URL). Проверены реальные HTTP-вызовы клиентов формы/админки, Company, legacy leads, одновременная отправка, read/archive/delete, запись на диск и отказ сохранения без ложного успеха. Тесты используют временные данные и пустые Telegram credentials. typecheck, validate-contact-api, production build обеих страниц и HTTP-проверка прямых маршрутов проходят. Прежние use-client/large-chunk warnings сохранены. Визуальная браузерная проверка недоступна: тайм-аут service_info. Docker/Nginx и реальная доставка Telegram не проверялись. Notices production-зависимостей пересобраны.
+- Админка: /studio-panel-2026.html, Incoming Leads: /studio-panel-2026/messages. Локальные defaults ветки admin@cyr3s.com / admin; собственные ADMIN_EMAIL/ADMIN_PASSWORD (или ADMIN_PASSWORD_HASH), JWT_SECRET задаются в server/.env, для Docker Compose — в корневом .env/окружении. Подробности README и docs/API_CONTRACT.md. Push/публикация не выполнялись.
+
+
 ## Единая страница Credits — 2026-11-15
 
 - В HUD и footer контактной формы добавлено `© 2026 CYR3S · Credits`, открывающее самостоятельную `/model-sources.html`. Чёрная адаптивная страница перечисляет авторов M81, планеты с поясом, Game Piggs, глобуса, Paper Shaders, эффектов cortiz2894 и шрифтов. Сохранены источники, изменения и оригинальные notices.
