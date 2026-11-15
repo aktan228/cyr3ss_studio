@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = path.resolve(__dirname, '../../data')
+const DATA_DIR = process.env.LEADS_DATA_DIR ? path.resolve(process.env.LEADS_DATA_DIR) : path.resolve(__dirname, '../../data')
 const LEADS_FILE = path.join(DATA_DIR, 'leads.json')
 
 // Ensure data directory and file exist

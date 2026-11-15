@@ -18,6 +18,21 @@ npm run dev
 
 The app will be available at `http://localhost:5173/`.
 
+The CONTACT button opens the responsive contact form. For local message delivery,
+start the existing backend in a second terminal:
+
+```bash
+cd server
+npm install
+npm run dev
+```
+
+Vite proxies `/api` to port 5000. The backend stores messages in `server/data/leads.json`.
+An optional `LEADS_DATA_DIR` changes the storage directory (useful for isolated QA).
+Telegram notifications require `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`;
+without them, messages are saved locally. Keep the data directory writable and
+persistent when deploying. A static frontend alone cannot receive messages.
+
 ## Production Build
 
 ```bash

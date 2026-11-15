@@ -1,4 +1,5 @@
 import ExplorePanel from './UI/ExplorePanel.js'
+import ContactPanel from './UI/ContactPanel.js'
 import { mountLiquidMetalButton, mountIntroSkipButton } from './UI/LiquidMetalButton.js'
 import Experience from './Experience/Experience.js'
 import ArrivalLoader from './UI/ArrivalLoader.js'
@@ -15,6 +16,7 @@ try {
   arrival.manager.itemStart('procedural-scene')
   experience = new Experience(canvas, arrival.manager)
   experience.explorePanel = new ExplorePanel(experience)
+  experience.contactPanel = new ContactPanel(experience, document.querySelector('#contact-open'))
   arrival.manager.itemEnd('procedural-scene')
 } catch (error) {
   console.error('Unable to initialize scene:', error)
@@ -44,3 +46,4 @@ if (import.meta.hot) import.meta.hot.dispose(disposeInstagramButton)
 if (import.meta.hot) import.meta.hot.dispose(disposeIntroButton)
 
 if (import.meta.hot) import.meta.hot.dispose(() => experience?.explorePanel?.destroy())
+if (import.meta.hot) import.meta.hot.dispose(() => experience?.contactPanel?.destroy())

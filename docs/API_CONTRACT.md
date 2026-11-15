@@ -95,6 +95,14 @@
 - **Rate Limit:** 10 submissions / 15 min per IP (Anti-Spam)
 - **Headers:** `Content-Type: application/json`
 
+The CONTACT dialog submits `name` (optional, up to 80 characters), `email`
+(required, up to 254 characters), and `message` (required, 5–5000 trimmed
+characters). The API also accepts optional `budget` (up to 100 characters).
+Field types and limits are checked on the server. Invalid input returns 400
+with `field`; the rate limit returns 429; a storage failure returns 503 without
+claiming that the message was received. The UI retains input after failure and
+only clears it after a successful response with a ticket ID.
+
 #### Request Body:
 ```json
 {

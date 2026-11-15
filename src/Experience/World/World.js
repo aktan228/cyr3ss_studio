@@ -6,7 +6,7 @@ import PlanetCore from './PlanetCore.js'
 import MilkyWay from './MilkyWay.js'
 import DistantGalaxy from './DistantGalaxy.js'
 import InstagramHologram from './InstagramHologram.js'
-import ShipFlybys from './ShipFlybys.js'
+import AsteroidFlybys from './AsteroidFlybys.js'
 import PassingStars from './PassingStars.js'
 
 export default class World {
@@ -26,7 +26,7 @@ export default class World {
     // Detailed Alien Monolith / Planet Core
     this.planetCore = new PlanetCore()
     this.instagram = new InstagramHologram(this.experience)
-    this.shipFlybys = new ShipFlybys(this.experience)
+    this.asteroidFlybys = new AsteroidFlybys(this.experience)
     this.passingStars = new PassingStars(this.experience)
   }
 
@@ -41,7 +41,7 @@ export default class World {
     if (this.planetCore) {
       this.planetCore.update()
     }
-    this.shipFlybys.update()
+    this.asteroidFlybys.update()
     this.passingStars.update()
   }
 }

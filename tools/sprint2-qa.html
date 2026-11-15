@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Sprint 2 QA</title>
+<style>body{margin:0;background:#03060b;color:#c7d8e8;font:12px monospace}nav{display:flex;gap:8px;align-items:center;padding:12px}button{background:#142334;color:#c7d8e8;border:1px solid #365570;padding:8px;cursor:pointer}iframe{display:block;border:0;width:100%;height:calc(100dvh - 110px)}output{display:block;padding:12px;white-space:pre-wrap}</style>
+<nav><button id="run">Check scene and modal</button><button data-size="390,844">390 × 844</button><button data-size="320,568">320 × 568</button><button data-size="844,390">844 × 390</button><button data-size="1280,720">1280 × 720</button><button id="home">Show HOME</button></nav>
+<output>Loading actual scene…</output><iframe src="/" title="Actual CYR3S scene"></iframe>
+<script type="module">
+  const frame=document.querySelector('iframe'), output=document.querySelector('output')
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  let e
+  frame.onload=async()=>{
+    for(let i=0;i<300;i++){
+      e=frame.contentWindow.experience
+      if(e?.ready){output.textContent='Ready. No external test messages are sent by these checks.';return}
+      await pause(100)
+    }
+    output.textContent='Scene not ready'
+  }
+  for(const b of document.querySelectorAll('[data-size]'))b.onclick=()=>{
+    const [w,h]=b.dataset.size.split(',');frame.style.width=w+'px';frame.style.height=h+'px'
+    output.textContent=`Viewport ${w} × ${h}`
+  }
+  document.querySelector('#home').onclick=()=>{
+    e.contactPanel.root.close();e.navigation.select(0)
+  }
+  document.querySelector('#run').onclick=async()=>{
+    const results=[]
+    const check=(ok,label)=>{results.push(`${ok?'PASS':'FAIL'} ${label}`);output.textContent=results.join('\n');if(!ok)throw Error(label)}
+    const doc=frame.contentDocument, win=frame.contentWindow
+    e.contactPanel.root.close()
+    e.navigation.select(0)
+    for(let i=0;i<300&&e.navigation.progress!==0;i++)await pause(50)
+    await e.world.asteroidFlybys.assetsReady
+    check(!e.world.shipFlybys,'ships removed from World')
+    check(e.world.asteroidFlybys.rocks.length===6,'three downloaded textured models / fixed pool')
+    await pause(1200)
+    check(e.world.asteroidFlybys.rocks.some(r=>r.visible),'asteroids active on HOME')
+    // Exercise a modal opened in the middle of a timed camera flight.
+    e.navigation.select(.5);await pause(1000)
+    const p=e.navigation.progress, position=e.camera.instance.position.clone(), rotation=e.camera.instance.quaternion.clone()
+    doc.querySelector('#contact-open').click()
+    await pause(200)
+    check(position.distanceTo(e.camera.instance.position)<.00001&&rotation.angleTo(e.camera.instance.quaternion)<.00001,'modal handoff preserves camera pose')
+    const input=doc.querySelector('#contact-message')
+    input.dispatchEvent(new win.WheelEvent('wheel',{bubbles:true,deltaY:800}))
+    input.dispatchEvent(new win.KeyboardEvent('keydown',{bubbles:true,key:'PageDown'}))
+    input.dispatchEvent(new win.PointerEvent('pointermove',{bubbles:true,pointerType:'touch',clientY:90}))
+    await pause(200)
+    check(e.navigation.progress===p&&e.navigation.targetProgress===p,'wheel / keyboard / touch do not move route behind modal')
+    const dialog=e.contactPanel.root
+    check(dialog.scrollWidth<=dialog.clientWidth+1&&dialog.getBoundingClientRect().right<=win.innerWidth+1,'no horizontal dialog overflow')
+    const nodes=[...dialog.querySelectorAll('input,textarea,button')]
+    check(nodes.every(node=>{const b=node.getBoundingClientRect();return b.left>=0&&b.right<=win.innerWidth+1}),'all controls fit viewport')
+    const f=e.contactPanel
+    f.fields.find(x=>x.name==='email').value='bad-email'
+    f.fields.find(x=>x.name==='message').value='    '
+    await f.send()
+    check(doc.querySelectorAll('[aria-invalid="true"]').length===2,'email and whitespace validation')
+    f.closeButton.click();await pause(50)
+    check(doc.activeElement===doc.querySelector('#contact-open'),'close restores focus')
+    doc.querySelector('#contact-open').click()
+    dialog.dispatchEvent(new win.MouseEvent('click',{bubbles:true}))
+    check(!dialog.open,'backdrop closes dialog')
+    doc.querySelector('#contact-open').click()
+    output.textContent=results.join('\n')+'\nDONE — no form submitted'
+  }
+</script></html>

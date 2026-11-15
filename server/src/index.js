@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit'
 import { ASTEROID_PROJECTS } from './data/projects.js'
 import { saveLead, getAllLeads } from './services/storage.js'
 import { notifyNewLead } from './services/telegram.js'
+import { validateContact } from './services/contact-validation.js'
 
 dotenv.config()
 
@@ -111,24 +112,9 @@ app.get('/api/projects/:param', (req, res) => {
 // 3. Contact & Lead Intake (with rate limit)
 // ==========================================
 app.post('/api/contact', contactLimiter, async (req, res) => {
-  const { name, email, message, budget } = req.body || {}
-
-  // Basic validation
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({
-      error: 'Укажите корректный email адрес',
-      field: 'email',
-      status: 400
-    })
-  }
-
-  if (!message || message.trim().length < 5) {
-    return res.status(400).json({
-      error: 'Сообщение должно содержать не менее 5 символов',
-      field: 'message',
-      status: 400
-    })
-  }
+  const validation = validateContact(req.body)
+  if (validation) return res.status(400).json({ ...validation, status: 400 })
+  const { name, email, message, budget } = req.body
 
   const ticketId = `CYR-${Date.now().toString().slice(-6)}`
   const lead = {
@@ -142,7 +128,8 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
   }
 
   // Persist to storage
-  await saveLead(lead)
+  const saved = await saveLead(lead)
+  if (!saved) return res.status(503).json({ success: false, error: 'Не удалось сохранить сообщение. Попробуйте позже.', status: 503 })
 
   // Dispatch background Telegram notification
   notifyNewLead(lead).catch(err => console.error('[Lead Dispatch]', err))

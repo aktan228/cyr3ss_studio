@@ -43,17 +43,17 @@ export async function sendContactForm(formData) {
         'Content-Type': 'application/json',
         'Accept': 'application/json'
       },
-      body: JSON.stringify(formData)
+      body: JSON.stringify(formData),
+      signal: AbortSignal.timeout(15000),
     })
 
-    const data = await response.json()
+    const data = await response.json().catch(() => null)
     if (!response.ok) {
-      throw new Error(data.error || `HTTP ${response.status}`)
+      return { success: false, error: data?.error || `HTTP ${response.status}`, status: response.status, field: data?.field }
     }
-
+    if (data?.success !== true || typeof data.ticketId !== 'string') return { success: false, error: 'Invalid server response' }
     return data
   } catch (error) {
-    console.error('[CYR3S API] Error submitting form:', error.message)
     return { success: false, error: error.message }
   }
 }
