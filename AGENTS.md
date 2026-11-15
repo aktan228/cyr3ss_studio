@@ -1,5 +1,42 @@
 # CYR3S — контекст и правила разработки
 
+## Glitch-hover CONTACT US — 2026-11-15
+
+- CONTACT US использует те же arrival-brand-jolt/arrival-glitch-red/arrival-glitch-blue keyframes, что и логотип: лёгкое смещение и цветные срезы при hover/focus-visible. Слои декоративные, доступное имя задано на кнопке. Reduced motion отключает анимации. Подчёркивание и текстовая кнопка сохранены.
+
+## CONTACT US текстом и медленный drawer — 2026-11-15
+
+- По запросу пользователя в шапке CONTACT US отображается подчёркнутым текстом без рамки, заливки и стрелки. Пункт 3D CREDITS убран из шапки; атрибуция моделей сохранена на /model-sources.html, ссылка в footer формы. Выезд и закрытие полноэкранной формы замедлены с .7 до 1.1 s; reduced motion сохранён.
+
+## Tatooine первым, новые планеты вместо заглушек — 2026-11-15
+
+- Во вступлении Tatooine перенесён в начало (z330); далее Arnessk (245), Commerce (145), Ice Planet Blink (90), прежняя планета с поясом (50). Удалены процедурные планеты-пустышки. Все три новых blend из assets/downloads/planets экспортированы отдельным background Blender без autoexec и без сохранения исходников. Старые циклические материалы заменены PBR из авторских packed color/height maps; UV пересозданы сферически, карты рельефа переведены в tangent normals. Слои облаков/старой атмосферы не экспортированы.
+- Каждый новый GLB: 3968 треугольников, 1 материал, встроенные color/normal, цвет 2K и normal 1K. Размеры: Blink 1759732, Arnessk 2250332, Commerce 2055160 bytes. Скрипт tools/blender/export_more_planets.py; исходные blend не изменены. INTRO_PLANET_PLACEMENTS задаёт desktop/mobile положения с resize; ресурсы участвуют в прежних LoadingManager/disposal.
+- validate-intro-planets проверяет порядок, реальные GLB/embedded maps/UV/бюджеты и clearance новых планет (минимум desktop 13.12, mobile 2.95 units); intro-assets/space-intro проходят. В браузере просмотрены фазы 1/4/5.5 s на desktop и 1/5.5 s на 390×844; Tatooine первый, новые поверхности читаются, console errors отсутствуют. Лицензии новых загруженных исходников не приложены; публикация/push не выполнялись.
+
+## Tatooine в загрузочном пролёте — 2026-11-15
+
+- Добавлен assets/downloads/Tatooine.blend: отдельный background Blender без autoexec экспортирует только Sphere, без камеры/света/фона. Процедурный цвет запечён в 1024px, сохранены UV, один PBR material, 8000 triangles, встроенная текстура; GLB public/models/intro/tatooine.glb 319380 bytes. Исходный blend не сохранялся. Скрипт tools/blender/export_tatooine.py.
+- FlightScenery загружает Tatooine через существующий LoadingManager, размещает отдельной песочной планетой на участке интро; учтён resize мобильного положения. Общий cleanup освобождает модель/материал/текстуру, маршрут не менялся. Осмотрен desktop на фазе 5.5 s; валидаторы intro-assets/space-intro проходят. Текстура проверена визуально, GLB содержит 1 mesh/1 material/1 embedded image. Лицензия/автор загруженного файла не указаны; новая публикация не выполнялась.
+
+## Чёрная контактная форма — 2026-11-15
+
+- По запросу пользователя полноэкранная контактная панель снова использует чёрные и нейтрально-серые поверхности; текст светлый, рамки полей усилены. Выезд справа, форма и глобус сохранены.
+
+## Контактная форма: полноэкранная синяя панель — 2026-11-15
+
+- По запросу пользователя ContactPanel занимает весь viewport, выезжает справа налево за .7 s с easing cubic-bezier(.76,0,.24,1) из efem-studio/ProjectsDrawer. Крестик/Escape закрывают панель с обратной анимацией; native dialog удерживает фокус до конца закрытия. Reduced motion выключает перемещение. Отмена закрытия при повторном open и destroy очищают Web Animation.
+- Удалены rose Contact badge и CYR3S / CONTACT в header. Фон/карточка/поля/кнопка/глобус/focus используют тёмно-синие и голубые цвета основного сайта. Внешний радиус 0, карточка 6 px, поля/кнопка/крестик 4 px. Высота и ширина 100% без внешних отступов, содержимое адаптивно заполняет пространство. Отправка и draft сохранены.
+
+## Контактная форма ContactWithGlobe по промпту пользователя — 2026-11-15
+
+- Контактная плашка получила присланную компоновку: центрированный заголовок/rose badge, слева Instagram и вращающийся каркасный глобус, справа тёмная карточка формы с dotted separator и Name/Company/Email/Message. Примерные email/телефон не переносились: используется подтверждённый Instagram. Company необязательна, до 120 символов; backend валидирует и сохраняет её, опциональный Telegram включает поле.
+- React/TypeScript-компоненты в src/components/ui (contact-with-globe.tsx, button.tsx), cn в src/lib/utils.ts, настроены tsconfig, components.json/shadcn aliases и Tailwind Vite plugin. Tailwind подключён без Preflight, чтобы не сбросить стиль сцены. Motion/Radix используются по референсу; D3 ограничен d3-geo. Существующая DOM-форма помещается в React slot без потери обработчиков/черновика. Визуальный chunk ленивый, preload по hover/focus; ошибка импорта сохраняет работающую fallback-форму.
+- GlobeWireframe адаптирует используемый wireframesolid-вариант референса: 177 стран из локального world-atlas 110m, ортографическая проекция, drag/pointer capture/клавиши, ResizeObserver. Геометрия обновляется через refs, без React-render каждый кадр. Анимация только при открытой/видимой плашке, hidden tab и reduced motion останавливают движение. Cleanup освобождает RAF/observers/root. Лицензия world-atlas сохранена в public/licenses. Устранена гонка native close → быстрое showModal, которая могла скрыть уже открытую форму. Начальный фокус на крестике удерживает верх/глобус видимыми на телефоне.
+- npm run typecheck, validate-contact-api и production build проходят. Сборка сообщает ignored use-client у Motion/Radix/Lucide и large-chunk warning. В браузере просмотрен desktop, подтверждены глобус/177 валидных paths, управление клавишами, остановка анимации после закрытия, Escape/focus return. Реальная тестовая отправка дала 201/ticket и запись Company в изолированном JSON; Telegram credentials при QA пусты. tools/sprint2-qa ждёт React layout/atlas и проверяет отсутствие overflow, no-snap handoff, блокировку ввода маршрута, валидацию, backdrop/focus и быстрое повторное открытие. Reduced-motion системно не переключался, FPS телефона не измерен.
+- Подробнее: docs/contact-with-globe.md. Публикация/push не выполнялись.
+- Проверки React-плашки через fixture пройдены на 390×844, 320×568 и 844×390, включая видимость после быстрого повторного открытия. Применён React quality checklist: ленивый chunk, стабильные refs вместо покадрового state, cleanup RAF/observers, доступные labels/status/focus и типизация.
+
 ## Instagram: осмотр вокруг вертикальной оси — 2026-11-15
 
 - По запросу пользователя горизонтальный drag вращает InstagramHologram вокруг локальной Y установки вместо Z/вращения циферблатом. Логотип сохраняет вертикальное положение, показывает фронт/боковины/толщину, обратный drag возвращает фронт. Окружение установки и фронтальный ракурс прибытия сохранены, logoYaw сбрасывается при уходе. Физика частиц по-прежнему переводит указатель через фактический model quaternion. В instagram-flow добавлены проверки бокового ракурса, вертикали и обратного drag.

@@ -103,6 +103,9 @@ with `field`; the rate limit returns 429; a storage failure returns 503 without
 claiming that the message was received. The UI retains input after failure and
 only clears it after a successful response with a ticket ID.
 
+The redesigned globe form additionally submits optional `company` (up to 120
+trimmed characters), retained in the saved lead and optional notification.
+
 #### Request Body:
 ```json
 {

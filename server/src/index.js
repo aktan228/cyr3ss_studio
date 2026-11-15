@@ -114,12 +114,13 @@ app.get('/api/projects/:param', (req, res) => {
 app.post('/api/contact', contactLimiter, async (req, res) => {
   const validation = validateContact(req.body)
   if (validation) return res.status(400).json({ ...validation, status: 400 })
-  const { name, email, message, budget } = req.body
+  const { name, email, message, budget, company } = req.body
 
   const ticketId = `CYR-${Date.now().toString().slice(-6)}`
   const lead = {
     ticketId,
     name: name?.trim() || null,
+    company: company?.trim() || null,
     email: email.trim(),
     message: message.trim(),
     budget: budget || null,

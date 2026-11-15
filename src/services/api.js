@@ -32,7 +32,7 @@ export async function checkBackendHealth() {
 
 /**
  * Sends a client inquiry / contact form to the backend.
- * @param {{ name?: string, email: string, message: string, budget?: string }} formData
+ * @param {{ name?: string, company?: string, email: string, message: string, budget?: string }} formData
  * @returns {Promise<{ success: boolean, ticketId?: string, error?: string }>}
  */
 export async function sendContactForm(formData) {

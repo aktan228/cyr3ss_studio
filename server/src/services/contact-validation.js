@@ -1,6 +1,6 @@
 export function validateContact(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { field: 'email', error: 'Укажите корректный email адрес' }
-  const { email, message, name, budget } = body
+  const { email, message, name, budget, company } = body
   if (typeof email !== 'string' || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     return { field: 'email', error: 'Укажите корректный email адрес' }
   }
@@ -12,6 +12,9 @@ export function validateContact(body) {
   }
   if (budget != null && (typeof budget !== 'string' || budget.length > 100)) {
     return { field: 'budget', error: 'Некорректный бюджет' }
+  }
+  if (company != null && (typeof company !== 'string' || company.trim().length > 120)) {
+    return { field: 'company', error: 'Название компании должно содержать не более 120 символов' }
   }
   return null
 }

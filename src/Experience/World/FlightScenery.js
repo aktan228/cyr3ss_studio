@@ -2,6 +2,13 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
 
+export const INTRO_PLANET_PLACEMENTS = [
+  ['Tatooine', 5, -16, -3, 8, 330, 5.5],
+  ['Arnessk', 6, 28, 8, -12, 245, 5],
+  ['Commerce', 7, -22, -7, 10, 145, 5],
+  ['Ice Planet Blink', 8, 24, 8, -8, 90, 4],
+]
+
 export default class FlightScenery {
   constructor(experience) {
     this.experience = experience
@@ -38,7 +45,7 @@ export default class FlightScenery {
     const token = '/models/intro/install'
     manager.itemStart(token)
     const loader = new GLTFLoader(manager)
-    const names = ['asteroid-1a', 'asteroid-1e', 'asteroid-2a', 'belt-planet', 'belt-rock']
+    const names = ['asteroid-1a', 'asteroid-1e', 'asteroid-2a', 'belt-planet', 'belt-rock', 'tatooine', 'planet_arnessk', 'planet_commerce', 'ice_planet_blink']
     const models = names.map(name => loader.loadAsync(`/models/intro/${name}.glb`).then(gltf => {
       gltf.scene.traverse(node => { if (node.isMesh) this.trackMesh(node) })
       if (this.destroyed) this.disposeResources()
@@ -55,7 +62,18 @@ export default class FlightScenery {
         this.disposeResources()
         return
       }
-      this.installAssets(meshes, results[5], experience.sizes.width < 768)
+      const mobile = experience.sizes.width < 768
+      this.installAssets(meshes, results.at(-1), mobile)
+      INTRO_PLANET_PLACEMENTS.forEach(([name, index, desktopX, mobileX, y, z, radius]) => {
+        const planet = results[index].scene
+        planet.name = name
+        planet.userData.introX = [desktopX, mobileX]
+        planet.position.set(mobile ? mobileX : desktopX, y, z)
+        planet.scale.setScalar(radius)
+        this.planets.push(planet)
+        this.root.add(planet)
+      })
+      this.tatooine = this.planets[0]
     }).catch(error => {
       this.destroy()
       manager.itemError(token)
@@ -95,25 +113,8 @@ export default class FlightScenery {
   }
 
   createPlanets() {
-    const geometry = this.own(new THREE.SphereGeometry(1, 48, 32))
+    // The downloaded GLBs are installed after loading; no placeholder spheres.
     this.planets = []
-    const specs = [[-32,14,320,7,0x665245], [38,-18,185,9,0x325b74]]
-    for (const [x,y,z,r,color] of specs) {
-      const material = this.own(new THREE.MeshStandardMaterial({color, roughness: 0.88, metalness: 0.05}))
-      material.onBeforeCompile = shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlightLocal;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlightLocal = position;')
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFlightLocal;')
-          .replace('#include <color_fragment>', `#include <color_fragment>
-            float cloud = sin(vFlightLocal.y*26.0 + sin(vFlightLocal.x*9.0+vFlightLocal.z*7.0)*1.7);
-            float grain = sin(vFlightLocal.x*93.0)*sin(vFlightLocal.y*81.0)*sin(vFlightLocal.z*87.0);
-            diffuseColor.rgb *= 0.75 + cloud*0.19 + grain*0.045;`)
-      }
-      material.customProgramCacheKey = () => 'intro-planet-bands-v1'
-      const planet = new THREE.Mesh(geometry, material)
-      planet.position.set(x,y,z); planet.scale.setScalar(r)
-      this.planets.push(planet); this.root.add(planet)
-    }
   }
 
   createBeltPlanet(planetMesh, rockMesh, matrices, mobile) {
@@ -168,7 +169,10 @@ export default class FlightScenery {
   update(time, rush, fade) {
     this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,7.5,10))
     this.starMaterial.opacity = fade*0.65
-    this.planets.forEach((planet,i) => { planet.rotation.y=time*(0.025+i*0.01) })
+    this.planets.forEach((planet,i) => {
+      planet.rotation.y=time*(0.025+i*0.01)
+      if (planet.userData.introX) planet.position.x = planet.userData.introX[this.experience.sizes.width < 768 ? 1 : 0]
+    })
     if (this.beltPlanet) {
       this.beltPlanet.position.x = this.experience.sizes.width < 768 ? -14 : -36
       this.belt.rotation.y = time * 0.012

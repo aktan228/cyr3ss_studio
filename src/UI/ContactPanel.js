@@ -12,16 +12,21 @@ export default class ContactPanel {
     this.root.setAttribute('aria-describedby', 'contact-description')
     this.root.innerHTML = `
       <div class="contact-sheet">
-        <header class="contact-header"><span>CYR3S / CONTACT</span><button type="button" class="contact-close" aria-label="Close contact form">×</button></header>
+        <header class="contact-header"><button type="button" class="contact-close" aria-label="Close contact form">×</button></header>
         <div class="contact-layout">
           <div class="contact-intro"><span class="contact-eyebrow">START A CONVERSATION</span>
             <h1 id="contact-title">Let's build<br><span>what's next.</span></h1>
             <p id="contact-description">Tell us about your idea.<br>Leave your email so we can get back to you.</p>
             <span class="contact-signature" aria-hidden="true">IDEA → POSSIBILITY</span></div>
           <form class="contact-form" novalidate>
+            <div class="contact-field-row">
             <div class="contact-field"><label for="contact-name">Name <span>Optional</span></label>
               <input id="contact-name" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Your name" aria-describedby="contact-name-error">
               <span class="contact-error" id="contact-name-error"></span></div>
+            <div class="contact-field"><label for="contact-company">Company <span>Optional</span></label>
+              <input id="contact-company" name="company" type="text" autocomplete="organization" maxlength="120" placeholder="Your company" aria-describedby="contact-company-error">
+              <span class="contact-error" id="contact-company-error"></span></div>
+            </div>
             <div class="contact-field"><label for="contact-email">Email <span>Required</span></label>
               <input id="contact-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" placeholder="you@example.com" aria-describedby="contact-email-error">
               <span class="contact-error" id="contact-email-error"></span></div>
@@ -31,7 +36,7 @@ export default class ContactPanel {
             <button class="contact-submit" type="submit"><span>Send message</span><span aria-hidden="true">↗</span></button>
             <p class="contact-status" role="status" aria-live="polite" aria-atomic="true"></p>
           </form></div>
-        <footer class="contact-footer"><span>CYR3S.COM</span><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
+        <footer class="contact-footer"><a href="/model-sources.html" target="_blank" rel="noopener noreferrer" style="color:inherit">Model sources</a><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
       </div>`
     document.body.append(this.root)
     this.form = this.root.querySelector('form')
@@ -39,10 +44,22 @@ export default class ContactPanel {
     this.submit = this.form.querySelector('[type="submit"]')
     this.status = this.root.querySelector('.contact-status')
     this.closeButton = this.root.querySelector('.contact-close')
+    this.closeButton.autofocus = true
+    this.designHost = document.createElement('div')
+    this.designHost.className = 'contact-design-host'
+    this.root.querySelector('.contact-header').after(this.designHost)
     this.onOpen = () => this.open()
-    this.onCloseClick = () => this.root.close()
-    this.onBackdrop = event => { if (event.target === this.root) this.root.close() }
-    this.onClosed = () => this.opener?.focus({ preventScroll: true })
+    this.onPreload = () => this.loadDesign()
+    this.onCloseClick = () => this.close()
+    this.onBackdrop = event => { if (event.target === this.root) this.close() }
+    this.onCancel = event => { event.preventDefault(); this.close() }
+    this.onClosed = () => {
+      // Native close events are queued: a quick reopen must not be hidden by
+      // the preceding close event arriving after showModal().
+      if (this.isOpen || this.destroyed) return
+      this.design?.setActive(false)
+      this.opener?.focus({ preventScroll: true })
+    }
     this.onInput = event => {
       if (event.target.matches('input,textarea') && event.target.getAttribute('aria-invalid') === 'true') this.validate(event.target)
       if (!this.pending) this.status.textContent = ''
@@ -53,9 +70,12 @@ export default class ContactPanel {
     this.blockedEvents = ['wheel', 'keydown', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend']
     this.blockedEvents.forEach(name => this.root.addEventListener(name, this.stopSceneInput))
     opener.addEventListener('click', this.onOpen)
+    opener.addEventListener('pointerenter', this.onPreload)
+    opener.addEventListener('focus', this.onPreload)
     this.closeButton.addEventListener('click', this.onCloseClick)
     this.root.addEventListener('click', this.onBackdrop)
     this.root.addEventListener('close', this.onClosed)
+    this.root.addEventListener('cancel', this.onCancel)
     this.form.addEventListener('input', this.onInput)
     this.form.addEventListener('focusout', this.onBlur)
     this.form.addEventListener('submit', this.onSubmit)
@@ -63,7 +83,21 @@ export default class ContactPanel {
 
   get isOpen() { return this.root.open }
 
+  loadDesign() {
+    return this.designReady ??= import('./ContactGlobeMount.tsx').then(({ mountContactGlobe }) => {
+      if (this.destroyed) return
+      this.design = mountContactGlobe(this.designHost, this.form, this.isOpen)
+      this.root.querySelector('.contact-layout')?.remove()
+      this.root.dataset.design = 'globe'
+    }).catch(error => {
+      // The working form remains usable if the optional visual chunk fails.
+      this.designReady = null
+      console.warn('Contact globe unavailable; keeping the contact form.', error)
+    })
+  }
+
   open() {
+    if (this.closeAnimation) { this.closeAnimation.cancel(); this.closeAnimation = null }
     if (this.isOpen || !this.experience.ready) return
     const { navigation, camera } = this.experience
     navigation.targetProgress = navigation.progress
@@ -75,7 +109,10 @@ export default class ContactPanel {
     camera.angularVelocity = { x: 0, y: 0 }
     this.experience.explorePanel?.close()
     this.root.showModal()
-    this.fields[0].focus({ preventScroll: true })
+    this.design?.setActive(true)
+    this.loadDesign()
+    this.root.scrollTop = 0
+    this.closeButton.focus({ preventScroll: true })
   }
 
   validate(field) {
@@ -87,6 +124,20 @@ export default class ContactPanel {
     field.setAttribute('aria-invalid', String(Boolean(error)))
     this.root.querySelector(`#${field.id}-error`).textContent = error
     return !error
+  }
+
+  async close() {
+    if (!this.isOpen || this.closeAnimation) return
+    const animation = this.root.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], {
+      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100,
+      easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards',
+    })
+    this.closeAnimation = animation
+    try { await animation.finished } catch { return }
+    if (this.closeAnimation !== animation) return
+    this.closeAnimation = null
+    this.root.close()
+    animation.cancel()
   }
 
   async send() {
@@ -129,15 +180,20 @@ export default class ContactPanel {
 
   destroy() {
     this.destroyed = true
+    this.closeAnimation?.cancel()
     if (this.isOpen) this.root.close()
     this.opener.removeEventListener('click', this.onOpen)
+    this.opener.removeEventListener('pointerenter', this.onPreload)
+    this.opener.removeEventListener('focus', this.onPreload)
     this.closeButton.removeEventListener('click', this.onCloseClick)
     this.root.removeEventListener('click', this.onBackdrop)
     this.root.removeEventListener('close', this.onClosed)
+    this.root.removeEventListener('cancel', this.onCancel)
     this.form.removeEventListener('input', this.onInput)
     this.form.removeEventListener('focusout', this.onBlur)
     this.form.removeEventListener('submit', this.onSubmit)
     this.blockedEvents.forEach(name => this.root.removeEventListener(name, this.stopSceneInput))
+    this.design?.destroy()
     this.root.remove()
   }
 }

@@ -12,6 +12,7 @@ export async function notifyNewLead(lead) {
     `━━━━━━━━━━━━━━━━━━`,
     `*Тикет:* \`${lead.ticketId}\``,
     `*Имя:* ${lead.name || 'Не указано'}`,
+    lead.company ? `*Компания:* ${lead.company}` : null,
     `*Email:* ${lead.email}`,
     lead.budget ? `*Бюджет:* ${lead.budget}` : null,
     `*Сообщение:*`,

@@ -13,6 +13,9 @@ for (const message of ['    ', 'four', 'x'.repeat(5001), [], 42, null]) {
 }
 assert.equal(validateContact({ ...payload, name: {} }).field, 'name')
 assert.equal(validateContact({ ...payload, name: 'x'.repeat(81) }).field, 'name')
+assert.equal(validateContact({ ...payload, company: {} }).field, 'company')
+assert.equal(validateContact({ ...payload, company: 'x'.repeat(121) }).field, 'company')
+assert.equal(validateContact({ ...payload, company: 'CYR3S' }), null)
 for (const body of [null, [], false]) assert.ok(validateContact(body))
 
 const originalFetch = globalThis.fetch

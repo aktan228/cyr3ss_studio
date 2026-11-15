@@ -38,7 +38,8 @@
     e.navigation.select(.5);await pause(1000)
     const p=e.navigation.progress, position=e.camera.instance.position.clone(), rotation=e.camera.instance.quaternion.clone()
     doc.querySelector('#contact-open').click()
-    await pause(200)
+    await e.contactPanel.loadDesign()
+    await pause(1250)
     check(position.distanceTo(e.camera.instance.position)<.00001&&rotation.angleTo(e.camera.instance.quaternion)<.00001,'modal handoff preserves camera pose')
     const input=doc.querySelector('#contact-message')
     input.dispatchEvent(new win.WheelEvent('wheel',{bubbles:true,deltaY:800}))
@@ -47,6 +48,10 @@
     await pause(200)
     check(e.navigation.progress===p&&e.navigation.targetProgress===p,'wheel / keyboard / touch do not move route behind modal')
     const dialog=e.contactPanel.root
+    const bounds=dialog.getBoundingClientRect()
+    check(Math.abs(bounds.left)<1&&Math.abs(bounds.width-win.innerWidth)<1&&Math.abs(bounds.height-win.innerHeight)<1,'drawer fills the entire viewport')
+    check(!dialog.querySelector('.cw-badge')&&!dialog.querySelector('.contact-header').textContent.includes('CYR3S / CONTACT'),'badge and breadcrumb removed')
+    check(dialog.dataset.design==='globe'&&dialog.querySelectorAll('.cw-country').length>100,'React contact layout and local world atlas loaded')
     check(dialog.scrollWidth<=dialog.clientWidth+1&&dialog.getBoundingClientRect().right<=win.innerWidth+1,'no horizontal dialog overflow')
     const nodes=[...dialog.querySelectorAll('input,textarea,button')]
     check(nodes.every(node=>{const b=node.getBoundingClientRect();return b.left>=0&&b.right<=win.innerWidth+1}),'all controls fit viewport')
@@ -55,12 +60,15 @@
     f.fields.find(x=>x.name==='message').value='    '
     await f.send()
     check(doc.querySelectorAll('[aria-invalid="true"]').length===2,'email and whitespace validation')
-    f.closeButton.click();await pause(50)
+    f.closeButton.click();await pause(1250)
     check(doc.activeElement===doc.querySelector('#contact-open'),'close restores focus')
     doc.querySelector('#contact-open').click()
     dialog.dispatchEvent(new win.MouseEvent('click',{bubbles:true}))
+    await pause(1250)
     check(!dialog.open,'backdrop closes dialog')
     doc.querySelector('#contact-open').click()
+    await pause(1000)
+    check(win.getComputedStyle(dialog.querySelector('.cw-card')).opacity==='1','quick reopen stays visible after queued close event')
     output.textContent=results.join('\n')+'\nDONE — no form submitted'
   }
 </script></html>
