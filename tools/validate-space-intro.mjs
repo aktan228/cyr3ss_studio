@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION,INTRO_PLANET_PLACEMENTS,INTRO_BELT_PLACEMENT} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -33,6 +33,23 @@ assert(velocity(5).length()>velocity(3).length()&&velocity(3).length()>velocity(
 assert(velocity(9).length()<velocity(7).length(),'brake near home')
 for(const t of [2,4.5,7,9]) {
  assert(velocity(t-.001).distanceTo(velocity(t+.001))<.2,'continuous velocity at joins')
+}
+const straightAhead = new THREE.Vector3(0, 0, -1)
+const desktopStart = new THREE.Euler()
+const mobileStart = new THREE.Euler()
+flightPose(1.4, 6, position, desktopStart)
+flightPose(1.4, 14, position, mobileStart, true)
+assert(desktopStart.equals(mobileStart), 'no layout-dependent glance during the Tatooine pass')
+const glanceTargets = [...INTRO_PLANET_PLACEMENTS.slice(1).map(planet=>planet.slice(2,6)), INTRO_BELT_PLACEMENT]
+for (const mobile of [false,true]) {
+ for (const [i,time] of [3.50,5.08,6.14,7.12].entries()) {
+  const [desktopX,mobileX,y,z] = glanceTargets[i]
+  flightPose(time,mobile?14:6,position,rotation,mobile)
+  const target = new THREE.Vector3(mobile?mobileX:desktopX,y,z).sub(position)
+  const heading = straightAhead.clone().applyEuler(rotation)
+  assert(heading.angleTo(target)<straightAhead.angleTo(target),'camera looks toward the upcoming planet')
+  assert(heading.angleTo(straightAhead)<THREE.MathUtils.degToRad(12),'camera keeps its forward heading')
+ }
 }
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro

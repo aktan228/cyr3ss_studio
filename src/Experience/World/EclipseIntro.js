@@ -83,7 +83,7 @@ export default class EclipseIntro {
 
   setFlightCamera(time) {
     const { camera } = this.experience
-    const pose = flightPose(time, camera.distance, this.position, this.rotation)
+    const pose = flightPose(time, camera.distance, this.position, this.rotation, this.experience.sizes.width < 768)
     camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
     this.turn.setFromEuler(this.rotation)
     camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)

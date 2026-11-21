@@ -1,13 +1,9 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
+import { INTRO_PLANET_PLACEMENTS, INTRO_BELT_PLACEMENT } from './FlightPath.js'
 
-export const INTRO_PLANET_PLACEMENTS = [
-  ['Tatooine', 5, -16, -3, 8, 330, 5.5],
-  ['Mercury', 6, 28, 8, -12, 245, 5],
-  ['Commerce', 7, -22, -7, 10, 145, 5],
-  ['Ice Planet Blink', 8, 24, 8, -8, 90, 4],
-]
+export { INTRO_PLANET_PLACEMENTS } from './FlightPath.js'
 
 export default class FlightScenery {
   constructor(experience) {
@@ -123,7 +119,7 @@ export default class FlightScenery {
     this.beltPlanet.name = 'spacehead / planet_with_asteroid_belt / CC BY 3.0'
     // The original belt extends ~6 planet radii: fit the entire system to
     // the former ring's footprint, keeping it safely outside the flight path.
-    this.beltPlanet.position.set(mobile ? -14 : -36, 16, 50)
+    this.beltPlanet.position.set(INTRO_BELT_PLACEMENT[mobile ? 1 : 0], INTRO_BELT_PLACEMENT[2], INTRO_BELT_PLACEMENT[3])
     this.beltPlanet.scale.setScalar(3.1)
     this.beltPlanet.rotation.set(0.34, 0, -0.2)
     this.planetSurface = new THREE.Mesh(planetMesh.geometry, planetMesh.material)
@@ -239,7 +235,7 @@ export default class FlightScenery {
       if (planet.userData.introX) planet.position.x = planet.userData.introX[this.experience.sizes.width < 768 ? 1 : 0]
     })
     if (this.beltPlanet) {
-      this.beltPlanet.position.x = this.experience.sizes.width < 768 ? -14 : -36
+      this.beltPlanet.position.x = INTRO_BELT_PLACEMENT[this.experience.sizes.width < 768 ? 1 : 0]
       this.belt.rotation.y = time * 0.012
       this.planetSurface.rotation.y = time * 0.035
     }
