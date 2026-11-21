@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
-import { INTRO_PLANET_PLACEMENTS, INTRO_BELT_PLACEMENT } from './FlightPath.js'
+import { FLIGHT_DURATION, FINAL_RUSH_START, INTRO_PLANET_PLACEMENTS, INTRO_BELT_PLACEMENT } from './FlightPath.js'
 
 export { INTRO_PLANET_PLACEMENTS } from './FlightPath.js'
 
@@ -18,7 +18,7 @@ export default class FlightScenery {
     this.dummy = new THREE.Object3D()
     this.createPlanets()
     this.createStars(experience.sizes.width < 768 ? 480 : 900)
-    this.createFlightDust(experience.sizes.width < 768 ? 96 : 160)
+    this.createFlightDust(experience.sizes.width < 768 ? 64 : 100)
     const light = experience.world.environment.introLight
     light.position.set(-30, 25, 60).applyQuaternion(experience.camera.homeQuaternion)
     this.light = light
@@ -182,7 +182,7 @@ export default class FlightScenery {
       // Fixed world points move across the viewport as the camera passes them.
       const angle = i * 2.399963
       const radius = 4 + ((i * 0.618034) % 1) * 16
-      positions.set([Math.cos(angle) * radius, Math.sin(angle) * radius, 58 + i * 270 / count], i * 3)
+      positions.set([Math.cos(angle) * radius, Math.sin(angle) * radius, 4 + i * 78 / count], i * 3)
     }
     const geometry = this.own(new THREE.BufferGeometry())
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -226,9 +226,9 @@ export default class FlightScenery {
   }
 
   update(time, rush, fade) {
-    this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,7.5,10))
+    this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time, FINAL_RUSH_START, FLIGHT_DURATION - 0.8))
     this.starMaterial.opacity = fade*0.65
-    this.dustMaterial.uniforms.uOpacity.value = 0.85 * rush * (1 - THREE.MathUtils.smoothstep(time, 7, 9))
+    this.dustMaterial.uniforms.uOpacity.value = 0.85 * rush
     this.dustMaterial.uniforms.uPixelRatio.value = this.experience.sizes.pixelRatio ?? 1
     this.planets.forEach((planet,i) => {
       planet.rotation.y=time*(0.025+i*0.01)
