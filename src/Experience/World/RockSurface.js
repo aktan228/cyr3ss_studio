@@ -1,13 +1,15 @@
 // Mineral grain and optional blue heat in the exposed fracture surfaces.
-export function applyRockSurface(material, { glow = false, glowStrength = 1 } = {}) {
+export function applyRockSurface(material, { glow = false, glowStrength = 1, heat } = {}) {
   const strength = Number.isFinite(glowStrength) ? Math.min(1, Math.max(0, glowStrength)) : 1
   material.defines = { ...material.defines, ROCK_SURFACE: 1 }
   material.onBeforeCompile = shader => {
+    if (heat) shader.uniforms.uRockHeat = heat
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRockPosition;')
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvRockPosition = position;')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
       varying vec3 vRockPosition;
+      ${heat ? 'uniform float uRockHeat;' : ''}
       float rockHash(vec3 p) {
         p = fract(p * 0.1031);
         p += dot(p, p.yzx + 33.33);
@@ -36,7 +38,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1 } = 
         float hotVeins = 1.0 - smoothstep(0.025, 0.13, abs(rockNoise(vRockPosition * 38.0) - 0.5));
         float heatPockets = smoothstep(0.40, 0.73, rockNoise(vRockPosition * 12.0));
         float blueHeat = 0.10 + hotVeins * (0.65 + heatPockets * 1.35);
-        outgoingLight += vec3(0.0, 0.246, 1.0) * blueHeat * 2.0 * ${strength.toFixed(3)};
+        outgoingLight += vec3(0.0, 0.246, 1.0) * blueHeat * 2.0 * ${strength.toFixed(3)}${heat ? ' * uRockHeat' : ''};
       ` : ''}
       #include <opaque_fragment>
     `)
@@ -49,5 +51,5 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1 } = 
       normal = normalize(max(abs(rockDet), 0.000000001) * normal - sign(rockDet) * (dFdx(rockHeight) * rockR1 + dFdy(rockHeight) * rockR2));
     `)
   }
-  material.customProgramCacheKey = () => glow ? `blue-hot-rock-interior-v3-${strength}` : 'neutral-rock-interior-v1'
+  material.customProgramCacheKey = () => glow ? `blue-hot-rock-interior-v3-${strength}${heat ? '-variable' : ''}` : 'neutral-rock-interior-v1'
 }

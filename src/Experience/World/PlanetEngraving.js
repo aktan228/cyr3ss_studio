@@ -165,41 +165,48 @@ export function applyPlanetEngraving(material, engraving) {
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.88), vEngravingStrength);
+      roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.88), carvedMask);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
       #include <metalnessmap_fragment>
-      metalnessFactor *= mix(1.0, 0.15, vEngravingStrength);
+      metalnessFactor *= mix(1.0, 0.15, carvedMask);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       float carvedDistance = engravingDistance(vEngravingPosition);
       float carvedFront = smoothstep(0.48, 0.70, vEngravingPosition.z) * vEngravingStrength;
       float carvedMask = (1.0 - smoothstep(-0.004, 0.005, carvedDistance)) * carvedFront;
-      float carvedFloor = (1.0 - smoothstep(-0.032, -0.014, carvedDistance)) * carvedFront;
       float carvedLip = (1.0 - smoothstep(0.002, 0.017, abs(carvedDistance + 0.002))) * carvedFront;
-      float carvedInnerLight = (1.0 - smoothstep(0.003, 0.014, abs(carvedDistance + 0.023))) * carvedMask;
-      float fissureDistance = (texture2D(uEngravingField, clamp(vEngravingPosition.xy / 1.6 + 0.5, 0.0, 1.0)).g - 0.5) * 0.16;
+      vec2 fieldUv = clamp(vEngravingPosition.xy / 1.6 + 0.5, 0.0, 1.0);
+      float fissureDistance = (texture2D(uEngravingField, fieldUv).g - 0.5) * 0.16;
       float carvedFissure = (1.0 - smoothstep(-0.001, 0.006, fissureDistance)) * carvedFront * (1.0 - carvedMask);
+      // The distance gradient points toward the wall facing the hidden light.
+      vec2 sampleX = vec2(0.004, 0.0), sampleY = vec2(0.0, 0.004);
+      vec2 wallGradient = vec2(
+        texture2D(uEngravingField, fieldUv + sampleX).r - texture2D(uEngravingField, fieldUv - sampleX).r,
+        texture2D(uEngravingField, fieldUv + sampleY).r - texture2D(uEngravingField, fieldUv - sampleY).r);
+      float wallFacing = dot(wallGradient / max(length(wallGradient), 0.0001), vec2(-0.60, 0.80));
+      float litWall = smoothstep(-0.05, 0.82, wallFacing) * carvedMask;
+      float insetWall = 1.0 - smoothstep(0.002, 0.014, abs(carvedDistance + 0.016));
+      float innerBounce = (1.0 - smoothstep(0.008, 0.034, abs(carvedDistance + 0.016))) * litWall;
       // Graphite mineral, with exposed stone on the lip and a dark cavity floor.
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.49, 0.54), vEngravingStrength);
-      diffuseColor.rgb *= 1.0 - max(carvedMask, carvedFissure) * 0.82;
+      diffuseColor.rgb *= 1.0 - max(carvedMask, carvedFissure) * 0.66;
       diffuseColor.rgb += vec3(0.055, 0.064, 0.075) * carvedLip;
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `
-      // Quiet existing fissures so the carved C3 remains the focal point.
-      totalEmissiveRadiance *= mix(1.0, 0.055, vEngravingStrength) * (1.0 - carvedMask);
+      totalEmissiveRadiance *= 1.0 - carvedMask;
       float mineralGrain = 0.25 + engravingNoise(vEngravingPosition.xy * 175.0) * 0.65;
-      vec3 deepBlue = vec3(0.002, 0.105, 0.55);
-      totalEmissiveRadiance += deepBlue * (carvedInnerLight * 0.65 + carvedFloor * 0.12 + carvedFissure * 0.55) * mineralGrain * uEngravingReveal;
+      vec3 wallGlow = vec3(0.018, 0.29, 0.90) * insetWall * litWall * mix(0.52, 0.92, mineralGrain);
+      vec3 fissureGlow = vec3(0.003, 0.075, 0.28) * carvedFissure * mineralGrain;
+      totalEmissiveRadiance += (wallGlow + fissureGlow) * uEngravingReveal;
       #include <lights_fragment_begin>
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      outgoingLight *= mix(vec3(1.0), vec3(0.62, 0.67, 0.76), vEngravingStrength) * (1.0 - carvedMask * 0.65);
-      outgoingLight += vec3(0.001, 0.025, 0.12) * carvedFloor * mineralGrain * uEngravingReveal;
+      outgoingLight *= 1.0 - carvedMask * 0.34;
+      outgoingLight += vec3(0.002, 0.037, 0.11) * innerBounce * uEngravingReveal;
       #include <opaque_fragment>
     `)
   }
-  material.customProgramCacheKey = () => `${previousKey}-carved-c3-motion-safe-v2`
+  material.customProgramCacheKey = () => `${previousKey}-carved-c3-lit-inner-wall-v5`
   material.needsUpdate = true
 }

@@ -6,6 +6,26 @@ const root = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..'
 const load = file => import(pathToFileURL(path.join(root, file)).href)
 const THREE = await load('node_modules/three/build/three.module.js')
 const { default: CrackingShell, crackingPhases } = await load('src/Experience/World/CrackingShell.js')
+const { default: PlanetBurst, burstPose } = await load('src/Experience/World/PlanetBurst.js')
+
+assert.equal(burstPose(0.35).flash, 0, 'cracks precede the flash')
+assert(burstPose(0.445).flash > 0.9, 'flash covers the shell-to-shards handoff')
+assert(burstPose(0.58).shock > 0.9 && burstPose(0.58).flash === 0, 'shock front outlives the flash')
+for (const mobile of [false, true]) {
+  const burst = new PlanetBurst(1.65, mobile)
+  burst.setProgress(0.56, false)
+  const phase = burst.points.material.uniforms.uProgress.value
+  assert(burst.group.visible && burst.wave.visible && burst.points.visible)
+  assert.equal(burst.points.geometry.attributes.position.count, mobile ? 280 : 540)
+  burst.setProgress(1, false)
+  assert(!burst.group.visible, 'all temporary effects clear before the first asteroid')
+  burst.setProgress(0.56, false)
+  assert.equal(burst.points.material.uniforms.uProgress.value, phase, 'rewinding retraces the ejecta')
+  burst.setProgress(0.56, true)
+  assert(!burst.group.visible, 'reduced motion skips the flash and ejecta')
+  burst.dispose()
+}
+
 for (const suffix of ['', '-mobile']) {
   const name = `planet-cracking-shell${suffix}`
   const meta = JSON.parse(fs.readFileSync(path.join(root, `public/models/${name}.json`)))
@@ -44,7 +64,7 @@ for (const suffix of ['', '-mobile']) {
     if (p <= 0.42) assert.equal(phases.release, 0, 'No flight or spin until fissures have fully opened')
     if (phases.release > 0) assert.equal(phases.crack, 1)
     shell.setProgress(p)
-    assert.equal(asset.visible, p > 0 && p < 0.78)
+    assert.equal(asset.visible, p > 0 && p < 0.46)
     assert.ok(Number.isFinite(shell.uniforms.uCrack.value + shell.uniforms.uRelease.value))
   }
   for (const p of [0, 0.1, 0.4, 0.55, 0.7, 1]) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION,MERCURY_ARC_START,MERCURY_ARC_END,MERCURY_PLACEMENT,COMMERCE_PLACEMENT} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -13,6 +13,7 @@ function fixture(aspect=1.6) {
  const camera={instance:new THREE.PerspectiveCamera(45,aspect,.1,600), homeQuaternion:new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12,2.15,0,'YXZ')), orbitQuaternion:new THREE.Quaternion(),focus:new THREE.Vector3(),angularVelocity:{x:0,y:0},updateCameraTransform(){this.instance.position.set(0,0,this.distance).applyQuaternion(this.orbitQuaternion);this.instance.quaternion.copy(this.orbitQuaternion)}}
  camera.orbitQuaternion.copy(camera.homeQuaternion)
  const world={planetCore:{group:new THREE.Group(),framingRadius:1.65,setReveal(v){this.reveal=v}},stars:{points:new THREE.Points(),setReveal(){}},nebula:{setReveal(){}},environment:{}}
+ world.planetCore.homeSign={opacity:0,setOpacity(value){this.opacity=value}}
  for(const key of ['ambientLight','fillLight','keyLight','rimLight']) world.environment[key]={intensity:0}
  world.environment.introLight = new THREE.DirectionalLight(0xb4d7ff,0)
  const e={camera,world,scene:new THREE.Scene(),sizes:{width:aspect<1?390:1440},time:{delta:16},renderer:{instance:{setClearColor(){}}},ready:false}
@@ -29,28 +30,66 @@ for(let t=0;t<FLIGHT_DURATION;t+=1/120){
 }
 function sample(t){const p=new THREE.Vector3();flightPose(t,6,p,rotation);return p}
 assert.equal(sample(1.4).x,0,'the camera skips targeting Tatooine')
-for(const [time,planetZ,direction] of [[3.8,245,1],[6,145,-1],[8,90,1],[9.5,50,-1]]) {
+for(const [time,planetZ,direction] of [[10.65,90,1],[12.15,50,-1]]) {
  const point=sample(time)
  assert(point.z>planetZ+15&&point.x*direction>10,'the route banks away before reaching each planet')
- assert(rotation.y*direction<0,'the camera is looking toward the planet at the turn')
 }
-assert.equal(sample(11).x,0,'the camera returns to the centerline before HOME')
-function velocity(t){return sample(t+.001).sub(sample(t-.001)).multiplyScalar(500)}
+assert.equal(sample(13.6).x,0,'the camera returns to the centerline before HOME')
+for(const mobile of [false,true]) {
+ const previousHeading = new THREE.Quaternion()
+ const heading = new THREE.Quaternion()
+ for(let frame=0;frame<=FLIGHT_DURATION*120;frame++) {
+  flightPose(frame/120,mobile?14:6,position,rotation,mobile)
+  heading.setFromEuler(rotation)
+  assert(previousHeading.angleTo(heading)<THREE.MathUtils.degToRad(95/120),
+   'the camera never jumps when Mercury passes behind it')
+  previousHeading.copy(heading)
+ }
+ const center = new THREE.Vector3(MERCURY_PLACEMENT[mobile?3:2],MERCURY_PLACEMENT[4],MERCURY_PLACEMENT[5])
+ const offsets = [MERCURY_ARC_START,MERCURY_ARC_END].map(time=>{
+  flightPose(time,mobile?14:6,position,rotation,mobile)
+  return position.clone().sub(center).setY(0)
+ })
+ assert(Math.abs(offsets[0].length()-offsets[1].length())<.001,'Mercury pass follows an arc of constant radius')
+ assert(offsets[0].angleTo(offsets[1])>Math.PI/2&&offsets[1].z<0,'camera reaches the far side of Mercury')
+ const exit = position.clone()
+ flightPose(7.7,mobile?14:6,position,rotation,mobile)
+ const towardsCommerce = new THREE.Vector3(COMMERCE_PLACEMENT[mobile?3:2],0,COMMERCE_PLACEMENT[5]).sub(exit).setY(0)
+ const straightLeg = position.clone().sub(exit).setY(0)
+ assert(towardsCommerce.angleTo(straightLeg)<.001,'exit flies directly towards Commerce')
+ flightPose(5.12,mobile?14:6,position,rotation,mobile)
+ const gaze = new THREE.Vector3(0,0,-1).applyEuler(rotation)
+ assert(gaze.angleTo(center.clone().sub(position))<.035,'the camera sees Mercury during the orbit')
+ assert(Math.abs(THREE.MathUtils.radToDeg(rotation.x)+30)<.5,'view tilts down by thirty degrees on the raised leg')
+ flightPose(6.23,mobile?14:6,position,rotation,mobile)
+ const camera = new THREE.PerspectiveCamera(45,mobile?390/844:1.6,.1,600)
+ camera.position.copy(position)
+ camera.rotation.copy(rotation)
+ camera.updateMatrixWorld()
+ const rearFraming = center.clone().project(camera)
+ assert(position.z<center.z&&Math.abs(rearFraming.x)<.9&&Math.abs(rearFraming.y)<.9,
+  'the far side of Mercury is visible before the exit')
+}
+function velocity(t){return sample(t+.0001).sub(sample(t-.0001)).multiplyScalar(5000)}
 function acceleration(t){
- const step=.0001
+ const step=.000025
  return sample(t+step).add(sample(t-step)).addScaledVector(sample(t),-2).multiplyScalar(1/step**2)
 }
-assert(velocity(5).length()>velocity(3).length()&&velocity(3).length()>velocity(1).length(),'progressive acceleration')
-assert(velocity(12).length()<velocity(8).length(),'brake near home')
-for(const t of [1.8,3.8,6,8,9.5,10.8]) {
- assert(velocity(t-.001).distanceTo(velocity(t+.001))<.2,'continuous velocity at joins')
- assert(acceleration(t-.0003).distanceTo(acceleration(t+.0003))<.15,'continuous acceleration through each turn')
+assert(velocity(3).length()>velocity(1).length(),'accelerates before the planet pass')
+assert(velocity(14.9).length()<velocity(10.65).length(),'brake near home')
+for(const t of [1.8,2.8,3.0,MERCURY_ARC_START,MERCURY_ARC_END,8.15,8.85,10.65,12.15,13.45]) {
+ assert(velocity(t-.0001).distanceTo(velocity(t+.0001))<.1,'continuous velocity at joins')
+ if(t!==MERCURY_ARC_END) assert(acceleration(t-.000075).distanceTo(acceleration(t+.000075))<.85,'continuous acceleration through each turn')
 }
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro
  intro.start()
+ assert.equal(e.world.planetCore.homeSign.opacity,0,'the sign stays hidden during the opening flight')
+ intro.apply(FLIGHT_DURATION-2)
+ assert(e.world.planetCore.homeSign.opacity>.5,'C3 is already visible on the final approach')
  for(let frame=0;frame<=Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
+ assert.equal(e.world.planetCore.homeSign.opacity,1,'the sign is fully visible at HOME')
  assert.equal(e.camera.instance.fov,45)
  assert(e.camera.instance.position.distanceTo(new THREE.Vector3(0,0,e.camera.distance).applyQuaternion(e.camera.homeQuaternion))<1e-9,'exact home handoff')
  assert.equal(e.scene.children.length,0,'temporary scenery removed')

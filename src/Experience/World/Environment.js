@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import Experience from '../Experience.js'
 import { Config } from '../Config.js'
-import { homeCornerPosition } from './GalaxyPlacement.js'
+import { setHomeCornerPosition } from './GalaxyPlacement.js'
 
 export default class Environment {
   constructor() {
@@ -39,6 +39,6 @@ export default class Environment {
 
   alignToGalaxy() {
     const { width, height } = this.experience.sizes
-    this.keyLight.position.set(...homeCornerPosition(width, height))
+    setHomeCornerPosition(this.keyLight.position, width, height, this.experience.camera.homeQuaternion)
   }
 }

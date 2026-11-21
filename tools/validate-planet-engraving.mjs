@@ -45,7 +45,8 @@ for (const [variantIndex, material] of variants.entries()) {
   assert.equal(shader.uniforms.uEngravingField, engraving.uniforms.uEngravingField)
   assert.equal((shader.vertexShader.match(/vEngravingPosition =/g) || []).length, 1)
   assert.ok(shader.fragmentShader.includes('dFdx(carvedHeight)'), 'Cavity has inset bevel normals')
-  assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance += deepBlue'), 'Glow composes with the existing expanded emission chunk')
+  assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance += (wallGlow + fissureGlow) * uEngravingReveal'),
+    'Only the inner wall and cracks emit light, gated by the engraving reveal')
   assert.ok(shader.fragmentShader.includes('smoothstep(0.48, 0.70'), 'No mirrored logo on back')
   assert.ok(material.defines.PLANET_ENGRAVING, 'Cloned crusts retain engraving')
   assert.ok(material.customProgramCacheKey().includes('carved-c3'))

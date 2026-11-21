@@ -3,10 +3,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
 import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
-import CrackingShell, { CRACKING_SHELL_END } from './CrackingShell.js'
-import { createPlanetEngraving, applyPlanetEngraving } from './PlanetEngraving.js'
+import CrackingShell, { SHARD_HANDOFF_START, shardHandoff } from './CrackingShell.js'
 import { shardRouteReveal } from './JourneyWarp.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
+import { createHomeSign } from './HomeSign.js'
+import PlanetBurst from './PlanetBurst.js'
 
 export default class PlanetCore {
   constructor() {
@@ -20,8 +21,13 @@ export default class PlanetCore {
     this.materials = new Set()
     this.framingRadius = 1.65
     this.bodyRadius = this.framingRadius
+    this.homeSign = createHomeSign(this.experience.camera.homeQuaternion, this.framingRadius)
+    this.group.add(this.homeSign.group)
+    this.burst = new PlanetBurst(this.framingRadius, this.experience.sizes.width < 768)
+    this.group.add(this.burst.group)
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
+    this.interiorHeat = { value: 0.31 }
     this.fractureProgress = 0
     new GLTFLoader(this.experience.loadingManager).load('/models/planet-runtime.glb', gltf => {
       this.model = gltf.scene
@@ -88,8 +94,14 @@ export default class PlanetCore {
       })
       this.crustCompile = body.material.onBeforeCompile
       this.crustProgramKey = body.material.customProgramCacheKey
-      this.engraving = createPlanetEngraving(body, this.experience.camera.homeQuaternion)
-      applyPlanetEngraving(body.material, this.engraving)
+      body.material.onBeforeCompile = shader => {
+        this.crustCompile.call(body.material, shader)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `
+          totalEmissiveRadiance *= 0.21;
+          #include <lights_fragment_begin>
+        `)
+      }
+      body.material.customProgramCacheKey = () => 'planet-home-crust-muted-cracks-v1'
       this.prepareFractures()
       this.setReveal(this.reveal)
     }, undefined, error => { console.error('Unable to load assets/planet.blend export:', error) })
@@ -116,15 +128,13 @@ export default class PlanetCore {
     if (!this.body || !this.fractureAsset || !this.crackingAsset || this.fracturesReady) return
     const source = this.body.material
     const crust = source.clone()
-    // These three bodies become visible only after erosion has completed.
-    // Their original crust shader avoids stretching a spherical engraving
-    // across the compact asteroid morph. The cracking shell carries the mark.
+    // Share the baked exterior while keeping the original fragment emission.
     crust.onBeforeCompile = this.crustCompile
     crust.customProgramCacheKey = this.crustProgramKey
     applyFractureMotion(crust, this.fractureUniforms)
     const interior = new THREE.MeshStandardMaterial({ color: 0xaaa69f, roughness: 0.96, metalness: 0.05, emissive: 0x000000 })
     interior.userData.revealEmission = 0
-    applyRockSurface(interior, { glow: true })
+    applyRockSurface(interior, { glow: true, heat: this.interiorHeat })
     applyFractureMotion(interior, this.fractureUniforms)
     this.materials.add(crust)
     this.materials.add(interior)
@@ -193,6 +203,8 @@ export default class PlanetCore {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
     const phases = fracturePhases(this.fractureProgress)
     this.fractureUniforms.uBreak.value = phases.separation
+    this.interiorHeat.value = 0.31 + 0.69 * THREE.MathUtils.smoothstep(this.fractureProgress, 0.69, 0.9)
+    this.fractureUniforms.uShardHandoff.value = shardHandoff(this.fractureProgress)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
     this.fractureUniforms.uSpin.value = phases.spin
@@ -200,14 +212,14 @@ export default class PlanetCore {
     const erosion = phases.erosion
     this.fractureUniforms.uErode.value = erosion
     this.crackingShell?.setProgress(this.fractureProgress)
+    this.burst.setProgress(this.fractureProgress, this.motionPreference.matches)
     if (!this.fracturesReady) return
     this.body.visible = this.fractureProgress === 0
-    this.fractureAsset.visible = this.fractureProgress >= CRACKING_SHELL_END
+    this.fractureAsset.visible = this.fractureProgress > SHARD_HANDOFF_START
   }
 
   setReveal(progress) {
     this.reveal = THREE.MathUtils.clamp(progress, 0, 1)
-    if (this.engraving) this.engraving.uniforms.uEngravingReveal.value = this.reveal
     for (const material of this.materials) {
       if (material.userData.revealColor) material.color.copy(material.userData.revealColor).multiplyScalar(this.reveal)
       if (material.userData.revealEmission !== undefined) material.emissiveIntensity = material.userData.revealEmission * this.reveal
@@ -215,6 +227,12 @@ export default class PlanetCore {
   }
 
   update() {
+    this.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio)
+    if (this.experience.ready) {
+      const homeDistance = this.experience.navigation?.route?.homeDistance ?? this.experience.camera.distance
+      const viewHeight = homeDistance * Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2))
+      this.homeSign.setDeparture(this.fractureProgress, viewHeight)
+    }
     if (!this.body || !this.experience.ready || this.experience.intro?.active || document.hidden || this.motionPreference.matches) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
     if (this.fractureProgress === 0) {
@@ -243,7 +261,8 @@ export default class PlanetCore {
 
   destroy() {
     this.destroyed = true
-    this.engraving?.dispose()
+    this.homeSign.dispose()
+    this.burst.dispose()
     this.disposeModel()
     this.group.removeFromParent()
   }

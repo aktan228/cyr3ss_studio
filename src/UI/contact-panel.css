@@ -92,21 +92,29 @@
 @media(prefers-reduced-motion:reduce) { .contact-dialog[open] { animation:none; } }
 
 /* Neutral black surfaces for the contact drawer. */
-.contact-dialog { background:#000; scrollbar-color:#52525b #09090b; }
-.contact-sheet { background:#09090b; }
-.contact-header { background:#09090bf5; }
+.contact-dialog { background:transparent; scrollbar-color:#52525b #09090b; }
+.contact-dialog::backdrop { background:#0002; -webkit-backdrop-filter:blur(10px) saturate(.65); backdrop-filter:blur(10px) saturate(.65); }
+.contact-sheet { background:#09090ba6; }
+.contact-header { background:transparent; }
 .contact-close,.cw-link-icon { background:#18181b; border-color:#52525b; color:#e4e4e7; }
+.contact-close { border:0; background:transparent; }
 .contact-close:hover { background:#27272a; }
 .contact-footer { border-color:#3f3f46; color:#a1a1aa; }
 .cw-heading h1,.cw-info h2,.cw-card > h2 { color:#fafafa; }
 .cw-heading > p,.cw-info > p,.cw-card > p,.contact-field label,.contact-status { color:#c4c4ce; }
 .cw-social { color:#d4d4d8; }
 .cw-globe-window { color:#429dff; }
-.cw-globe-fade { background:linear-gradient(transparent,#09090b); }
+.cw-globe-fade { background:linear-gradient(transparent,#09090b66); }
 .cw-global-label { color:#a1a1aa; }
-.cw-card { background:#18181b; border-color:#3f3f46; }
+.cw-card { background:linear-gradient(135deg,#ffffff0d,transparent 55%),#18181bb8; border-color:transparent; -webkit-backdrop-filter:blur(24px) saturate(.7); backdrop-filter:blur(24px) saturate(.7); box-shadow:0 0 28px #0088ff30,0 0 80px #0088ff1f,inset 0 1px 12px #ffffff06; }
+.cw-mini-planet { flex-shrink:0; width:28px; height:28px; border:0; background:transparent; color:#86ceff; }
+.cw-mini-planet .cw-globe { width:100%; max-width:none; margin:0; }
+.cw-mini-planet svg { pointer-events:none; }
+.cw-mini-planet .cw-country { fill:none; stroke:currentColor; stroke-width:.8; }
+.cw-mini-planet .cw-sphere { stroke:currentColor; stroke-width:1; opacity:1; }
 .cw-dots { color:#ffffff40; }
-.contact-field input,.contact-field textarea { background:#27272a; border-color:#71717a; color:#fafafa; }
+.contact-field input,.contact-field textarea { background:#27272a; border-color:transparent; color:#fafafa; }
+.contact-field [aria-invalid="true"] { box-shadow:inset 0 0 0 1px #ffb6a2; }
 .contact-field input::placeholder,.contact-field textarea::placeholder { color:#a1a1aa; }
 .contact-field label > span { color:#a1a1aa; }
 .contact-submit { background:#fafafa; border-color:#fafafa; color:#18181b; }

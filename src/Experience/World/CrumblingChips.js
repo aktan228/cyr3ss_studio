@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { applyRockSurface } from './RockSurface.js'
-import { fracturePhases } from './FractureMotion.js'
+import { fracturePhases, SHARD_OPEN_DISTANCE } from './FractureMotion.js'
 
 export default class CrumblingChips {
   constructor(cutGeometry) {
@@ -52,7 +52,7 @@ export default class CrumblingChips {
       this.normal.copy(chip.center).normalize()
       this.targetRotation.setFromUnitVectors(this.normal, flightAxis)
       this.rotation.identity().slerp(this.targetRotation, pieceOpening)
-      this.center.copy(chip.center).multiplyScalar(1 + 3 * phases.separation).lerp(burstTargets[chip.label], phases.burst).lerp(targets[chip.label], phases.arrangement)
+      this.center.copy(chip.center).multiplyScalar(1 + (SHARD_OPEN_DISTANCE - 1) * phases.separation).lerp(burstTargets[chip.label], phases.burst).lerp(targets[chip.label], phases.arrangement)
       this.offset.copy(chip.origin).sub(chip.center).addScaledVector(chip.outward, t * t * 14).applyQuaternion(this.rotation)
       this.dummy.position.copy(this.center).add(this.offset)
       this.dummy.rotation.set(chip.phase + t * 12.2, t * 9.1, chip.phase * 0.7)

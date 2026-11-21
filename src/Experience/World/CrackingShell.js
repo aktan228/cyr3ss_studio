@@ -1,7 +1,12 @@
 import * as THREE from 'three'
 import { applyRockSurface } from './RockSurface.js'
 
-export const CRACKING_SHELL_END = 0.78
+export const CRACKING_SHELL_END = 0.46
+export const SHARD_HANDOFF_START = 0.385
+
+export function shardHandoff(progress) {
+  return THREE.MathUtils.smootherstep(progress, SHARD_HANDOFF_START, CRACKING_SHELL_END)
+}
 
 export function crackingPhases(progress) {
   return {
@@ -16,6 +21,11 @@ export function applyCrackingMotion(material, uniforms) {
   material.onBeforeCompile = shader => {
     previous.call(material, shader)
     Object.assign(shader.uniforms, uniforms)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uShardHandoff;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float pixel = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        if (pixel < uShardHandoff) discard;`)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `
       #include <common>
       attribute vec3 fractureCenter, fractureAxis, fractureParams;
@@ -55,14 +65,14 @@ export function applyCrackingMotion(material, uniforms) {
       #endif
     `)
   }
-  material.customProgramCacheKey = () => `${key}-rigid-engraved-crack-release-v4`
+  material.customProgramCacheKey = () => `${key}-crack-shell-handoff-v5`
   material.needsUpdate = true
 }
 
 export default class CrackingShell {
   constructor(asset, source) {
     this.asset = asset
-    this.uniforms = { uCrack: { value: 0 }, uRelease: { value: 0 } }
+    this.uniforms = { uCrack: { value: 0 }, uRelease: { value: 0 }, uShardHandoff: { value: 0 } }
     const crust = source.clone()
     crust.defines = { ...source.defines }
     crust.onBeforeCompile = source.onBeforeCompile
@@ -91,6 +101,7 @@ export default class CrackingShell {
     const phases = crackingPhases(progress)
     this.uniforms.uCrack.value = phases.crack
     this.uniforms.uRelease.value = phases.release
+    this.uniforms.uShardHandoff.value = shardHandoff(progress)
     this.asset.visible = progress > 0 && progress < CRACKING_SHELL_END
   }
 }

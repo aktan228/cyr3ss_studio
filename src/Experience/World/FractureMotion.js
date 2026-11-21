@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 
+export const SHARD_OPEN_DISTANCE = 2.4
+
 // Complete each phase before starting the next; reverse scroll retraces it.
 export function fracturePhases(progress) {
   return {
-    separation: THREE.MathUtils.smoothstep(progress, 0, 0.18),
-    burst: THREE.MathUtils.smoothstep(progress, 0.18, 0.70),
-    turn: THREE.MathUtils.smoothstep(progress, 0.18, 0.64),
-    erosion: THREE.MathUtils.smoothstep(progress, 0.20, 0.72),
+    separation: THREE.MathUtils.smootherstep(progress, 0.43, 0.53),
+    burst: THREE.MathUtils.smootherstep(progress, 0.56, 0.753),
+    turn: THREE.MathUtils.smootherstep(progress, 0.53, 0.70),
+    erosion: THREE.MathUtils.smootherstep(progress, 0.53, 0.76),
     arrangement: THREE.MathUtils.smoothstep(progress, 0.78, 1),
     spin: THREE.MathUtils.smootherstep(progress, 0.78, 1) * Math.PI * 2,
   }
@@ -20,7 +22,7 @@ export function assignShardTargets(centers, targets) {
   for (const order of orders) {
     let clearance = Infinity
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-      const start = centers[i].clone().sub(centers[j]).multiplyScalar(4)
+      const start = centers[i].clone().sub(centers[j]).multiplyScalar(SHARD_OPEN_DISTANCE)
       const travel = targets[order[i]].clone().sub(targets[order[j]]).sub(start)
       const t = travel.lengthSq() > 0 ? THREE.MathUtils.clamp(-start.dot(travel) / travel.lengthSq(), 0, 1) : 0
       clearance = Math.min(clearance, start.addScaledVector(travel, t).length())
@@ -33,6 +35,7 @@ export function assignShardTargets(centers, targets) {
 export function createFractureUniforms() {
   return {
     uBreak: { value: 0 },
+    uShardHandoff: { value: 0 },
     uBurst: { value: 0 },
     uSpin: { value: 0 },
     uIdleTime: { value: 0 },
@@ -128,7 +131,7 @@ export function applyFractureMotion(material, uniforms) {
       float opening = shardPhase(uBreak);
       float shardBurst = shardPhase(uBurst), shardArrange = shardPhase(uArrange);
       vec3 erodedPosition = mix(position, asteroidPosition, shardPhase(uErode));
-      vec3 separatedCenter = mix(fractureCenter, fractureCenter * 4.0, opening);
+      vec3 separatedCenter = mix(fractureCenter, fractureCenter * ${SHARD_OPEN_DISTANCE.toFixed(1)}, opening);
       vec3 shardOffset = shardRotate(erodedPosition - fractureCenter);
       shardOffset += uFlightAxis * dot(shardOffset, uFlightAxis) * (shardDepthScale() - 1.0);
       transformed = shardOffset + mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange);
@@ -145,6 +148,7 @@ export function applyFractureMotion(material, uniforms) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
       uniform vec3 uShardVisibility;
+      uniform float uShardHandoff;
       varying float vShardId;
       varying vec3 vGuideLocal;
       uniform float uGuideShard;
@@ -153,7 +157,7 @@ export function applyFractureMotion(material, uniforms) {
       #include <clipping_planes_fragment>
       float shardVisibility = vShardId < 0.5 ? uShardVisibility.x : (vShardId < 1.5 ? uShardVisibility.y : uShardVisibility.z);
       float screenDoor = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-      if (shardVisibility <= screenDoor) discard;
+      if (min(shardVisibility, uShardHandoff) <= screenDoor) discard;
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (abs(vShardId - uGuideShard) < 0.5) {
@@ -170,6 +174,6 @@ export function applyFractureMotion(material, uniforms) {
       #include <opaque_fragment>
     `)
   }
-  material.customProgramCacheKey = () => `${key}-thicker-first-asteroid-v10`
+  material.customProgramCacheKey = () => `${key}-thicker-first-asteroid-burst-v11`
   material.needsUpdate = true
 }

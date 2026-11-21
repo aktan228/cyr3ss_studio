@@ -2,9 +2,9 @@
 // contact column and form card, with the existing live form slotted in intact.
 import * as React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { ArrowUpRight, Globe2 } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import * as SeparatorPrimitive from '@radix-ui/react-separator'
-import { geoOrthographic, geoPath } from 'd3-geo'
+import { geoGraticule, geoOrthographic, geoPath } from 'd3-geo'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import world from 'world-atlas/countries-110m.json'
@@ -13,8 +13,9 @@ import { cn } from '@/lib/utils'
 
 const countries = feature(world as unknown as Topology<{ countries: GeometryCollection }>, world.objects.countries as unknown as GeometryCollection)
 const ease = [0.25, 0.1, 0.25, 1] as const
+const planetGrid = geoGraticule().step([60, 45])()
 
-export function GlobeWireframe({ active }: { active: boolean }) {
+export function GlobeWireframe({ active, decorative = false }: { active: boolean; decorative?: boolean }) {
   const container = React.useRef<HTMLDivElement>(null)
   const paths = React.useRef<SVGPathElement[]>([])
   const outline = React.useRef<SVGPathElement>(null)
@@ -32,7 +33,8 @@ export function GlobeWireframe({ active }: { active: boolean }) {
       const size = node.clientWidth || 300
       node.querySelector('svg')?.setAttribute('viewBox', `0 0 ${size} ${size}`)
       projection.scale(size * .45).translate([size / 2, size / 2]).rotate(rotation.current)
-      countries.features.forEach((country, i) => paths.current[i]?.setAttribute('d', path(country) || ''))
+      if (decorative) paths.current[0]?.setAttribute('d', path(planetGrid) || '')
+      else countries.features.forEach((country, i) => paths.current[i]?.setAttribute('d', path(country) || ''))
       outline.current?.setAttribute('d', path({ type: 'Sphere' }) || '')
     }
     draw.current = paint
@@ -42,7 +44,7 @@ export function GlobeWireframe({ active }: { active: boolean }) {
     observer.observe(node)
     paint()
     return () => { resize.disconnect(); observer.disconnect(); draw.current = () => {} }
-  }, [])
+  }, [decorative])
 
   React.useEffect(() => {
     if (!active || !visible || reduced) return
@@ -60,7 +62,7 @@ export function GlobeWireframe({ active }: { active: boolean }) {
   }, [active, visible, reduced])
 
   return <div ref={container} className="cw-globe" data-rotating={Boolean(active && visible && !reduced)}>
-    <svg viewBox="0 0 400 400" role="img" aria-label="Interactive wireframe globe" tabIndex={0}
+    <svg viewBox="0 0 400 400" role={decorative ? undefined : 'img'} aria-hidden={decorative || undefined} aria-label={decorative ? undefined : 'Interactive wireframe globe'} tabIndex={decorative ? undefined : 0}
       onPointerDown={event => {
         if (event.pointerType === 'mouse' && event.button !== 0) return
         drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
@@ -79,7 +81,9 @@ export function GlobeWireframe({ active }: { active: boolean }) {
         const delta = { ArrowLeft: -10, ArrowRight: 10 }[event.key as 'ArrowLeft' | 'ArrowRight']
         if (delta) { event.preventDefault(); rotation.current[0] += delta; draw.current() }
       }}>
-      {countries.features.map((country, i) => <path key={country.id ?? i} ref={node => { if (node) paths.current[i] = node }} className="cw-country" />)}
+      {decorative
+        ? <path ref={node => { if (node) paths.current[0] = node }} className="cw-country" />
+        : countries.features.map((country, i) => <path key={country.id ?? i} ref={node => { if (node) paths.current[i] = node }} className="cw-country" />)}
       <path ref={outline} className="cw-sphere" />
     </svg>
   </div>
@@ -103,7 +107,7 @@ export default function ContactWithGlobe({ formElement, active, className }: Con
         <p>Digital products. Intelligent systems.<br />Start a conversation with CYR3S.</p>
         <Button asChild variant="ghost" className="cw-social">
           <a href="https://www.instagram.com/cyr3s_com/" target="_blank" rel="noopener noreferrer" aria-label="CYR3S on Instagram (opens in a new tab)">
-            <span className="cw-link-icon"><Globe2 size={16} /></span><span>@cyr3s_com</span><ArrowUpRight size={16} />
+            <div className="cw-link-icon cw-mini-planet" aria-hidden="true"><GlobeWireframe active={active} decorative /></div><span>@cyr3s_com</span><ArrowUpRight size={16} />
           </a>
         </Button>
         <div className="cw-globe-window"><GlobeWireframe active={active} /><div className="cw-globe-fade" /></div>

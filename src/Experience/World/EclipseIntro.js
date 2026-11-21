@@ -52,6 +52,7 @@ export default class EclipseIntro {
     world.nebula.setReveal(1)
     world.milkyWay.update()
     this.planet.group.visible = true
+    this.planet.homeSign?.setOpacity(1)
     world.stars.setReveal(1)
     world.passingStars.group.visible = true
     try {
@@ -59,10 +60,17 @@ export default class EclipseIntro {
         this.setFlightCamera(time)
         postProcessing.update()
       }
+      if (this.planet.burst) {
+        this.planet.setFracture(0.445)
+        this.planet.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio)
+        postProcessing.update()
+      }
     } finally {
+      if (this.planet.burst) this.planet.setFracture(0)
       world.nebula.setReveal(0)
       world.milkyWay.update()
       this.planet.group.visible = false
+      this.planet.homeSign?.setOpacity(0)
       world.stars.setReveal(0)
       world.passingStars.group.visible = false
       this.fitCamera()
@@ -83,12 +91,13 @@ export default class EclipseIntro {
 
   setFlightCamera(time) {
     const { camera } = this.experience
-    const pose = flightPose(time, camera.distance, this.position, this.rotation, this.experience.sizes.width < 768)
+    const pose = flightPose(time, camera.distance, this.position, this.rotation,
+      this.experience.sizes.width < 768, camera.instance.aspect)
     camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
     this.turn.setFromEuler(this.rotation)
     camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
     camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * 21
+    const fov = Config.camera.fov + pose.rush * 5
     if (camera.instance.fov !== fov) {
       camera.instance.fov=fov
       camera.instance.updateProjectionMatrix()
@@ -101,6 +110,9 @@ export default class EclipseIntro {
     const {camera, world} = this.experience
     const pose = this.setFlightCamera(time)
     this.planet.setReveal(1)
+    this.planet.homeSign?.setOpacity(THREE.MathUtils.smoothstep(
+      time, BACKDROP_REVEAL_START - 0.45, FLIGHT_DURATION - 1.3,
+    ))
     const light = THREE.MathUtils.smoothstep(time,0,1)
     world.environment.ambientLight.intensity=1.2*light
     world.environment.fillLight.intensity=1.15*light
