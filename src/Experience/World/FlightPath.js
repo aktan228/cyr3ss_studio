@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 
-export const FLIGHT_DURATION = 14.4
-export const FINAL_RUSH_START = 12
-export const FINAL_RUSH_PEAK = 12.6
-export const BACKDROP_REVEAL_START = 12.9
+export const FLIGHT_DURATION = 11.8
+export const FINAL_RUSH_START = 8.8
+export const FINAL_RUSH_PEAK = 9.65
+export const BACKDROP_REVEAL_START = 9.9
 export const INTRO_PLANET_PLACEMENTS = [
   ['Tatooine', 5, -16, -3, 8, 330, 5.5],
   ['Mercury', 6, 28, 8, -12, 245, 5],
@@ -12,22 +12,17 @@ export const INTRO_PLANET_PLACEMENTS = [
 ]
 export const INTRO_BELT_PLACEMENT = [-36, -14, 16, 50]
 
-// Broad lateral arcs carry the camera toward the viewing side of each planet.
+// One broad arc brings the ring into the foreground on the way to C3.
 const route = [
-  [0, 0, 0], [1.5, 0, 0], [3.60, 11, -2], [6.65, -10, 2],
-  [9.10, 11, -2], [11.08, -9, 3], [12.85, 0, 0], [FLIGHT_DURATION, 0, 0],
+  [0, 0, 0], [4.8, 0, 0], [8.12, -13, 3], [10.0, 0, 0], [FLIGHT_DURATION, 0, 0],
 ]
-// Time, desktop yaw, mobile yaw, pitch in degrees. Hold the framing across each pass.
+// Time, desktop yaw, mobile yaw, pitch in degrees. Hold briefly on the ring.
 const views = [
-  [0, 0, 0, 0], [1.68, 0, 0, 0],
-  [3.22, -17, -5, -11], [3.86, -17, -5, -11], // Mercury
-  [6.25, 12, 3, 8], [6.88, 12, 3, 8], // Commerce
-  [8.77, -14, -4, -8], [9.30, -14, -4, -8], // Blink
-  [10.99, 18, 7, 13], [11.20, 18, 7, 13], // Belt planet
-  [12.78, 0, 0, 0], [FLIGHT_DURATION, 0, 0, 0],
+  [0, 0, 0, 0], [6.0, 0, 0, 0], [7.78, 18, 8, 9], [8.23, 18, 8, 9],
+  [9.55, 0, 0, 0], [FLIGHT_DURATION, 0, 0, 0],
 ]
 // Steady cruise, then a short acceleration and smooth braking into HOME.
-const keys = [[0, 360, 25], [FINAL_RUSH_START, 60, 25], [FINAL_RUSH_PEAK, 38, 46], [FLIGHT_DURATION, 0, 0]]
+const keys = [[0, 360, 32.5], [FINAL_RUSH_START, 74, 32.5], [FINAL_RUSH_PEAK, 40, 48], [FLIGHT_DURATION, 0, 0]]
 const smooth = (t, a, b) => THREE.MathUtils.smoothstep(t, a, b)
 const segmentIndex = (track, t) => track.findIndex(([end], index) => index > 0 && t <= end) - 1
 
@@ -38,7 +33,8 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
   const u = (t - a[0]) / duration, u2 = u * u, u3 = u2 * u
   const z = (2*u3-3*u2+1)*a[1] + (u3-2*u2+u)*(-a[2]*duration)
     + (-2*u3+3*u2)*b[1] + (u3-u2)*(-b[2]*duration)
-  const rush = smooth(t, FINAL_RUSH_START, FINAL_RUSH_PEAK) * (1 - smooth(t, FINAL_RUSH_PEAK, 13.7))
+  const rush = smooth(t, FINAL_RUSH_START, FINAL_RUSH_PEAK)
+    * (1 - smooth(t, FINAL_RUSH_PEAK, FLIGHT_DURATION - 0.45))
   const routeIndex = segmentIndex(route, t)
   const [routeStart, fromX, fromY] = route[routeIndex]
   const [routeEnd, toX, toY] = route[routeIndex + 1]
