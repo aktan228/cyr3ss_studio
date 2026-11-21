@@ -30,12 +30,13 @@ for(let t=0;t<FLIGHT_DURATION;t+=1/120){
 function sample(t){const p=new THREE.Vector3();flightPose(t,6,p,rotation);return p}
 function velocity(t){return sample(t+.001).sub(sample(t-.001)).multiplyScalar(500)}
 assert(Math.abs(velocity(2).z-velocity(10).z)<.01,'steady forward speed throughout the planetary views')
-assert(velocity(FINAL_RUSH_PEAK).length()>velocity(10).length()*1.6,'accelerate at the end of the cruise')
+assert(-velocity(FINAL_RUSH_PEAK).z>-velocity(10).z*1.6,'accelerate along the route at the end of the cruise')
 assert(velocity(FLIGHT_DURATION-.25).length()<velocity(FINAL_RUSH_PEAK).length(),'brake near HOME')
 for(const t of [FINAL_RUSH_START,FINAL_RUSH_PEAK]) {
  assert(velocity(t-.001).distanceTo(velocity(t+.001))<.25,'continuous velocity at joins')
 }
-const straightAhead = new THREE.Vector3(0, 0, -1)
+assert(sample(3.6).x>8&&sample(6.65).x< -8&&sample(9.1).x>8&&sample(11.08).x< -7,
+ 'the camera travels along alternating lateral arcs')
 const desktopStart = new THREE.Euler()
 const mobileStart = new THREE.Euler()
 flightPose(1.4, 6, position, desktopStart)
@@ -43,13 +44,24 @@ flightPose(1.4, 14, position, mobileStart, true)
 assert(desktopStart.equals(mobileStart), 'no layout-dependent glance during the Tatooine pass')
 const glanceTargets = [...INTRO_PLANET_PLACEMENTS.slice(1).map(planet=>planet.slice(2,6)), INTRO_BELT_PLACEMENT]
 for (const mobile of [false,true]) {
+ const camera = new THREE.PerspectiveCamera(45,mobile?390/844:1.6,.1,600)
+ const lastHeading = new THREE.Quaternion()
+ const nextHeading = new THREE.Quaternion()
+ for (let frame=0;frame<=FLIGHT_DURATION*120;frame++) {
+  flightPose(frame/120,mobile?14:6,position,rotation,mobile)
+  nextHeading.setFromEuler(rotation)
+  assert(lastHeading.angleTo(nextHeading)<THREE.MathUtils.degToRad(48/120),'turn rate stays below 48 degrees per second')
+  lastHeading.copy(nextHeading)
+ }
  for (const [i,times] of [[3.24,3.83],[6.32,7],[8.83,9.44],[10.99,11.27]].entries()) {
   for (const time of times) {
    const [desktopX,mobileX,y,z] = glanceTargets[i]
    const pose = flightPose(time,mobile?14:6,position,rotation,mobile)
-   const target = new THREE.Vector3(mobile?mobileX:desktopX,y,z).sub(position)
-   const heading = straightAhead.clone().applyEuler(rotation)
-   assert(heading.angleTo(target)<straightAhead.angleTo(target)*.6,'camera tracks the upcoming planet throughout its viewing window')
+   camera.position.copy(position)
+   camera.rotation.copy(rotation)
+   camera.updateMatrixWorld()
+   const target = new THREE.Vector3(mobile?mobileX:desktopX,y,z).project(camera)
+   assert(Math.abs(target.x)<.9&&Math.abs(target.y)<.9,'planet stays in view through its viewing window')
    assert.equal(pose.rush,0,'no rush during the views')
   }
  }
