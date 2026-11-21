@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
   const sphere = new THREE.Sphere(), center = new THREE.Vector3()
   let clearance = Infinity
   for (let time = 0; time <= FLIGHT_DURATION; time += .04) {
-    const pose = flightPose(time, width < 768 ? 14 : 6, position, rotation, width < 768)
+    const pose = flightPose(time, width < 768 ? 14 : 6, position, rotation)
     scenery.update(time, pose.rush, pose.fade)
     scenery.root.updateMatrixWorld(true)
     for (const field of [...scenery.rocks, scenery.belt]) {

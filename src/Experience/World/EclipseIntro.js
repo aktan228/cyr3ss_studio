@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START, FINAL_RUSH_START } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START } from './FlightPath.js'
 
 export default class EclipseIntro {
   constructor(experience) {
@@ -83,12 +83,12 @@ export default class EclipseIntro {
 
   setFlightCamera(time) {
     const { camera } = this.experience
-    const pose = flightPose(time, camera.distance, this.position, this.rotation, this.experience.sizes.width < 768)
+    const pose = flightPose(time, camera.distance, this.position, this.rotation)
     camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
     this.turn.setFromEuler(this.rotation)
     camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
     camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * 4
+    const fov = Config.camera.fov + pose.rush * 21
     if (camera.instance.fov !== fov) {
       camera.instance.fov=fov
       camera.instance.updateProjectionMatrix()
@@ -112,7 +112,7 @@ export default class EclipseIntro {
     world.nebula.setReveal(THREE.MathUtils.smoothstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION))
     this.scenery.update(time,pose.rush,pose.fade)
     this.experience.renderer.instance.setClearColor(Config.colors.bg)
-    const stage = time < FINAL_RUSH_START ? 'drift' : time < BACKDROP_REVEAL_START ? 'acceleration'
+    const stage = time < 2 ? 'drift' : time < 7.5 ? 'acceleration'
       : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
     if (document.body.dataset.intro !== stage) document.body.dataset.intro = stage
   }

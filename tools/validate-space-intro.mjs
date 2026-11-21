@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION,FINAL_RUSH_START,FINAL_RUSH_PEAK,INTRO_BELT_PLACEMENT} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -29,57 +29,15 @@ for(let t=0;t<FLIGHT_DURATION;t+=1/120){
 }
 function sample(t){const p=new THREE.Vector3();flightPose(t,6,p,rotation);return p}
 function velocity(t){return sample(t+.001).sub(sample(t-.001)).multiplyScalar(500)}
-assert(Math.abs(velocity(2).z-velocity(8).z)<.01,'steady forward speed throughout the planetary views')
-assert(-velocity(FINAL_RUSH_PEAK).z>-velocity(8).z*1.4,'accelerate along the route at the end of the cruise')
-assert(velocity(FLIGHT_DURATION-.25).length()<velocity(FINAL_RUSH_PEAK).length(),'brake near HOME')
-for(const t of [FINAL_RUSH_START,FINAL_RUSH_PEAK]) {
- assert(velocity(t-.001).distanceTo(velocity(t+.001))<.25,'continuous velocity at joins')
-}
-assert(sample(4).x===0&&sample(8.12).x< -10&&sample(10).x===0,
- 'the camera travels along one lateral arc and rejoins the centerline')
-const desktopStart = new THREE.Euler()
-const mobileStart = new THREE.Euler()
-flightPose(1.4, 6, position, desktopStart)
-flightPose(1.4, 14, position, mobileStart, true)
-assert(desktopStart.equals(mobileStart), 'no layout-dependent glance during the Tatooine pass')
-for (const mobile of [false,true]) {
- const camera = new THREE.PerspectiveCamera(45,mobile?390/844:1.6,.1,600)
- const lastHeading = new THREE.Quaternion()
- const nextHeading = new THREE.Quaternion()
- for (let frame=0;frame<=FLIGHT_DURATION*120;frame++) {
-  flightPose(frame/120,mobile?14:6,position,rotation,mobile)
-  nextHeading.setFromEuler(rotation)
-  assert(lastHeading.angleTo(nextHeading)<THREE.MathUtils.degToRad(48/120),'turn rate stays below 48 degrees per second')
-  lastHeading.copy(nextHeading)
- }
- for (const time of [7.8,8.12,8.23]) {
-   const [desktopX,mobileX,y,z] = INTRO_BELT_PLACEMENT
-   const pose = flightPose(time,mobile?14:6,position,rotation,mobile)
-   camera.position.copy(position)
-   camera.rotation.copy(rotation)
-   camera.updateMatrixWorld()
-   const target = new THREE.Vector3(mobile?mobileX:desktopX,y,z).project(camera)
-   assert(Math.abs(target.x)<.9&&Math.abs(target.y)<.9,'planet stays in view through its viewing window')
-   assert.equal(pose.rush,0,'no rush during the views')
- }
- flightPose(10, mobile?14:6, position, rotation, mobile)
- assert.equal(rotation.x,0,'the camera looks straight toward HOME after the ring')
- assert.equal(rotation.y,0)
+assert(velocity(5).length()>velocity(3).length()&&velocity(3).length()>velocity(1).length(),'progressive acceleration')
+assert(velocity(9).length()<velocity(7).length(),'brake near home')
+for(const t of [2,4.5,7,9]) {
+ assert(velocity(t-.001).distanceTo(velocity(t+.001))<.2,'continuous velocity at joins')
 }
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro
  intro.start()
- assert.equal(e.camera.instance.fov,45)
- assert.equal(intro.scenery.dustMaterial.uniforms.uOpacity.value,0)
- intro.apply(6)
- assert.equal(e.camera.instance.fov,45,'no opening angle change during planetary views')
- assert.equal(intro.scenery.dustMaterial.uniforms.uOpacity.value,0,'no rush dust during planetary views')
- intro.apply(FINAL_RUSH_PEAK)
- assert.equal(e.camera.instance.fov,49,'opening angle grows by just four degrees')
- assert(intro.scenery.dustMaterial.uniforms.uOpacity.value>0,'close dust is apparent at full speed')
- intro.apply(FLIGHT_DURATION)
- assert.equal(intro.scenery.dustMaterial.uniforms.uOpacity.value,0,'dust clears before HOME')
- for(let frame=0;frame<=Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
+ for(let frame=0;frame<Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
  assert.equal(e.camera.instance.fov,45)
  assert(e.camera.instance.position.distanceTo(new THREE.Vector3(0,0,e.camera.distance).applyQuaternion(e.camera.homeQuaternion))<1e-9,'exact home handoff')

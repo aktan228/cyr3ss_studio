@@ -23,7 +23,7 @@ for (const mobile of [false,true]) {
     const center=new THREE.Vector3(mobile?mobileX:desktopX,y,z)
     for(let t=0;t<=FLIGHT_DURATION;t+=.01) {
       const position=new THREE.Vector3(),rotation=new THREE.Euler()
-      flightPose(t,mobile?14:6,position,rotation,mobile)
+      flightPose(t,mobile?14:6,position,rotation)
       clearance=Math.min(clearance,position.distanceTo(center)-radius)
     }
   }
