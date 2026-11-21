@@ -37,6 +37,13 @@ for(const t of [2,4.5,7,9]) {
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro
  intro.start()
+ assert.equal(e.camera.instance.fov,45)
+ assert.equal(intro.scenery.dustMaterial.uniforms.uOpacity.value,0)
+ intro.apply(6)
+ assert.equal(e.camera.instance.fov,49,'opening angle grows by just four degrees')
+ assert(intro.scenery.dustMaterial.uniforms.uOpacity.value>0,'close dust is apparent at full speed')
+ intro.apply(9)
+ assert.equal(intro.scenery.dustMaterial.uniforms.uOpacity.value,0,'dust clears before HOME')
  for(let frame=0;frame<Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
  assert.equal(e.camera.instance.fov,45)

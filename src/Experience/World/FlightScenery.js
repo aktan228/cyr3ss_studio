@@ -22,6 +22,7 @@ export default class FlightScenery {
     this.dummy = new THREE.Object3D()
     this.createPlanets()
     this.createStars(experience.sizes.width < 768 ? 480 : 900)
+    this.createFlightDust(experience.sizes.width < 768 ? 96 : 160)
     const light = experience.world.environment.introLight
     light.position.set(-30, 25, 60).applyQuaternion(experience.camera.homeQuaternion)
     this.light = light
@@ -179,9 +180,60 @@ export default class FlightScenery {
     this.root.add(this.stars)
   }
 
+  createFlightDust(count) {
+    const positions = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      // Fixed world points move across the viewport as the camera passes them.
+      const angle = i * 2.399963
+      const radius = 4 + ((i * 0.618034) % 1) * 16
+      positions.set([Math.cos(angle) * radius, Math.sin(angle) * radius, 58 + i * 270 / count], i * 3)
+    }
+    const geometry = this.own(new THREE.BufferGeometry())
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    this.dustMaterial = this.own(new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: 1 },
+      },
+      vertexShader: `
+        uniform float uPixelRatio;
+        varying float vOpacity;
+        void main() {
+          vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * viewPosition;
+          float depth = max(0.1, -viewPosition.z);
+          vec2 screen = abs(gl_Position.xy / max(0.1, gl_Position.w));
+          float edge = max(screen.x, screen.y);
+          float peripheral = smoothstep(0.48, 0.78, edge);
+          vOpacity = peripheral * smoothstep(3.0, 8.0, depth) * (1.0 - smoothstep(30.0, 55.0, depth));
+          gl_PointSize = clamp(70.0 / depth, 1.0, 4.0) * uPixelRatio;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying float vOpacity;
+        void main() {
+          float radius = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          float alpha = 1.0 - smoothstep(0.12, 1.0, radius);
+          gl_FragColor = vec4(0.53, 0.73, 1.0, alpha * vOpacity * uOpacity);
+          #include <colorspace_fragment>
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }))
+    const dust = new THREE.Points(geometry, this.dustMaterial)
+    dust.name = 'Intro flight dust'
+    dust.frustumCulled = false
+    this.root.add(dust)
+  }
+
   update(time, rush, fade) {
     this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,7.5,10))
     this.starMaterial.opacity = fade*0.65
+    this.dustMaterial.uniforms.uOpacity.value = 0.85 * rush * (1 - THREE.MathUtils.smoothstep(time, 7, 9))
+    this.dustMaterial.uniforms.uPixelRatio.value = this.experience.sizes.pixelRatio ?? 1
     this.planets.forEach((planet,i) => {
       planet.rotation.y=time*(0.025+i*0.01)
       if (planet.userData.introX) planet.position.x = planet.userData.introX[this.experience.sizes.width < 768 ? 1 : 0]

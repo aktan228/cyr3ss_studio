@@ -88,7 +88,7 @@ export default class EclipseIntro {
     this.turn.setFromEuler(this.rotation)
     camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
     camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * 21
+    const fov = Config.camera.fov + pose.rush * 4
     if (camera.instance.fov !== fov) {
       camera.instance.fov=fov
       camera.instance.updateProjectionMatrix()
