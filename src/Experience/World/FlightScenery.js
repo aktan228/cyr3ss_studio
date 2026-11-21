@@ -162,6 +162,19 @@ export default class FlightScenery {
     const geometry = this.own(new THREE.BufferGeometry())
     geometry.setAttribute('position', new THREE.BufferAttribute(vertices,3))
     this.starMaterial = this.own(new THREE.PointsMaterial({color:0xa6ccff, size:0.32, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false}))
+    this.starMaterial.onBeforeCompile = shader => {
+      // Perspective attenuation can turn a nearby point into a large square.
+      // Keep it small and fade the sprite to zero before its corners.
+      shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+        gl_PointSize = min(gl_PointSize, 8.0);
+        #include <logdepthbuf_vertex>
+      `)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+        float radius = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        diffuseColor.a *= 1.0 - smoothstep(0.35, 1.0, radius);
+        #include <alphatest_fragment>
+      `)
+    }
     this.stars = new THREE.Points(geometry,this.starMaterial)
     this.stars.frustumCulled = false
     this.root.add(this.stars)
