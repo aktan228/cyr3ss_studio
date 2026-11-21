@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, ORBIT_START, ORBIT_END } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, ORBIT_START, ORBIT_END, ARRIVAL_START } from './FlightPath.js'
 
 export default class EclipseIntro {
   constructor(experience) {
@@ -44,6 +44,31 @@ export default class EclipseIntro {
     else camera.updateCameraTransform()
   }
 
+  prepareHomeFrame() {
+    const { world, postProcessing } = this.experience
+    this.fitCamera()
+    // The arrival view sees different parts of the backdrop from HOME.
+    // Draw both through the normal renderer while the loader covers the canvas.
+    world.nebula.setReveal(1)
+    world.milkyWay.update()
+    this.planet.group.visible = true
+    world.stars.setReveal(1)
+    world.passingStars.group.visible = true
+    try {
+      for (const time of [ARRIVAL_START + 0.1, FLIGHT_DURATION]) {
+        this.setFlightCamera(time)
+        postProcessing.update()
+      }
+    } finally {
+      world.nebula.setReveal(0)
+      world.milkyWay.update()
+      this.planet.group.visible = false
+      world.stars.setReveal(0)
+      world.passingStars.group.visible = false
+      this.fitCamera()
+    }
+  }
+
   start() {
     if (this.active || this.done) return
     this.fitCamera()
@@ -56,8 +81,8 @@ export default class EclipseIntro {
     if (this.reducedMotion.matches) this.finish()
   }
 
-  apply(time) {
-    const {camera, world} = this.experience
+  setFlightCamera(time) {
+    const { camera } = this.experience
     const pose = flightPose(time, camera.distance, this.position, this.rotation,
       camera.instance.aspect, this.experience.sizes.width < 768)
     camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
@@ -70,6 +95,12 @@ export default class EclipseIntro {
       camera.instance.updateProjectionMatrix()
     }
     camera.instance.updateMatrixWorld()
+    return pose
+  }
+
+  apply(time) {
+    const {camera, world} = this.experience
+    const pose = this.setFlightCamera(time)
     this.planet.setReveal(1)
     const light = THREE.MathUtils.smoothstep(time,0,1)
     world.environment.ambientLight.intensity=1.2*light
@@ -82,8 +113,9 @@ export default class EclipseIntro {
     world.nebula.setReveal(pose.arrival)
     this.scenery.update(time,pose.rush,pose.fade)
     this.experience.renderer.instance.setClearColor(Config.colors.bg)
-    document.body.dataset.intro = time < ORBIT_START ? 'drift' : time <= ORBIT_END ? 'orbit'
-      : time < 17 ? 'acceleration' : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
+    const stage = time < ORBIT_START ? 'drift' : time <= ORBIT_END ? 'orbit'
+      : time < ARRIVAL_START ? 'acceleration' : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
+    if (document.body.dataset.intro !== stage) document.body.dataset.intro = stage
   }
 
   update() {

@@ -11,7 +11,10 @@ checkBackendHealth()
 // Instantiate WebGL Experience Engine
 const canvas = document.querySelector('#webgl')
 let experience
-const arrival = new ArrivalLoader(() => { experience.intro.start() })
+const arrival = new ArrivalLoader(
+  () => experience.intro.start(),
+  () => experience.intro.prepareHomeFrame(),
+)
 try {
   arrival.manager.itemStart('procedural-scene')
   experience = new Experience(canvas, arrival.manager)

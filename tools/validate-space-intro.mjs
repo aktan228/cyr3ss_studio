@@ -60,5 +60,22 @@ for(let i=0;i<300;i++)e.intro.update()
 e.camera.instance.aspect=.46;e.sizes.width=390;e.intro.fitCamera();assert(Math.abs(e.intro.elapsed-4.8)<1e-9)
 e.intro.onKey({key:'Escape'});assert(e.ready)
 const reduced=fixture();motion.matches=true;reduced.intro.start();assert(reduced.ready&&reduced.intro.done);motion.matches=false
-console.log('Flight: continuous route, acceleration/braking, 3 viewports, pause, resize, Escape, reduced motion, exact home handoff and disposal passed.')
+const warmup=fixture()
+const world=warmup.world
+let reveal=0, skyVisible=false, frames=0
+world.nebula.setReveal=value=>{reveal=value}
+world.milkyWay={update(){skyVisible=reveal>0}}
+world.stars.setReveal=value=>{world.stars.points.visible=value>0}
+world.passingStars={group:{visible:false}}
+warmup.postProcessing={update(){
+ assert(skyVisible&&world.planetCore.group.visible&&world.stars.points.visible)
+ assert(world.passingStars.group.visible)
+ frames++
+}}
+warmup.intro.prepareHomeFrame()
+assert.equal(frames,2)
+assert(!skyVisible&&!world.planetCore.group.visible&&!world.stars.points.visible)
+assert(!world.passingStars.group.visible)
+assert(!warmup.intro.active&&!warmup.ready,'HOME warmup does not start the experience')
+console.log('Flight: 180-degree orbit, continuous route, 3 viewports, pause, resize, Escape, reduced motion, HOME warmup, exact handoff and disposal passed.')
 

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 export const FLIGHT_DURATION = 21.5
 export const ORBIT_START = 3
 export const ORBIT_END = 8
+export const ARRIVAL_START = 17
 export const TATOOINE_PLACEMENT = ['Tatooine', 5, -16, -3, 8, 330, 5.5]
 const [, , desktopX, mobileX, planetY, planetZ, planetRadius] = TATOOINE_PLACEMENT
 const EXIT_END = 10.5
@@ -62,6 +63,6 @@ export function flightPose(time, homeDistance, position, rotation, aspect = 1.6,
   return {
     rush: ease(t, EXIT_END, 14) * (1 - ease(t, 16, FLIGHT_DURATION - 0.4)),
     fade: ease(t, 0, 0.7) * (1 - ease(t, 18.5, FLIGHT_DURATION - 0.4)),
-    arrival: ease(t, 17, FLIGHT_DURATION),
+    arrival: ease(t, ARRIVAL_START, FLIGHT_DURATION),
   }
 }

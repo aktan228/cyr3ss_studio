@@ -1,7 +1,7 @@
 import { LoadingManager } from 'three'
 
 export default class ArrivalLoader {
-  constructor(onReady) {
+  constructor(onReady, prepareScene) {
     this.root = document.querySelector('#arrival-loader')
     this.status = this.root.querySelector('.arrival-status')
     this.number = this.root.querySelector('.arrival-number')
@@ -13,6 +13,7 @@ export default class ArrivalLoader {
     this.finished = false
     this.failed = false
     this.onReady = onReady
+    this.prepareScene = prepareScene
     this.manager = new LoadingManager()
     this.manager.onProgress = (_url, loaded, total) => {
       this.target = Math.max(this.target, Math.min(94, loaded / total * 94))
@@ -42,10 +43,17 @@ export default class ArrivalLoader {
     if (this.failed || this.finished) return
     this.finished = true
     clearTimeout(this.timeout)
-    // Render the first scene frame behind the opaque overlay before revealing it.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!this.failed) this.target = 100
-    }))
+    requestAnimationFrame(() => {
+      if (this.failed) return
+      try {
+        this.prepareScene?.()
+      } catch (error) {
+        console.warn('Unable to prepare the first HOME frame:', error)
+      }
+      requestAnimationFrame(() => {
+        if (!this.failed) this.target = 100
+      })
+    })
   }
 
   reveal() {
