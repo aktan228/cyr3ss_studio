@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, ORBIT_START, ORBIT_END, ARRIVAL_START } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START } from './FlightPath.js'
 
 export default class EclipseIntro {
   constructor(experience) {
@@ -55,7 +55,7 @@ export default class EclipseIntro {
     world.stars.setReveal(1)
     world.passingStars.group.visible = true
     try {
-      for (const time of [ARRIVAL_START + 0.1, FLIGHT_DURATION]) {
+      for (const time of [BACKDROP_REVEAL_START + 0.1, FLIGHT_DURATION]) {
         this.setFlightCamera(time)
         postProcessing.update()
       }
@@ -83,13 +83,12 @@ export default class EclipseIntro {
 
   setFlightCamera(time) {
     const { camera } = this.experience
-    const pose = flightPose(time, camera.distance, this.position, this.rotation,
-      camera.instance.aspect, this.experience.sizes.width < 768)
+    const pose = flightPose(time, camera.distance, this.position, this.rotation)
     camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
     this.turn.setFromEuler(this.rotation)
     camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
     camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * 7
+    const fov = Config.camera.fov + pose.rush * 21
     if (camera.instance.fov !== fov) {
       camera.instance.fov=fov
       camera.instance.updateProjectionMatrix()
@@ -110,11 +109,11 @@ export default class EclipseIntro {
     world.stars.setReveal(light*(0.45+pose.arrival*0.55))
     // Keep the distant sky around the viewer while crossing the star shell.
     world.stars.points.position.copy(camera.instance.position).multiplyScalar(1-pose.arrival)
-    world.nebula.setReveal(pose.arrival)
+    world.nebula.setReveal(THREE.MathUtils.smoothstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION))
     this.scenery.update(time,pose.rush,pose.fade)
     this.experience.renderer.instance.setClearColor(Config.colors.bg)
-    const stage = time < ORBIT_START ? 'drift' : time <= ORBIT_END ? 'orbit'
-      : time < ARRIVAL_START ? 'acceleration' : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
+    const stage = time < 2 ? 'drift' : time < 7.5 ? 'acceleration'
+      : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
     if (document.body.dataset.intro !== stage) document.body.dataset.intro = stage
   }
 

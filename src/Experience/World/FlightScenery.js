@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
-import { TATOOINE_PLACEMENT } from './FlightPath.js'
 
 export const INTRO_PLANET_PLACEMENTS = [
-  TATOOINE_PLACEMENT,
+  ['Tatooine', 5, -16, -3, 8, 330, 5.5],
   ['Mercury', 6, 28, 8, -12, 245, 5],
   ['Commerce', 7, -22, -7, 10, 145, 5],
   ['Ice Planet Blink', 8, 24, 8, -8, 90, 4],
@@ -181,7 +180,7 @@ export default class FlightScenery {
   }
 
   update(time, rush, fade) {
-    this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,17,20.5))
+    this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time,7.5,10))
     this.starMaterial.opacity = fade*0.65
     this.planets.forEach((planet,i) => {
       planet.rotation.y=time*(0.025+i*0.01)
