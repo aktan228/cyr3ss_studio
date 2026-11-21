@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { applyIntroSurface, atmosphereMaterial } from './IntroSurface.js'
+import { applyIntroSurface, applyBeltShadow, atmosphereMaterial } from './IntroSurface.js'
 import { BACKDROP_REVEAL_START, FLIGHT_DURATION } from './FlightPath.js'
 
 export const INTRO_PLANET_PLACEMENTS = [
@@ -16,6 +16,8 @@ export default class FlightScenery {
     this.root = new THREE.Group()
     this.root.name = 'Intro flight / world anchored scenery'
     this.root.quaternion.copy(experience.camera.homeQuaternion)
+    this.sunDirection = new THREE.Vector3(-1, 0.19, 0.10).normalize().applyQuaternion(this.root.quaternion)
+    this.beltCenter = new THREE.Vector3()
     this.root.visible = false
     experience.scene.add(this.root)
     this.resources = new Set()
@@ -71,6 +73,9 @@ export default class FlightScenery {
         planet.userData.introX = [desktopX, mobileX]
         planet.position.set(mobile ? mobileX : desktopX, y, z)
         planet.scale.setScalar(radius)
+        if (name === 'Mercury') planet.traverse(node => {
+          if (node.isMesh) applyIntroSurface(node.material, { planet: true, sunDirection: this.sunDirection })
+        })
         this.planets.push(planet)
         this.root.add(planet)
       })
@@ -85,7 +90,7 @@ export default class FlightScenery {
   installAssets(meshes, manifest, mobile) {
     meshes.forEach((mesh, i) => {
       this.trackMesh(mesh)
-      applyIntroSurface(mesh.material, { planet: i === 3 })
+      applyIntroSurface(mesh.material, { planet: i === 3, sunDirection: i === 3 ? this.sunDirection : undefined })
     })
     this.createRocks(meshes.slice(0, 3), mobile ? 32 : 60)
     this.createBeltPlanet(meshes[3], meshes[4], manifest.belt, mobile)
@@ -129,6 +134,7 @@ export default class FlightScenery {
     this.planetSurface = new THREE.Mesh(planetMesh.geometry, planetMesh.material)
     this.beltPlanet.add(this.planetSurface)
     const count = Math.min(matrices.length, mobile ? 100 : 200)
+    applyBeltShadow(rockMesh.material, this.sunDirection, this.beltCenter, this.beltPlanet.scale.x)
     const belt = new THREE.InstancedMesh(rockMesh.geometry, rockMesh.material, count)
     belt.name = 'Original particle belt / instanced'
     for (let i = 0; i < count; i++) {
@@ -139,11 +145,12 @@ export default class FlightScenery {
     belt.computeBoundingSphere()
     this.own(belt)
     this.beltPlanet.add(belt)
-    const atmosphere = new THREE.Mesh(planetMesh.geometry, this.own(atmosphereMaterial()))
+    const atmosphere = new THREE.Mesh(planetMesh.geometry, this.own(atmosphereMaterial(this.sunDirection)))
     atmosphere.scale.setScalar(1.035)
     atmosphere.name = 'Cold atmospheric limb'
     this.beltPlanet.add(atmosphere)
     this.root.add(this.beltPlanet)
+    this.beltPlanet.getWorldPosition(this.beltCenter)
     this.belt = belt
   }
 
@@ -189,6 +196,7 @@ export default class FlightScenery {
     })
     if (this.beltPlanet) {
       this.beltPlanet.position.x = this.experience.sizes.width < 768 ? -14 : -36
+      this.beltPlanet.getWorldPosition(this.beltCenter)
       this.belt.rotation.y = time * 0.012
       this.planetSurface.rotation.y = time * 0.035
     }

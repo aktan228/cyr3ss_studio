@@ -66,6 +66,16 @@ for (const width of [1440, 390]) {
   scenery.belt.getMatrixAt(0, first)
   assert(first.elements.every((v,i) => Math.abs(v-manifest.belt[0][i]) < 1e-5))
   assert(prototypes.every(mesh => mesh.material.metalness === 0))
+  scenery.root.updateMatrixWorld(true)
+  const fromPlanet = new THREE.Vector3()
+  let shadowed = 0
+  for (let i = 0; i < scenery.belt.count; i++) {
+    scenery.belt.getMatrixAt(i, first)
+    fromPlanet.setFromMatrixPosition(first).applyMatrix4(scenery.belt.matrixWorld).sub(scenery.beltCenter)
+    const alongSun = fromPlanet.dot(scenery.sunDirection)
+    if (alongSun < -1 && fromPlanet.addScaledVector(scenery.sunDirection, -alongSun).length() < 2.5) shadowed++
+  }
+  assert(shadowed > 0 && shadowed < scenery.belt.count / 4, 'planet shadow reaches a limited section of the belt')
   // Camera must never enter an asteroid or the imported planet during the flight.
   const position = new THREE.Vector3(), rotation = new THREE.Euler(), matrix = new THREE.Matrix4()
   const sphere = new THREE.Sphere(), center = new THREE.Vector3()
