@@ -28,19 +28,23 @@ for(let t=0;t<FLIGHT_DURATION;t+=1/120){
  previous=position.z
 }
 function sample(t){const p=new THREE.Vector3();flightPose(t,6,p,rotation);return p}
-assert(sample(1.4).x>8&&sample(3.4).x< -8&&sample(5.7).x>8&&sample(7.9).x< -7,
- 'the camera weaves smoothly across the route')
-assert.equal(sample(10).x,0,'the camera returns to the centerline before HOME')
+assert.equal(sample(1.4).x,0,'the camera skips targeting Tatooine')
+for(const [time,planetZ,direction] of [[3.8,245,1],[6,145,-1],[8,90,1],[9.5,50,-1]]) {
+ const point=sample(time)
+ assert(point.z>planetZ+15&&point.x*direction>10,'the route banks away before reaching each planet')
+ assert(rotation.y*direction<0,'the camera is looking toward the planet at the turn')
+}
+assert.equal(sample(11).x,0,'the camera returns to the centerline before HOME')
 function velocity(t){return sample(t+.001).sub(sample(t-.001)).multiplyScalar(500)}
 assert(velocity(5).length()>velocity(3).length()&&velocity(3).length()>velocity(1).length(),'progressive acceleration')
-assert(velocity(9).length()<velocity(7).length(),'brake near home')
-for(const t of [2,4.5,7,9]) {
+assert(velocity(12).length()<velocity(8).length(),'brake near home')
+for(const t of [1.8,3.8,6,8,9.5,10.8]) {
  assert(velocity(t-.001).distanceTo(velocity(t+.001))<.2,'continuous velocity at joins')
 }
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro
  intro.start()
- for(let frame=0;frame<Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
+ for(let frame=0;frame<=Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
  assert.equal(e.camera.instance.fov,45)
  assert(e.camera.instance.position.distanceTo(new THREE.Vector3(0,0,e.camera.distance).applyQuaternion(e.camera.homeQuaternion))<1e-9,'exact home handoff')
