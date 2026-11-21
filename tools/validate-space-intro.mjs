@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION,ORBIT_START,ORBIT_END,TATOOINE_PLACEMENT} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -21,20 +21,32 @@ function fixture(aspect=1.6) {
 }
 const position=new THREE.Vector3(),rotation=new THREE.Euler()
 let previous=Infinity
-for(let t=0;t<11;t+=1/120){
+for(let t=0;t<FLIGHT_DURATION;t+=1/120){
  flightPose(t,6,position,rotation)
- assert(position.z<=previous+1e-9,'always travel forward')
+ assert(position.z<=previous+1e-9,'orbit and cruise advance toward HOME')
  assert([...position.toArray(),...rotation.toArray().slice(0,3)].every(Number.isFinite))
  previous=position.z
 }
-function speed(t){const a=new THREE.Vector3(),b=new THREE.Vector3();flightPose(t-.001,6,a,rotation);flightPose(t+.001,6,b,rotation);return (a.z-b.z)/.002}
-assert(speed(5)>speed(3)&&speed(3)>speed(1),'progressive acceleration')
-assert(speed(9)<speed(7),'brake near home')
-for(const t of [2,4.5,7,9]) assert(Math.abs(speed(t-.001)-speed(t+.001))<.2,'continuous velocity at joins')
+function sample(t){const p=new THREE.Vector3();flightPose(t,6,p,rotation);return p}
+function velocity(t){return sample(t+.001).sub(sample(t-.001)).multiplyScalar(500)}
+assert(velocity(13).length()>velocity(10.5).length(),'accelerate after the orbit')
+assert(velocity(20.5).length()<velocity(17).length(),'brake near home')
+for(const t of [ORBIT_START,ORBIT_END,10.5,13,17,19]) {
+ assert(velocity(t-.001).distanceTo(velocity(t+.001))<.2,'continuous velocity at joins')
+}
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro
  intro.start()
- for(let frame=0;frame<688;frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
+ const center = new THREE.Vector3(TATOOINE_PLACEMENT[aspect<1?3:2],TATOOINE_PLACEMENT[4],TATOOINE_PLACEMENT[5])
+ const offsets = [ORBIT_START,(ORBIT_START+ORBIT_END)/2,ORBIT_END].map(t => {
+   flightPose(t,e.camera.distance,position,rotation,aspect,aspect<1)
+   const direction = new THREE.Vector3(0,0,-1).applyEuler(rotation)
+   assert(direction.distanceTo(center.clone().sub(position).normalize())<1e-9,'camera watches the planet')
+   return position.clone().sub(center).setY(0)
+ })
+ assert(Math.abs(offsets[0].angleTo(offsets[2])-Math.PI)<1e-7,'180-degree orbit')
+ assert(Math.abs(offsets[0].angleTo(offsets[1])-Math.PI/2)<1e-7,'passes the planet flank')
+ for(let frame=0;frame<Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
  assert.equal(e.camera.instance.fov,45)
  assert(e.camera.instance.position.distanceTo(new THREE.Vector3(0,0,e.camera.distance).applyQuaternion(e.camera.homeQuaternion))<1e-9,'exact home handoff')

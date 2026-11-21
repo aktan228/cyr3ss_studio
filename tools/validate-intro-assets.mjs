@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import * as THREE from 'three'
 import FlightScenery from '../src/Experience/World/FlightScenery.js'
-import { flightPose } from '../src/Experience/World/FlightPath.js'
+import { flightPose, FLIGHT_DURATION } from '../src/Experience/World/FlightPath.js'
 
 const root = new URL('../public/models/intro/', import.meta.url)
 const manifest = JSON.parse(await readFile(new URL('manifest.json', root)))
@@ -70,8 +70,8 @@ for (const width of [1440, 390]) {
   const position = new THREE.Vector3(), rotation = new THREE.Euler(), matrix = new THREE.Matrix4()
   const sphere = new THREE.Sphere(), center = new THREE.Vector3()
   let clearance = Infinity
-  for (let time = 0; time <= 11; time += .04) {
-    const pose = flightPose(time, 6, position, rotation)
+  for (let time = 0; time <= FLIGHT_DURATION; time += .04) {
+    const pose = flightPose(time, width < 768 ? 14 : 6, position, rotation, width < 768 ? 390 / 844 : 1.6, width < 768)
     scenery.update(time, pose.rush, pose.fade)
     scenery.root.updateMatrixWorld(true)
     for (const field of [...scenery.rocks, scenery.belt]) {

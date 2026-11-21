@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as THREE from 'three'
 import { INTRO_PLANET_PLACEMENTS } from '../src/Experience/World/FlightScenery.js'
-import { flightPose } from '../src/Experience/World/FlightPath.js'
+import { flightPose, FLIGHT_DURATION } from '../src/Experience/World/FlightPath.js'
 assert.equal(INTRO_PLANET_PLACEMENTS[0][0], 'Tatooine')
 assert.ok(INTRO_PLANET_PLACEMENTS.every((p,i,a) => !i || p[5] < a[i-1][5]), 'planets follow flight direction')
 assert.deepEqual(INTRO_PLANET_PLACEMENTS[1], ['Mercury', 6, 28, 8, -12, 245, 5])
@@ -21,9 +21,9 @@ for (const mobile of [false,true]) {
   let clearance=Infinity
   for(const [, ,desktopX,mobileX,y,z,radius] of INTRO_PLANET_PLACEMENTS) {
     const center=new THREE.Vector3(mobile?mobileX:desktopX,y,z)
-    for(let t=0;t<=11;t+=.01) {
+    for(let t=0;t<=FLIGHT_DURATION;t+=.01) {
       const position=new THREE.Vector3(),rotation=new THREE.Euler()
-      flightPose(t,mobile?14:6,position,rotation)
+      flightPose(t,mobile?14:6,position,rotation,mobile?390/844:1.6,mobile)
       clearance=Math.min(clearance,position.distanceTo(center)-radius)
     }
   }
