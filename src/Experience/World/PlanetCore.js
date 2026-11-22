@@ -3,10 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
 import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
-import CrackingShell, { SHARD_HANDOFF_START, shardHandoff } from './CrackingShell.js'
-import { shardRouteReveal } from './JourneyWarp.js'
-import { createFractureUniforms, applyFractureMotion, fracturePhases, assignShardTargets } from './FractureMotion.js'
-import { createHomeSign } from './HomeSign.js'
+import { createFractureUniforms, applyFractureMotion, fracturePhases, assignBurstExits } from './FractureMotion.js'
+import { createFloatingGlyph, createHomeSign } from './HomeSign.js'
 import PlanetBurst from './PlanetBurst.js'
 
 export default class PlanetCore {
@@ -28,6 +26,7 @@ export default class PlanetCore {
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
     this.interiorHeat = { value: 0.31 }
+    this.remainderOpacity = { value: 1 }
     this.fractureProgress = 0
     new GLTFLoader(this.experience.loadingManager).load('/models/planet-runtime.glb', gltf => {
       this.model = gltf.scene
@@ -106,26 +105,18 @@ export default class PlanetCore {
       this.setReveal(this.reveal)
     }, undefined, error => { console.error('Unable to load assets/planet.blend export:', error) })
     const mobile = this.experience.sizes.width < 768
-    new GLTFLoader(this.experience.loadingManager).load(`/models/planet-cracking-shell${mobile ? '-mobile' : ''}.glb`, gltf => {
-      this.crackingAsset = gltf.scene
-      if (this.destroyed) {
-        this.crackingAsset.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose() } })
-        return
-      }
-      this.prepareFractures()
-    }, undefined, error => { console.error('Unable to load cracking shell:', error) })
-    new GLTFLoader(this.experience.loadingManager).load(`/models/planet-eroding-shards${mobile ? '-mobile' : ''}.glb`, gltf => {
+    new GLTFLoader(this.experience.loadingManager).load(`/models/planet-route-shards${mobile ? '-mobile' : ''}.glb?v=massive-shards`, gltf => {
       this.fractureAsset = gltf.scene
       if (this.destroyed) {
         this.fractureAsset.traverse(mesh => { if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose() } })
         return
       }
       this.prepareFractures()
-    }, undefined, error => { console.error('Unable to load crack-guided fragments:', error) })
+    }, undefined, error => { console.error('Unable to load C3 fragments:', error) })
   }
 
   prepareFractures() {
-    if (!this.body || !this.fractureAsset || !this.crackingAsset || this.fracturesReady) return
+    if (!this.body || !this.fractureAsset || this.fracturesReady) return
     const source = this.body.material
     const crust = source.clone()
     // Share the baked exterior while keeping the original fragment emission.
@@ -136,86 +127,138 @@ export default class PlanetCore {
     interior.userData.revealEmission = 0
     applyRockSurface(interior, { glow: true, heat: this.interiorHeat })
     applyFractureMotion(interior, this.fractureUniforms)
-    this.materials.add(crust)
-    this.materials.add(interior)
+    const remainder = source.clone()
+    remainder.onBeforeCompile = shader => {
+      source.onBeforeCompile.call(remainder, shader)
+      shader.uniforms.uRemainderOpacity = this.remainderOpacity
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRemainderOpacity;')
+        .replace('#include <clipping_planes_fragment>', `
+          #include <clipping_planes_fragment>
+          float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (noise >= uRemainderOpacity) discard;
+        `)
+    }
+    remainder.customProgramCacheKey = () => 'planet-crust-dispersal-v1'
+    for (const material of [crust, interior, remainder]) this.materials.add(material)
     this.fractureAsset.traverse(mesh => {
       if (!mesh.isMesh) return
-      const attributes = { fractureCenter: '_fracture_center', fractureAxis: '_fracture_axis', fractureParams: '_fracture_params', asteroidPosition: '_asteroid_position', asteroidNormal: '_asteroid_normal' }
+      const { name } = mesh.material
+      mesh.material.dispose()
+      if (name.includes('Remainder')) {
+        mesh.material = remainder
+        this.remainderMesh = mesh
+        return
+      }
+      const attributes = { fractureCenter: '_fracture_center', fractureAxis: '_fracture_axis', fractureParams: '_fracture_params' }
       for (const [target, source] of Object.entries(attributes)) {
         const attribute = mesh.geometry.getAttribute(source)
         if (!attribute) throw new Error(`Missing fracture attribute: ${source}`)
         mesh.geometry.setAttribute(target, attribute)
         mesh.geometry.deleteAttribute(source)
       }
-      const cut = mesh.material.name.includes('Interior')
-      mesh.material.dispose()
+      const cut = name.includes('Interior')
       mesh.material = cut ? interior : crust
       if (cut) this.cutGeometry = mesh.geometry
       mesh.frustumCulled = false
     })
+    this.fractureAsset.quaternion.copy(this.body.quaternion)
     this.model.add(this.fractureAsset)
     this.shardCenters = []
+    this.shardFrames = []
+    this.shardSigns = []
     const ids = this.cutGeometry.getAttribute('fractureParams')
     const centers = this.cutGeometry.getAttribute('fractureCenter')
+    const views = this.cutGeometry.getAttribute('_fracture_view')
+    const ups = this.cutGeometry.getAttribute('_fracture_up')
+    const axes = this.cutGeometry.getAttribute('fractureAxis')
+    const anchors = this.cutGeometry.getAttribute('_fracture_sign')
     for (let i = 0; i < ids.count && this.shardCenters.filter(Boolean).length < 3; i++) {
       const id = Math.round(ids.getZ(i))
-      if (!this.shardCenters[id]) this.shardCenters[id] = new THREE.Vector3().fromBufferAttribute(centers, i)
+      if (this.shardCenters[id]) continue
+      this.shardCenters[id] = new THREE.Vector3().fromBufferAttribute(centers, i)
+      const view = new THREE.Vector3().fromBufferAttribute(views, i)
+      const up = new THREE.Vector3().fromBufferAttribute(ups, i)
+      const frame = new THREE.Matrix4().lookAt(view, new THREE.Vector3(), up)
+      this.shardFrames[id] = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
+      if (id > 0) {
+        const anchor = new THREE.Vector3().fromBufferAttribute(anchors, i)
+        const axis = new THREE.Vector3().fromBufferAttribute(axes, i)
+        this.addShardSign(id, this.shardCenters[id], axis, frame, anchor)
+      }
     }
-    this.crackingShell = new CrackingShell(this.crackingAsset, source)
-    this.model.add(this.crackingAsset)
-    this.crackingShell.materials.forEach(material => this.materials.add(material))
+    const openingOrigin = this.fractureUniforms.uOpeningOrigin.value
+    for (const center of this.shardCenters) openingOrigin.addScaledVector(center, 1 / this.shardCenters.length)
     this.fracturesReady = true
     this.setFracture(this.fractureProgress)
     this.setReveal(this.reveal)
   }
 
-  setFlightAxis(worldDirection) {
-    this.model.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
-    this.fractureUniforms.uFlightAxis.value.copy(worldDirection).transformDirection(inverse)
+  addShardSign(id, center, axis, frame, anchor) {
+    const { mesh } = createFloatingGlyph(id - 1)
+    mesh.name = id === 1 ? 'Floating C' : 'Floating 3'
+    mesh.position.set(0, 0, 0)
+    mesh.geometry.scale(0.30, 0.30, 0.30).applyMatrix4(frame).translate(anchor.x, anchor.y, anchor.z)
+    // Feed the glyph through the very same rigid transform as its fragment.
+    const parameters = {
+      fractureCenter: center.toArray(),
+      fractureAxis: axis.toArray(),
+      fractureParams: [0, 0, id],
+    }
+    const vertexCount = mesh.geometry.getAttribute('position').count
+    for (const [name, value] of Object.entries(parameters)) {
+      const attribute = new THREE.Float32BufferAttribute(new Float32Array(vertexCount * 3), 3)
+      for (let i = 0; i < vertexCount; i++) attribute.setXYZ(i, ...value)
+      mesh.geometry.setAttribute(name, attribute)
+    }
+    for (const material of mesh.material) applyFractureMotion(material, this.fractureUniforms)
+    mesh.frustumCulled = false
+    this.shardSigns.push(mesh)
+    this.fractureAsset.add(mesh)
   }
 
-  setShardTargets(worldCenters) {
-    this.model.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
-    const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
-    const assigned = assignShardTargets(this.shardCenters, targets)
-    this.shardRouteOrder = assigned.map(target => targets.indexOf(target))
-    this.fractureUniforms.uGuideShard.value = this.shardRouteOrder.indexOf(0)
-    assigned.forEach((center, index) => this.fractureUniforms.uShardTargets.value[index].copy(center))
-  }
-
-  setJourneyVisibility(progress) {
-    const order = this.shardRouteOrder ?? [0, 1, 2]
-    this.fractureUniforms.uShardVisibility.value.set(...order.map(visit => shardRouteReveal(progress, visit)))
-    this.fractureUniforms.uGuideStrength.value = THREE.MathUtils.smoothstep(progress, .28, .305)
-      * (1 - THREE.MathUtils.smootherstep(progress, .40, .49))
-  }
-
-  setBurstTargets(worldCenters) {
-    this.model.updateWorldMatrix(true, false)
-    const inverse = new THREE.Matrix4().copy(this.model.matrixWorld).invert()
-    const targets = worldCenters.map(center => center.clone().applyMatrix4(inverse))
-    assignShardTargets(this.shardCenters, targets).forEach((center, index) => this.fractureUniforms.uBurstTargets.value[index].copy(center))
+  setShardRoute(worldCenters, worldViews, worldExits, worldUp) {
+    this.fractureAsset.updateWorldMatrix(true, false)
+    const inverse = new THREE.Matrix4().copy(this.fractureAsset.matrixWorld).invert()
+    const targets = this.fractureUniforms.uShardTargets.value
+    const turns = this.fractureUniforms.uShardTurns.value
+    const up = worldUp.clone().transformDirection(inverse)
+    const origin = new THREE.Vector3()
+    worldCenters.forEach((center, index) => targets[index].copy(center).applyMatrix4(inverse))
+    worldViews.forEach((view, index) => {
+      const localView = view.clone().transformDirection(inverse)
+      const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(localView, origin, up))
+        .multiply(this.shardFrames[index])
+      const length = Math.hypot(rotation.x, rotation.y, rotation.z)
+      const angle = (rotation.w < 0 ? -2 : 2) * Math.atan2(length, Math.abs(rotation.w))
+      if (length < 1e-6) turns[index].set(0, 1, 0, 0)
+      else turns[index].set(rotation.x / length, rotation.y / length, rotation.z / length, angle)
+    })
+    const exits = worldExits.map(exit => exit.clone().applyMatrix4(inverse))
+    assignBurstExits(this.shardCenters, exits, targets).forEach((exit, index) =>
+      this.fractureUniforms.uBurstTargets.value[index].copy(exit))
   }
 
   setFracture(progress) {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
     const phases = fracturePhases(this.fractureProgress)
+    this.fractureUniforms.uFissure.value = phases.fissure
     this.fractureUniforms.uBreak.value = phases.separation
     this.interiorHeat.value = 0.31 + 0.69 * THREE.MathUtils.smoothstep(this.fractureProgress, 0.69, 0.9)
-    this.fractureUniforms.uShardHandoff.value = shardHandoff(this.fractureProgress)
+    this.remainderOpacity.value = 1 - THREE.MathUtils.smootherstep(this.fractureProgress, 0.415, 0.52)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
     this.fractureUniforms.uSpin.value = phases.spin
     this.fractureUniforms.uArrange.value = phases.arrangement
-    const erosion = phases.erosion
-    this.fractureUniforms.uErode.value = erosion
-    this.crackingShell?.setProgress(this.fractureProgress)
     this.burst.setProgress(this.fractureProgress, this.motionPreference.matches)
     if (!this.fracturesReady) return
     this.body.visible = this.fractureProgress === 0
-    this.fractureAsset.visible = this.fractureProgress > SHARD_HANDOFF_START
+    this.fractureAsset.visible = !this.body.visible
+    this.remainderMesh.visible = this.remainderOpacity.value > 0
+    const signOpacity = THREE.MathUtils.smoothstep(this.fractureProgress, 0.75, 0.88)
+    for (const sign of this.shardSigns) {
+      sign.visible = signOpacity > 0
+      for (const material of sign.material) material.opacity = signOpacity
+    }
   }
 
   setReveal(progress) {
@@ -237,8 +280,7 @@ export default class PlanetCore {
     const dt = Math.min(this.experience.time.delta, 64) / 1000
     if (this.fractureProgress === 0) {
       this.body.rotation.y = (this.body.rotation.y + dt * 0.006) % (Math.PI * 2)
-      // Freeze the same orientation for the cracking shell when scroll starts.
-      if (this.crackingAsset) this.crackingAsset.rotation.copy(this.body.rotation)
+      this.fractureAsset?.quaternion.copy(this.body.quaternion)
     }
     if (this.fractureAsset?.visible) this.fractureUniforms.uIdleTime.value += dt
   }

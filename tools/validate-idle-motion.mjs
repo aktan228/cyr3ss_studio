@@ -8,14 +8,19 @@ const { default: Core } = await load('src/Experience/World/PlanetCore.js')
 const { createFractureUniforms, applyFractureMotion } = await load('src/Experience/World/FractureMotion.js')
 globalThis.document = { hidden: false }
 const core = {
-  body: new THREE.Mesh(), crackingAsset: new THREE.Group(), fractureAsset: { visible: false },
+  body: new THREE.Mesh(), fractureAsset: new THREE.Group(),
+  burst: { faceView() {} }, homeSign: { setDeparture() {} }, framingRadius: 1.65,
   motionPreference: { matches: false }, fractureProgress: 0,
-  experience: { ready: true, intro: { active: false }, time: { delta: 16 } },
+  experience: {
+    ready: true, intro: { active: false }, time: { delta: 16 },
+    camera: { instance: new THREE.PerspectiveCamera(), distance: 8 }, sizes: { pixelRatio: 1 },
+  },
   fractureUniforms: createFractureUniforms(),
 }
+core.fractureAsset.visible = false
 for (let i = 0; i < 100; i++) Core.prototype.update.call(core)
 assert.ok(core.body.rotation.y > 0)
-assert.deepEqual(core.crackingAsset.rotation.toArray(), core.body.rotation.toArray(), 'The shell and rotating planet must match')
+assert.ok(core.fractureAsset.quaternion.equals(core.body.quaternion), 'The fragments and rotating planet must match')
 const angle = core.body.rotation.y
 core.fractureProgress = 0.4
 for (let i = 0; i < 100; i++) Core.prototype.update.call(core)
@@ -33,14 +38,19 @@ core.motionPreference.matches = false; core.experience.time.delta = 10000; Core.
 assert.ok(core.fractureUniforms.uIdleTime.value - time <= 0.064001, 'A delayed frame must not cause a jump')
 // Route targets remain in model coordinates, independent of the planet spin.
 core.model = new THREE.Group(); core.model.position.set(2, 1, -3)
-core.model.add(core.body)
+core.model.add(core.body, core.fractureAsset)
 core.shardCenters = [new THREE.Vector3(0.3,0,0),new THREE.Vector3(0,0.3,0),new THREE.Vector3(0,0,0.3)]
 const worldTargets = [new THREE.Vector3(0,0,-30), new THREE.Vector3(18,0,-40),new THREE.Vector3(0,0,-60)]
-Core.prototype.setShardTargets.call(core, worldTargets)
+core.shardFrames = Array.from({ length: 3 }, () => new THREE.Quaternion())
+const up = new THREE.Vector3(0, 1, 0)
+const views = worldTargets.map(target => target.clone().normalize().negate())
+const exits = [new THREE.Vector3(10,0,0),new THREE.Vector3(-10,0,0),new THREE.Vector3(0,-10,0)]
+Core.prototype.setShardRoute.call(core, worldTargets, views, exits, up)
 const before = core.fractureUniforms.uShardTargets.value.map(v => v.clone())
-core.body.rotation.y += 1.1
-Core.prototype.setShardTargets.call(core, worldTargets)
-before.forEach((v,i) => assert.ok(v.distanceTo(core.fractureUniforms.uShardTargets.value[i]) < 1e-8))
+core.fractureAsset.rotation.y += 1.1
+Core.prototype.setShardRoute.call(core, worldTargets, views, exits, up)
+core.fractureUniforms.uShardTargets.value.forEach((v,i) =>
+  assert.ok(v.distanceTo(before[i]) > .1 && core.fractureAsset.localToWorld(v.clone()).distanceTo(worldTargets[i]) < 1e-8))
 const material = new THREE.MeshStandardMaterial()
 applyFractureMotion(material, core.fractureUniforms)
 const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }

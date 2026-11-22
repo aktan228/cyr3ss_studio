@@ -5,13 +5,6 @@ export function warpRush(progress, reduced = false) {
     * (1 - THREE.MathUtils.smootherstep(progress, .39, .48))
 }
 
-// Reveal stationary arrivals, not the hidden assembly of a group in the distance.
-export function shardRouteReveal(progress, visit) {
-  if (progress <= .26) return 1
-  const range = [[.40, .47], [.52, .62], [.70, .77]][visit]
-  return THREE.MathUtils.smootherstep(progress, ...range)
-}
-
 export default class JourneyWarp {
   constructor(experience) {
     this.root = new THREE.Group()

@@ -5,8 +5,9 @@ export const smooth = (p, a, b) => THREE.MathUtils.smoothstep(p, a, b)
 export const VISIT_STOPS = [0, 0.5, 0.7, 0.8, 1]
 export const PATH_STOPS = [0, 0.26, 0.5, 0.7, 0.8, 1]
 
-export function arrivalDistance(camera) {
-  return Math.max(4.4, 1.5 / (Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
+export function arrivalDistance(camera, targetIndex = 3) {
+  const framingRadius = targetIndex < 3 ? 1.68 : 1.5
+  return Math.max(4.4, framingRadius / (Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
 }
 
 export function arrivalDirection(index,approach,up) {
@@ -40,8 +41,8 @@ export function createJourneyPath(camera) {
     side.clone().multiplyScalar(extent).addScaledVector(up, extent * 0.35),
     up.clone().multiplyScalar(-extent),
   ]
-  const distance = arrivalDistance(camera)
-  const positions = [start, start.clone(), ...targets.map((target, index) => target.clone().addScaledVector(arrivalDirection(index,approachDirections[index],up), distance))]
+  const positions = [start, start.clone(), ...targets.map((target, index) => target.clone()
+    .addScaledVector(arrivalDirection(index, approachDirections[index], up), arrivalDistance(camera, index)))]
   const focuses = [new THREE.Vector3(), new THREE.Vector3(), ...targets.map(target => target.clone())]
   return { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
 }

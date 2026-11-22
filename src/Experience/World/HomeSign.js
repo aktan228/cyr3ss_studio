@@ -28,6 +28,27 @@ const glyphs = [
   ],
 ]
 
+export function createFloatingGlyph(index) {
+  const geometry = new THREE.ExtrudeGeometry(traceGlyph(glyphs[index]), {
+    depth: 0.10, bevelEnabled: true, bevelSegments: 5, bevelSize: 0.015, bevelThickness: 0.018,
+    steps: 1, curveSegments: 40,
+  })
+  const metal = (color, emissiveIntensity, roughness) => new THREE.MeshStandardMaterial({
+    color, metalness: 0.45, roughness, emissive: color, emissiveIntensity, transparent: true,
+  })
+  const colors = [[0xf4f8ff, 0x7d8fa6], [0x084afa, 0x102da5]]
+  const [face, sides] = colors[index]
+  geometry.computeBoundingBox()
+  const restPosition = geometry.boundingBox.getCenter(new THREE.Vector3())
+  geometry.translate(-restPosition.x, -restPosition.y, -restPosition.z)
+  const mesh = new THREE.Mesh(geometry, [
+    metal(face, index ? 0.74 : 0.48, 0.36),
+    metal(sides, 0.2, 0.48),
+  ])
+  mesh.position.copy(restPosition)
+  return { mesh, restPosition }
+}
+
 export function createHomeSign(homeQuaternion, radius) {
   const group = new THREE.Group()
   group.name = 'C3 floating metal sign'
@@ -39,27 +60,12 @@ export function createHomeSign(homeQuaternion, radius) {
   const geometries = []
   const materials = []
   const letters = []
-  const metal = (color, emissiveIntensity, roughness) => new THREE.MeshStandardMaterial({
-    color, metalness: 0.45, roughness, emissive: color, emissiveIntensity, transparent: true,
-  })
-
-  const colors = [[0xf4f8ff, 0x7d8fa6], [0x084afa, 0x102da5]]
-  glyphs.forEach((commands, i) => {
-    const geometry = new THREE.ExtrudeGeometry(traceGlyph(commands), {
-      depth: 0.10, bevelEnabled: true, bevelSegments: 5, bevelSize: 0.015, bevelThickness: 0.018,
-      steps: 1, curveSegments: 40,
-    })
-    const face = metal(colors[i][0], i ? 0.74 : 0.48, 0.36)
-    const sides = metal(colors[i][1], 0.2, 0.48)
-    geometries.push(geometry)
-    materials.push(face, sides)
-    // Move the local origin into the glyph so each letter tumbles around itself.
-    geometry.computeBoundingBox()
-    const restPosition = geometry.boundingBox.getCenter(new THREE.Vector3())
-    geometry.translate(-restPosition.x, -restPosition.y, -restPosition.z)
-    const mesh = new THREE.Mesh(geometry, [face, sides])
-    mesh.position.copy(restPosition)
-    letters.push({ mesh, restPosition })
+  glyphs.forEach((_, index) => {
+    const letter = createFloatingGlyph(index)
+    const { mesh } = letter
+    geometries.push(mesh.geometry)
+    materials.push(...mesh.material)
+    letters.push(letter)
     group.add(mesh)
   })
   const originalEmission = materials.map(material => material.emissiveIntensity)

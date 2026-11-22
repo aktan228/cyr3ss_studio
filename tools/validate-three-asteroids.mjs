@@ -9,7 +9,7 @@ const load = file => import(pathToFileURL(path.join(root, file)).href)
 const THREE = await load('node_modules/three/build/three.module.js')
 const { createJourneyPath, journeyPose, VISIT_STOPS, arrivalDistance } = await load('src/Experience/JourneyPath.js')
 const { default: Navigation } = await load('src/Experience/SceneNavigation.js')
-const { applyFractureMotion, createFractureUniforms, fracturePhases, assignShardTargets } = await load('src/Experience/World/FractureMotion.js')
+const { applyFractureMotion, createFractureUniforms, fracturePhases, assignBurstExits, SHARD_OPEN_DISTANCE } = await load('src/Experience/World/FractureMotion.js')
 
 assert.deepEqual(VISIT_STOPS, [0, .5, .7, .8, 1], 'Only three asteroid stops precede Instagram')
 
@@ -39,7 +39,7 @@ function setup(aspect) {
   }
   camera.orbitQuaternion = camera.homeQuaternion.clone()
   camera.updateCameraTransform()
-  const core = { group: { visible: true }, fracture: 0, setFracture(p) { this.fracture = p }, setFlightAxis() {}, setBurstTargets(targets) { this.burstTargets = targets }, setShardTargets(targets) { this.targets = targets } }
+  const core = { group: { visible: true }, fracture: 0, setFracture(p) { this.fracture = p }, setShardRoute(targets, views, exits) { this.targets = targets; this.views = views; this.burstTargets = exits } }
   const experience = { ready: true, camera, canvas: element(), sizes: { width: aspect * 900, height: 900 }, time: { delta: 16 },
     world: { instagram: { setTarget(target) { this.target = target.clone() } }, planetCore: core, stars: { setReveal() {} }, nebula: { setReveal() {} } },
     intro: { fitCamera() { camera.updateCameraTransform() } },
@@ -141,7 +141,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.ok(position.toArray().every(Number.isFinite))
     if (index) {
       assert.ok(focus.distanceTo(route.targets[index - 1]) < 1e-8)
-      assert.ok(Math.abs(position.distanceTo(focus) - arrivalDistance(camera)) < 1e-8)
+      assert.ok(Math.abs(position.distanceTo(focus) - arrivalDistance(camera, index - 1)) < 1e-8)
     }
   }
   for (const progress of [0, 0.08, 0.16, 0.24, 0.26]) {
@@ -197,28 +197,38 @@ for (const aspect of [1440 / 900, 390 / 844]) {
 }
 
 for (const suffix of ['', '-mobile']) {
-  const filename = `planet-eroding-shards${suffix}`
+  const filename = `planet-route-shards${suffix}`
   const metadata = JSON.parse(fs.readFileSync(path.join(assetRoot, `${filename}.json`)))
   assert.equal(metadata.shards, 3)
   assert.equal(metadata.parts.length, 3)
   assert.equal(metadata.closedManifold, true)
-  assert.equal(metadata.asteroidMorph, true)
-  assert.ok(metadata.asteroidVolumes.every(volume => volume > 0))
+  assert.ok(metadata.volumes.every(volume => volume > 0))
   assert.ok(metadata.minVolume > 0)
-  assert.equal(metadata.parts.reduce((sum,p)=>sum+p.surfaceTriangles,0),metadata.sourceSurfaceTriangles,'all exterior triangles retained exactly once')
-  assert(metadata.surfaceShares.every((share,i)=>Math.abs(share-[.5,.3,.2][i])<.04),'asymmetric coverage')
-  assert(metadata.asteroidVolumes[0]/metadata.asteroidVolumes[2]>2.5,'visibly different rock sizes')
+  assert.equal(metadata.parts.reduce((sum, part) => sum + part.surfaceTriangles, metadata.remainderTriangles),
+    metadata.sourceSurfaceTriangles, 'The plates and dispersing crust exactly cover the original exterior')
+  assert.deepEqual(metadata.parts.map(part => part.glyph), ['', 'C', '3'])
+  assert(metadata.surfaceShares.slice(0, 3).every(share => share > .10 && share < .18),
+    'Each plate is a local patch of the original crust')
+  assert(metadata.parts.every(part => part.interiorRelief > metadata.radius * 0.45
+    && part.meanInteriorRelief > metadata.radius * 0.15
+    && part.thicknessRange[1] < metadata.radius * 1.03)
+    && metadata.volumes.every(volume => volume > metadata.radius ** 3 * .48),
+    'Every shard has a broad, convex mass of interior rock beneath its crust')
   const bytes = fs.readFileSync(path.join(assetRoot, `${filename}.glb`))
   assert.equal(bytes.toString('utf8', 0, 4), 'glTF')
   assert.equal(bytes.readUInt32LE(8), bytes.length)
   const jsonLength = bytes.readUInt32LE(12)
   const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength))
-  assert.equal(gltf.meshes[0].primitives.length, 2)
+  assert.equal(gltf.meshes[0].primitives.length, 3)
+  const plates = gltf.meshes[0].primitives.filter(primitive => !gltf.materials[primitive.material].name.includes('Remainder'))
+  const crust = plates.find(primitive => gltf.materials[primitive.material].name.includes('Outer'))
   const ids = new Set()
   const binaryOffset = 28 + jsonLength
-  for (const primitive of gltf.meshes[0].primitives) {
+  for (const primitive of plates) {
     assert.ok('_FRACTURE_CENTER' in primitive.attributes && '_FRACTURE_AXIS' in primitive.attributes)
-    assert.ok('_ASTEROID_POSITION' in primitive.attributes && '_ASTEROID_NORMAL' in primitive.attributes)
+    assert.ok('_FRACTURE_VIEW' in primitive.attributes && '_FRACTURE_UP' in primitive.attributes)
+    assert.ok(!('_ASTEROID_POSITION' in primitive.attributes) && !('_ASTEROID_NORMAL' in primitive.attributes),
+      'Each asset uses one permanent position and normal per vertex')
     const accessor = gltf.accessors[primitive.attributes._FRACTURE_PARAMS]
     const view = gltf.bufferViews[accessor.bufferView]
     assert.equal(accessor.componentType, 5126)
@@ -232,63 +242,77 @@ for (const suffix of ['', '-mobile']) {
     for (let i = 0; i < a.count; i++) for (let c = 0; c < 3; c++) result[i * 3 + c] = bytes.readFloatLE(offset + i * (v.byteStride || 12) + c * 4)
     return result
   }
-  let checked = 0
-  for (const primitive of gltf.meshes[0].primitives) {
+  const parts = metadata.parts.map(({ center: [x, y, z], radius }) =>
+    ({ center: new THREE.Vector3(x, z, -y), radius }))
+  for (const primitive of plates) {
     const attrs = primitive.attributes
-    const rock = readAttribute(attrs._ASTEROID_POSITION), centers = readAttribute(attrs._FRACTURE_CENTER), normals = readAttribute(attrs._ASTEROID_NORMAL)
-    for (let i = 0; i < rock.length; i += 3) {
-      const radius = Math.hypot(rock[i]-centers[i],rock[i+1]-centers[i+1],rock[i+2]-centers[i+2])
-      assert.ok(radius > 0.21 && radius < 0.56, 'Finished asteroids fit the varied compact silhouette budget')
-      const normalLength = Math.hypot(normals[i],normals[i+1],normals[i+2])
-      assert.ok(Math.abs(normalLength-1) < 0.001)
-      checked++
+    const positions = readAttribute(attrs.POSITION)
+    const fragmentIds = readAttribute(attrs._FRACTURE_PARAMS)
+    const views = readAttribute(attrs._FRACTURE_VIEW)
+    const primitiveIds = new Set()
+    for (let i = 0; i < positions.length; i += 3) {
+      const id = Math.round(fragmentIds[i+2])
+      primitiveIds.add(id)
+      const { center, radius } = parts[id]
+      assert(Math.hypot(positions[i]-center.x, positions[i+1]-center.y, positions[i+2]-center.z) <= radius + 1e-5)
+      assert(Math.abs(Math.hypot(...views.subarray(i, i+3)) - 1) < 1e-5)
     }
+    assert.deepEqual([...primitiveIds].sort(), [0, 1, 2], 'All three pieces have original crust and cut faces')
   }
-  assert.ok(checked > 1000)
-  const { default: Chips } = await load('src/Experience/World/CrumblingChips.js')
-  const cut = gltf.meshes[0].primitives.find(p => gltf.materials[p.material].name.includes('Interior'))
-  const geometry = new THREE.BufferGeometry()
-  for (const [name, key] of Object.entries({position:'POSITION',fractureCenter:'_FRACTURE_CENTER',fractureParams:'_FRACTURE_PARAMS'})) geometry.setAttribute(name,new THREE.BufferAttribute(readAttribute(cut.attributes[key]),3))
-  const chips = new Chips(geometry)
-  assert.equal(chips.count,24)
-  assert.equal(chips.material.emissive.getHex(),0)
-  const centers = [0, 1, 2].map(label => chips.chips.find(chip => chip.label === label).center.clone())
+
+  assert(!('_SHARD_MARK' in crust.attributes))
+  const anchors = readAttribute(crust.attributes._FRACTURE_SIGN)
+  const labelData = readAttribute(crust.attributes._FRACTURE_PARAMS)
+  for (let i = 0; i < anchors.length; i += 3) {
+    const part = metadata.parts[labelData[i+2]]
+    for (let c = 0; c < 3; c++) assert(Math.abs(anchors[i+c] - part.signAnchor[c]) < 1e-6)
+  }
+  const centers = parts.map(part => part.center)
   const sourceRotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(
     new THREE.Vector3(-0.22156131, 0.46563625, -3.79563856), new THREE.Vector3(),
     new THREE.Vector3(-0.60443091, 0.78721559, 0.12229037))).invert()
-  // Sweep entry orbits and a range of model scales, using conservative spheres:
-  // wedges fit radius .8; finished rocks fit radius .55 around their pivots.
-  for (const scale of [2, 2.5, 3]) for (let orbit = 0; orbit < 100; orbit++) {
-    const { camera } = setup(1.6)
+  const origin = centers.reduce((sum, center) => sum.addScaledVector(center, 1 / centers.length), new THREE.Vector3())
+  const opened = centers.map(center => center.clone().sub(origin).multiplyScalar(SHARD_OPEN_DISTANCE).add(origin))
+  let minimumFlightGap = Infinity
+  for (const aspect of [1.6, 390 / 844]) for (let orbit = 0; orbit < 100; orbit++) {
+    const { camera, navigation } = setup(aspect)
     camera.orbitQuaternion.setFromEuler(new THREE.Euler(-1.2 + 2.4 * (orbit % 10) / 9, Math.floor(orbit / 10) * Math.PI / 5, 0, 'YXZ'))
     camera.updateCameraTransform()
-    const inverse = new THREE.Matrix4().compose(new THREE.Vector3(), sourceRotation, new THREE.Vector3(scale, scale, scale)).invert()
-    const rawTargets = createJourneyPath(camera).targets.slice(0, 3).map(target => target.clone().applyMatrix4(inverse))
-    const assigned = assignShardTargets(centers, rawTargets)
+    const route = createJourneyPath(camera)
+    const scale = 1.65 / metadata.radius
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(), sourceRotation, new THREE.Vector3(scale, scale, scale))
+    const inverse = matrix.clone().invert()
+    const stops = route.targets.slice(0, 3).map(target => target.clone().applyMatrix4(inverse))
+    const exits = route.burstTargets.map(target => target.clone().applyMatrix4(inverse))
+    const assigned = assignBurstExits(centers, exits, stops)
     assert.equal(new Set(assigned).size, 3)
-    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-      const start = centers[i].clone().sub(centers[j]).multiplyScalar(4)
-      assert.ok(start.length() > 1.6, 'Separated wedges have room to rotate and morph')
-      const travel = assigned[i].clone().sub(assigned[j]).sub(start)
-      const t = THREE.MathUtils.clamp(-start.dot(travel) / travel.lengthSq(), 0, 1)
-      assert.ok(start.addScaledVector(travel, t).length() > 1.1, 'Finished asteroids must not intersect on their way to the stops')
+    const position = new THREE.Vector3(), focus = position.clone(), up = position.clone()
+    for (let i = 56; i <= 100; i++) {
+      const p = i / 100
+      const { burst, arrangement } = fracturePhases(p)
+      const sample = opened.map((center, id) => center.clone()
+        .lerp(assigned[id], burst)
+        .lerp(stops[id], arrangement))
+      for (let a = 0; a < 3; a++) for (let b = a+1; b < 3; b++) {
+        const gap = sample[a].distanceTo(sample[b]) - parts[a].radius - parts[b].radius
+        minimumFlightGap = Math.min(gap, minimumFlightGap)
+      }
+      journeyPose(route, p * .38, position, focus, up)
+      sample.forEach((center, id) => assert(
+        center.applyMatrix4(matrix).distanceTo(position) > parts[id].radius * scale + .10,
+        'Flight stays clear of the moving camera'
+      ))
     }
+    navigation.destroy()
   }
-  const targets=[new THREE.Vector3(-2,0,-3),new THREE.Vector3(2,0,-13),new THREE.Vector3(0,0,-23)]
-  for (const erosion of [0,0.1,0.3,0.6,0.95,1]) {
-    chips.setProgress(0.6,erosion,targets,new THREE.Vector3(0,0,1))
-    assert.ok(chips.mesh.instanceMatrix.array.every(Number.isFinite),'Secondary chip transforms must remain finite')
-    assert.equal(chips.mesh.visible,erosion>0 && erosion<1)
-  }
-  chips.mesh.geometry.dispose();chips.mesh.dispose();chips.material.dispose();geometry.dispose()
+  assert(minimumFlightGap > 0, `Rigid shards have room to tumble: ${minimumFlightGap}`)
   assert.deepEqual([...ids].sort(), [0, 1, 2], 'The asset must contain exactly three fragment IDs')
   console.log(JSON.stringify({ asset: filename, bytes: bytes.length, fragmentIds: [...ids].sort(), closedSolids: true }))
 }
 for (let i = 0; i <= 1000; i++) {
   const phases = fracturePhases(i / 1000)
-  if (phases.separation < 1) assert.equal(phases.turn + phases.erosion + phases.arrangement, 0)
-  if (phases.erosion < 1) assert.equal(phases.arrangement, 0)
-  if (phases.erosion < 1) assert.equal(phases.arrangement, 0)
+  if (phases.separation < 1) assert.equal(phases.turn + phases.burst + phases.arrangement, 0)
+  if (phases.burst < 1) assert.equal(phases.arrangement, 0)
 }
 // Visible flight rotates forward instead of unwinding a hidden earlier spin.
 assert.equal(fracturePhases(0).spin,0)
@@ -313,10 +337,12 @@ applyFractureMotion(material, uniforms)
 const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
 material.onBeforeCompile(shader)
 assert.ok(shader.vertexShader.includes('uniform vec3 uShardTargets[3]'))
-assert.ok(shader.vertexShader.includes('mix(mix(separatedCenter, burstTarget, shardBurst), target, shardArrange)'))
+assert.ok(shader.vertexShader.includes('mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange)'))
 assert.equal(shader.uniforms.uBreak, uniforms.uBreak)
-assert.equal(shader.uniforms.uErode, uniforms.uErode)
-assert.ok(shader.vertexShader.includes('mix(position, asteroidPosition, shardPhase(uErode))'))
+assert.equal(shader.uniforms.uFissure, uniforms.uFissure)
+assert.ok(shader.vertexShader.includes('shardRotate(position - fractureCenter)'))
+assert.ok(!shader.vertexShader.includes('asteroidPosition'))
+assert.ok(!shader.fragmentShader.includes('uShardVisibility'))
 assert.ok(shader.vertexShader.includes('smoothstep(fractureParams.z * 0.10, 1.0, progress)'))
 assert.equal(shader.uniforms.uSpin,uniforms.uSpin)
 assert.ok(shader.vertexShader.includes('shardPhase(uSpin / 6.28318530718)'))

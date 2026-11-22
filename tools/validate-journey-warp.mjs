@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import JourneyWarp, {warpRush,shardRouteReveal} from '../src/Experience/World/JourneyWarp.js'
+import JourneyWarp, {warpRush} from '../src/Experience/World/JourneyWarp.js'
 import PlanetCore from '../src/Experience/World/PlanetCore.js'
 import {createFractureUniforms,applyFractureMotion} from '../src/Experience/World/FractureMotion.js'
 
 assert.equal(warpRush(0),0);assert.equal(warpRush(.5),0);assert.equal(warpRush(1),0)
 assert.equal(warpRush(.36),1);assert(warpRush(.28)<warpRush(.32));assert(warpRush(.44)<warpRush(.4))
 assert.equal(warpRush(.36,true),0)
-for(const p of [.27,.30,.35,.38,.40])assert.equal([0,1,2].reduce((sum,id)=>sum+shardRouteReveal(p,id),0),0,'no incoming group visible during relocation')
-assert.deepEqual([0,1,2].map(id=>shardRouteReveal(.5,id)),[1,0,0],'first arrival presents one asteroid')
-assert.deepEqual([0,1,2].map(id=>shardRouteReveal(.7,id)),[1,1,0])
-assert.deepEqual([0,1,2].map(id=>shardRouteReveal(.8,id)),[1,1,1])
-
 for(const width of [390,1440]) {
   const camera=new THREE.PerspectiveCamera(45,width/900,.1,600)
   const warp=new JourneyWarp({camera:{instance:camera},sizes:{width}})
@@ -48,22 +43,21 @@ for(const width of [390,1440]) {
   for(const resource of [warp.geometry,warp.lineGeometry,warp.lineMaterial,warp.pointMaterial])resource.addEventListener('dispose',()=>disposed++)
   warp.destroy();assert.equal(disposed,4);assert.equal(camera.children.length,0)
 }
-// Target assignment may permute the three IDs: reveal must follow visit order.
+// Warp overlays the flight while the persistent fragments stay opaque.
+const stops = [new THREE.Vector3(0,0,-30),new THREE.Vector3(20,0,-40),new THREE.Vector3(-10,0,-55)]
 const core=Object.assign(Object.create(PlanetCore.prototype),{
-  model:new THREE.Object3D(),fractureUniforms:createFractureUniforms(),
+  fractureAsset:new THREE.Object3D(),fractureUniforms:createFractureUniforms(),
+  shardFrames: Array.from({ length: 3 }, () => new THREE.Quaternion()),
   shardCenters:[new THREE.Vector3(0,1,0),new THREE.Vector3(-1,-1,0),new THREE.Vector3(1,-1,0)],
 })
-core.setShardTargets([new THREE.Vector3(0,0,-30),new THREE.Vector3(20,0,-40),new THREE.Vector3(-10,0,-55)])
-core.setJourneyVisibility(.5)
-const visibility=core.fractureUniforms.uShardVisibility.value.toArray()
-assert.equal(visibility.filter(v=>v===1).length,1)
-assert.equal(core.shardRouteOrder[visibility.indexOf(1)],0)
+const exits = [new THREE.Vector3(-24,15,0),new THREE.Vector3(24,10,0),new THREE.Vector3(0,-24,0)]
+core.setShardRoute(stops, stops.map(target => target.clone().normalize().negate()), exits, new THREE.Vector3(0, 1, 0))
+assert.deepEqual(core.fractureUniforms.uShardTargets.value, stops)
 const material=new THREE.MeshStandardMaterial()
 applyFractureMotion(material,core.fractureUniforms)
 const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader}
 material.onBeforeCompile(shader)
-assert(shader.vertexShader.includes('vShardId = fractureParams.z'))
-assert(shader.fragmentShader.includes('if (shardVisibility <= screenDoor) discard'))
-assert.equal(shader.uniforms.uShardVisibility,core.fractureUniforms.uShardVisibility)
+assert(shader.vertexShader.includes('shardRotate(position - fractureCenter)'))
+assert(!shader.fragmentShader.includes('screenDoor'))
 material.dispose()
-console.log('PASS: straight parallel warp with central coverage, translational motion, resize, ramp/brake, single arrival, ID mapping, freeze/reduced motion and GPU disposal.')
+console.log('PASS: straight parallel warp with central coverage, translational motion, resize, ramp/brake, continuous fragment flight, freeze/reduced motion and GPU disposal.')

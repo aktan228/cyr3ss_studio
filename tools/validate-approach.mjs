@@ -20,7 +20,7 @@ function setup(aspect) {
   camera.orbitQuaternion=camera.homeQuaternion.clone();camera.updateCameraTransform()
   const e={ready:true,camera,canvas:element(),sizes:{height:900,width:900*aspect},time:{delta:16},
     intro:{fitCamera:()=>camera.updateCameraTransform()},world:{
-      planetCore:{group:{},setFlightAxis(){},setShardTargets(){},setBurstTargets(){},setFracture(){}},
+      planetCore:{group:{},setShardRoute(){},setFracture(){}},
       instagram:{setTarget(){}},stars:{setReveal(){}},nebula:{setReveal(){}},
     }}
   e.navigation=new Navigation(e);camera.experience=e

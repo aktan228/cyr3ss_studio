@@ -115,10 +115,9 @@ export default class SceneNavigation {
     const camera = this.experience.camera
     if (!this.route) {
       this.route = createJourneyPath(camera)
-      this.experience.world.planetCore.setFlightAxis(this.route.direction)
-      this.experience.world.planetCore.setShardTargets(this.route.targets.slice(0, 3))
-      this.experience.world.instagram.setTarget(this.route.targets[3], this.route.approachDirections[3], this.route.up)
-      this.experience.world.planetCore.setBurstTargets(this.route.burstTargets)
+      const { targets, approachDirections, burstTargets, up } = this.route
+      this.experience.world.planetCore.setShardRoute(targets.slice(0, 3), approachDirections.slice(0, 3), burstTargets, up)
+      this.experience.world.instagram.setTarget(targets[3], approachDirections[3], up)
     } else {
       const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
       if (stop >= 0) {
@@ -175,10 +174,12 @@ export default class SceneNavigation {
 
   resize() {
     if (!this.route) return
-    const camera = this.experience.camera, distance = arrivalDistance(camera)
-    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target).addScaledVector(arrivalDirection(index,this.route.approachDirections[index],this.route.up), distance))
+    const camera = this.experience.camera
+    this.route.targets.forEach((target, index) => this.route.positions[index + 2].copy(target)
+      .addScaledVector(arrivalDirection(index, this.route.approachDirections[index], this.route.up), arrivalDistance(camera, index)))
     const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
     if (stop > 0) {
+      const distance = arrivalDistance(camera, stop - 1)
       camera.distance = distance
       camera.targetDistance = distance
       camera.updateCameraTransform()
@@ -223,7 +224,6 @@ export default class SceneNavigation {
     world.planetCore.group.visible = true
     world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
-    world.planetCore.setJourneyVisibility?.(reduced ? VISIT_STOPS[reducedIndex] : p)
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
     this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced)
