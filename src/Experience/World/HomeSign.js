@@ -78,9 +78,9 @@ export function createHomeSign(homeQuaternion, radius) {
     },
     setDeparture(progress, viewHeight) {
       const smooth = THREE.MathUtils.smoothstep
-      const departure = THREE.MathUtils.smootherstep(progress, 0.39, 0.72)
+      const departure = THREE.MathUtils.smootherstep(progress, 0.23, 0.59)
       const loosen = smooth(progress, 0.09, 0.35)
-      const fade = 1 - smooth(progress, 0.67, 0.76)
+      const fade = 1 - smooth(progress, 0.38, 0.55)
       const power = 1 - smooth(progress, 0.035, 0.27)
       const travel = Math.max(8, viewHeight * 2.35) * departure / group.scale.x
       for (const [i, { mesh, restPosition }] of letters.entries()) {

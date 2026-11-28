@@ -6,7 +6,7 @@ export const SHARD_OPEN_DISTANCE = 3.2
 export function fracturePhases(progress) {
   return {
     fissure: THREE.MathUtils.smootherstep(progress, 0, 0.38),
-    separation: THREE.MathUtils.smootherstep(progress, 0.43, 0.53),
+    separation: THREE.MathUtils.smootherstep(progress, 0.46, 0.55),
     burst: THREE.MathUtils.smootherstep(progress, 0.56, 0.753),
     turn: THREE.MathUtils.smootherstep(progress, 0.58, 0.78),
     arrangement: THREE.MathUtils.smoothstep(progress, 0.78, 1),
@@ -79,6 +79,9 @@ export function applyFractureMotion(material, uniforms) {
       float shardPhase(float progress) {
         return smoothstep(fractureParams.z * 0.10, 1.0, progress);
       }
+      float plateLift() {
+        return smoothstep(0.15 + fractureParams.z * 0.22, 1.0, uFissure) * (1.0 - uBreak);
+      }
       vec3 shardRotate(vec3 v) {
         vec4 turn = uShardTurns[0];
         if (fractureParams.z > 0.5) turn = uShardTurns[1];
@@ -92,7 +95,7 @@ export function applyFractureMotion(material, uniforms) {
         // leave the viewing pose unchanged and reverse scroll retraces them.
         float spinProgress = shardPhase(uSpin / 6.28318530718);
         float turns = fractureParams.z < 0.5 ? 1.0 : (fractureParams.z < 1.5 ? -1.0 : 2.0);
-        float spinAngle = spinProgress * 6.28318530718 * turns;
+        float spinAngle = spinProgress * 6.28318530718 * turns + 0.09 * plateLift() * sign(turns);
         float sc = cos(spinAngle), ss = sin(spinAngle);
         vec3 spun = aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
         float idleSpeed = fractureParams.z < 0.5 ? 0.12 : (fractureParams.z < 1.5 ? -0.085 : 0.105);
@@ -117,7 +120,7 @@ export function applyFractureMotion(material, uniforms) {
       if (fractureParams.z > 0.5) target = uShardTargets[1];
       if (fractureParams.z > 1.5) target = uShardTargets[2];
       vec3 openingOffset = fractureCenter - uOpeningOrigin;
-      vec3 fissureCenter = fractureCenter + openingOffset * (0.085 * uFissure);
+      vec3 fissureCenter = fractureCenter + openingOffset * (0.19 * plateLift());
       vec3 separatedCenter = mix(fissureCenter, fractureCenter + openingOffset * ${(SHARD_OPEN_DISTANCE - 1).toFixed(1)}, uBreak);
       vec3 shardOffset = shardRotate(position - fractureCenter);
       transformed = shardOffset + mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange);
@@ -129,6 +132,6 @@ export function applyFractureMotion(material, uniforms) {
       transformed += idleOffset * uArrange;
     `)
   }
-  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v1`
+  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v2`
   material.needsUpdate = true
 }

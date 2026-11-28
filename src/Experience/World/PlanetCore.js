@@ -6,6 +6,8 @@ import { applyRockSurface } from './RockSurface.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignBurstExits } from './FractureMotion.js'
 import { createFloatingGlyph, createHomeSign } from './HomeSign.js'
 import PlanetBurst from './PlanetBurst.js'
+import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
+import { createPlanetChips } from './PlanetChips.js'
 
 export default class PlanetCore {
   constructor() {
@@ -21,7 +23,8 @@ export default class PlanetCore {
     this.bodyRadius = this.framingRadius
     this.homeSign = createHomeSign(this.experience.camera.homeQuaternion, this.framingRadius)
     this.group.add(this.homeSign.group)
-    this.burst = new PlanetBurst(this.framingRadius, this.experience.sizes.width < 768)
+    this.fissureUniforms = createFissureUniforms(this.framingRadius, this.experience.camera.homeQuaternion)
+    this.burst = new PlanetBurst(this.framingRadius, this.experience.sizes.width < 768, this.experience.camera.homeQuaternion)
     this.group.add(this.burst.group)
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
@@ -139,6 +142,7 @@ export default class PlanetCore {
         `)
     }
     remainder.customProgramCacheKey = () => 'planet-crust-dispersal-v1'
+    for (const material of [crust, remainder]) applyPlanetFissure(material, this.fissureUniforms)
     for (const material of [crust, interior, remainder]) this.materials.add(material)
     this.fractureAsset.traverse(mesh => {
       if (!mesh.isMesh) return
@@ -163,6 +167,8 @@ export default class PlanetCore {
     })
     this.fractureAsset.quaternion.copy(this.body.quaternion)
     this.model.add(this.fractureAsset)
+    this.chips = createPlanetChips(this.body, this.experience.camera.homeQuaternion,
+      this.framingRadius, this.experience.sizes.width < 768)
     this.shardCenters = []
     this.shardFrames = []
     this.shardSigns = []
@@ -243,13 +249,26 @@ export default class PlanetCore {
     const phases = fracturePhases(this.fractureProgress)
     this.fractureUniforms.uFissure.value = phases.fissure
     this.fractureUniforms.uBreak.value = phases.separation
-    this.interiorHeat.value = 0.31 + 0.69 * THREE.MathUtils.smoothstep(this.fractureProgress, 0.69, 0.9)
-    this.remainderOpacity.value = 1 - THREE.MathUtils.smootherstep(this.fractureProgress, 0.415, 0.52)
+    const p = this.fractureProgress
+    const smooth = THREE.MathUtils.smootherstep
+    const cooling = 1 - smooth(p, 0.44, 0.58)
+    const heat = smooth(p, 0.11, 0.41) * cooling
+    const reduced = this.motionPreference.matches
+    this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
+    this.fissureUniforms.uFissureWeb.value = smooth(p, 0.045, 0.37) * cooling
+    this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
+    this.interiorHeat.value = 0.31 + heat * 0.96 + 0.69 * smooth(p, 0.69, 0.9)
+    this.remainderOpacity.value = 1 - smooth(p, 0.44, 0.54)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
     this.fractureUniforms.uSpin.value = phases.spin
     this.fractureUniforms.uArrange.value = phases.arrangement
-    this.burst.setProgress(this.fractureProgress, this.motionPreference.matches)
+    this.burst.setProgress(p, reduced)
+    if (this.chips) {
+      this.chips.progress.value = p
+      this.chips.mesh.visible = !reduced && p > 0.19 && p < 0.69
+      this.chips.mesh.quaternion.copy(this.body.quaternion)
+    }
     if (!this.fracturesReady) return
     this.body.visible = this.fractureProgress === 0
     this.fractureAsset.visible = !this.body.visible
