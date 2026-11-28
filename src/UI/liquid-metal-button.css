@@ -7,18 +7,6 @@
   pointer-events: auto;
 }
 .instagram-contact-root[hidden] { display: none; }
-.intro-skip-metal {
-  position: fixed;
-  right: 32px;
-  bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
-  z-index: 9;
-  transition: transform .6s cubic-bezier(.4, 0, .6, 1), opacity .6s ease;
-}
-.intro-skip-metal .liquid-metal-button { width: 72px; height: 42px; }
-.intro-skip-metal .paper-metal-control { padding: 0 16px; font-size: 11px; }
-body[data-intro="settling"] :is(.intro-skip-metal, .intro-skip) { transform: translateX(calc(100% + 64px)); opacity: 0; pointer-events: none; }
-.intro-skip-metal[hidden], .intro-skip.has-metal-button { display: none; }
-@media (max-width: 600px) { .intro-skip-metal { right: 18px; bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); } }
 .liquid-metal-button {
   --liquid-radius: 10px;
   --paper-x: 50%;
@@ -94,21 +82,9 @@ body[data-intro="settling"] :is(.intro-skip-metal, .intro-skip) { transform: tra
 @keyframes paper-metal-ripple { from { transform: translate(-50%,-50%) scale(0); opacity: 1; } to { transform: translate(-50%,-50%) scale(24); opacity: 0; } }
 @media (max-height: 540px) { .instagram-contact-root { bottom: 12px; } .liquid-metal-button { height: 46px; } }
 @media (prefers-reduced-motion: reduce) {
-  .intro-skip-metal { transition: none; }
   .paper-metal-card, .paper-metal-face, .paper-metal-control, .paper-metal-arrow { transition: none; }
   .paper-metal-card, .paper-metal-control, .paper-metal-arrow { transform: none !important; }
   .paper-metal-ripple { display: none; animation: none; }
 }
 
 .paper-metal-fallback { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 0 24px; color: #d5efff; text-decoration: none; font: 500 14px var(--font-main, sans-serif); background: linear-gradient(155deg,#123451,#081f35); border: 1px solid #5bb4e6; }
-.intro-skip.paper-metal-fallback {
-  position: fixed;
-  width: 72px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: 10px;
-  font-size: 11px;
-  letter-spacing: .025em;
-  transition: transform .6s cubic-bezier(.4, 0, .6, 1), opacity .6s ease;
-}
-@media (prefers-reduced-motion: reduce) { .intro-skip.paper-metal-fallback { transition: none; } }

@@ -5,7 +5,8 @@ import { INTRO_PLANET_PLACEMENTS } from '../src/Experience/World/FlightScenery.j
 import { flightPose, FLIGHT_DURATION } from '../src/Experience/World/FlightPath.js'
 assert.equal(INTRO_PLANET_PLACEMENTS[0][0], 'Tatooine')
 assert.ok(INTRO_PLANET_PLACEMENTS.every((p,i,a) => !i || p[5] < a[i-1][5]), 'planets follow flight direction')
-assert.deepEqual(INTRO_PLANET_PLACEMENTS[1], ['Mercury', 6, 28, 8, -12, 245, 5])
+assert.deepEqual(INTRO_PLANET_PLACEMENTS[1], ['Commerce', 7, 28, 8, -12, 245, 5])
+assert.deepEqual(INTRO_PLANET_PLACEMENTS[2], ['Mercury', 6, -22, -7, 10, 145, 5])
 for (const name of ['tatooine','planet_mercury','planet_commerce','ice_planet_blink']) {
   const b=fs.readFileSync(new URL(`../public/models/intro/${name}.glb`,import.meta.url))
   const j=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)))

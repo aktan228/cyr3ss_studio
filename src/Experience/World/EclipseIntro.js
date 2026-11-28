@@ -22,15 +22,6 @@ export default class EclipseIntro {
     this.onKey = event => { if (this.active && event.key === 'Escape') this.finish() }
     this.reducedMotion.addEventListener('change', this.motionChanged)
     window.addEventListener('keydown', this.onKey)
-    this.skip = document.createElement('button')
-    this.skip.type = 'button'
-    this.skip.className = 'intro-skip liquid-metal-button paper-metal-fallback'
-    this.skip.textContent = 'SKIP'
-    this.skip.setAttribute('aria-label', 'Skip space flight and open home')
-    this.skip.hidden = true
-    this.onSkip = () => this.finish()
-    this.skip.addEventListener('click', this.onSkip)
-    document.body.append(this.skip)
   }
 
   fitCamera() {
@@ -81,7 +72,6 @@ export default class EclipseIntro {
     if (this.active || this.done) return
     this.fitCamera()
     this.active = true
-    this.skip.hidden = false
     this.planet.group.visible = true
     this.experience.world.stars.points.visible = true
     this.scenery.root.visible = true
@@ -155,13 +145,9 @@ export default class EclipseIntro {
     }
     this.reducedMotion.removeEventListener('change',this.motionChanged)
     window.removeEventListener('keydown',this.onKey)
-    const focused = document.activeElement === this.skip
-    this.skip.removeEventListener('click',this.onSkip)
-    this.skip.remove()
     this.experience.ready=true
     document.body.classList.add('scene-ready')
     document.body.dataset.intro='complete'
-    if (focused) document.querySelector('#home-brand')?.focus({preventScroll:true})
   }
 }
 

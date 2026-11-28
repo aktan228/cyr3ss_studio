@@ -1,6 +1,6 @@
 import ExplorePanel from './UI/ExplorePanel.js'
 import ContactPanel from './UI/ContactPanel.js'
-import { mountLiquidMetalButton, mountIntroSkipButton } from './UI/LiquidMetalButton.js'
+import { mountLiquidMetalButton } from './UI/LiquidMetalButton.js'
 import Experience from './Experience/Experience.js'
 import ArrivalLoader from './UI/ArrivalLoader.js'
 import { checkBackendHealth } from './services/api.js'
@@ -44,9 +44,7 @@ document.querySelector('#home-brand').addEventListener('click', () => {
 
 // Mount the React/Paper shader widget only for the completed Instagram chapter.
 const disposeInstagramButton = mountLiquidMetalButton(document.querySelector('#instagram-contact-root'))
-const disposeIntroButton = mountIntroSkipButton(experience?.intro)
 if (import.meta.hot) import.meta.hot.dispose(disposeInstagramButton)
-if (import.meta.hot) import.meta.hot.dispose(disposeIntroButton)
 
 if (import.meta.hot) import.meta.hot.dispose(() => experience?.explorePanel?.destroy())
 if (import.meta.hot) import.meta.hot.dispose(() => experience?.contactPanel?.destroy())

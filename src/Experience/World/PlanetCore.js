@@ -8,6 +8,7 @@ import { createFloatingGlyph, createHomeSign } from './HomeSign.js'
 import PlanetBurst from './PlanetBurst.js'
 import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
 import { createPlanetChips } from './PlanetChips.js'
+import { seatShardSign } from './ShardSign.js'
 
 export default class PlanetCore {
   constructor() {
@@ -144,6 +145,7 @@ export default class PlanetCore {
     remainder.customProgramCacheKey = () => 'planet-crust-dispersal-v1'
     for (const material of [crust, remainder]) applyPlanetFissure(material, this.fissureUniforms)
     for (const material of [crust, interior, remainder]) this.materials.add(material)
+    const signSurfaces = []
     this.fractureAsset.traverse(mesh => {
       if (!mesh.isMesh) return
       const { name } = mesh.material
@@ -161,6 +163,7 @@ export default class PlanetCore {
         mesh.geometry.deleteAttribute(source)
       }
       const cut = name.includes('Interior')
+      signSurfaces.push({ geometry: mesh.geometry, crust: !cut })
       mesh.material = cut ? interior : crust
       if (cut) this.cutGeometry = mesh.geometry
       mesh.frustumCulled = false
@@ -177,7 +180,6 @@ export default class PlanetCore {
     const views = this.cutGeometry.getAttribute('_fracture_view')
     const ups = this.cutGeometry.getAttribute('_fracture_up')
     const axes = this.cutGeometry.getAttribute('fractureAxis')
-    const anchors = this.cutGeometry.getAttribute('_fracture_sign')
     for (let i = 0; i < ids.count && this.shardCenters.filter(Boolean).length < 3; i++) {
       const id = Math.round(ids.getZ(i))
       if (this.shardCenters[id]) continue
@@ -187,9 +189,8 @@ export default class PlanetCore {
       const frame = new THREE.Matrix4().lookAt(view, new THREE.Vector3(), up)
       this.shardFrames[id] = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
       if (id > 0) {
-        const anchor = new THREE.Vector3().fromBufferAttribute(anchors, i)
         const axis = new THREE.Vector3().fromBufferAttribute(axes, i)
-        this.addShardSign(id, this.shardCenters[id], axis, frame, anchor)
+        this.addShardSign(id, this.shardCenters[id], axis, frame, signSurfaces)
       }
     }
     const openingOrigin = this.fractureUniforms.uOpeningOrigin.value
@@ -199,11 +200,15 @@ export default class PlanetCore {
     this.setReveal(this.reveal)
   }
 
-  addShardSign(id, center, axis, frame, anchor) {
+  addShardSign(id, center, axis, frame, surfaces) {
     const { mesh } = createFloatingGlyph(id - 1)
-    mesh.name = id === 1 ? 'Floating C' : 'Floating 3'
+    if (!seatShardSign(mesh.geometry, surfaces, id, frame)) {
+      mesh.geometry.dispose()
+      mesh.material.forEach(material => material.dispose())
+      return
+    }
+    mesh.name = id === 1 ? 'Mounted C' : 'Mounted 3'
     mesh.position.set(0, 0, 0)
-    mesh.geometry.scale(0.30, 0.30, 0.30).applyMatrix4(frame).translate(anchor.x, anchor.y, anchor.z)
     // Feed the glyph through the very same rigid transform as its fragment.
     const parameters = {
       fractureCenter: center.toArray(),

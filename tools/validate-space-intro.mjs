@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION,MERCURY_ARC_START,MERCURY_ARC_END,MERCURY_PLACEMENT,COMMERCE_PLACEMENT} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION,COMMERCE_ARC_START,COMMERCE_ARC_END,COMMERCE_PLACEMENT,MERCURY_PLACEMENT} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -42,24 +42,24 @@ for(const mobile of [false,true]) {
   flightPose(frame/120,mobile?14:6,position,rotation,mobile)
   heading.setFromEuler(rotation)
   assert(previousHeading.angleTo(heading)<THREE.MathUtils.degToRad(95/120),
-   'the camera never jumps when Mercury passes behind it')
+   'the camera never jumps when Commerce passes behind it')
   previousHeading.copy(heading)
  }
- const center = new THREE.Vector3(MERCURY_PLACEMENT[mobile?3:2],MERCURY_PLACEMENT[4],MERCURY_PLACEMENT[5])
- const offsets = [MERCURY_ARC_START,MERCURY_ARC_END].map(time=>{
+ const center = new THREE.Vector3(COMMERCE_PLACEMENT[mobile?3:2],COMMERCE_PLACEMENT[4],COMMERCE_PLACEMENT[5])
+ const offsets = [COMMERCE_ARC_START,COMMERCE_ARC_END].map(time=>{
   flightPose(time,mobile?14:6,position,rotation,mobile)
   return position.clone().sub(center).setY(0)
  })
- assert(Math.abs(offsets[0].length()-offsets[1].length())<.001,'Mercury pass follows an arc of constant radius')
- assert(offsets[0].angleTo(offsets[1])>Math.PI/2&&offsets[1].z<0,'camera reaches the far side of Mercury')
+ assert(Math.abs(offsets[0].length()-offsets[1].length())<.001,'Commerce pass follows an arc of constant radius')
+ assert(offsets[0].angleTo(offsets[1])>Math.PI/2&&offsets[1].z<0,'camera reaches the far side of Commerce')
  const exit = position.clone()
  flightPose(7.7,mobile?14:6,position,rotation,mobile)
- const towardsCommerce = new THREE.Vector3(COMMERCE_PLACEMENT[mobile?3:2],0,COMMERCE_PLACEMENT[5]).sub(exit).setY(0)
+ const towardsMercury = new THREE.Vector3(MERCURY_PLACEMENT[mobile?3:2],0,MERCURY_PLACEMENT[5]).sub(exit).setY(0)
  const straightLeg = position.clone().sub(exit).setY(0)
- assert(towardsCommerce.angleTo(straightLeg)<.001,'exit flies directly towards Commerce')
+ assert(towardsMercury.angleTo(straightLeg)<.001,'exit flies directly towards Mercury')
  flightPose(5.12,mobile?14:6,position,rotation,mobile)
  const gaze = new THREE.Vector3(0,0,-1).applyEuler(rotation)
- assert(gaze.angleTo(center.clone().sub(position))<.035,'the camera sees Mercury during the orbit')
+ assert(gaze.angleTo(center.clone().sub(position))<.035,'the camera sees Commerce during the orbit')
  assert(Math.abs(THREE.MathUtils.radToDeg(rotation.x)+30)<.5,'view tilts down by thirty degrees on the raised leg')
  flightPose(6.23,mobile?14:6,position,rotation,mobile)
  const camera = new THREE.PerspectiveCamera(45,mobile?390/844:1.6,.1,600)
@@ -68,7 +68,7 @@ for(const mobile of [false,true]) {
  camera.updateMatrixWorld()
  const rearFraming = center.clone().project(camera)
  assert(position.z<center.z&&Math.abs(rearFraming.x)<.9&&Math.abs(rearFraming.y)<.9,
-  'the far side of Mercury is visible before the exit')
+  'the far side of Commerce is visible before the exit')
 }
 function velocity(t){return sample(t+.0001).sub(sample(t-.0001)).multiplyScalar(5000)}
 function acceleration(t){
@@ -77,9 +77,9 @@ function acceleration(t){
 }
 assert(velocity(3).length()>velocity(1).length(),'accelerates before the planet pass')
 assert(velocity(14.9).length()<velocity(10.65).length(),'brake near home')
-for(const t of [1.8,2.8,3.0,MERCURY_ARC_START,MERCURY_ARC_END,8.15,8.85,10.65,12.15,13.45]) {
+for(const t of [1.8,2.8,3.0,COMMERCE_ARC_START,COMMERCE_ARC_END,8.15,8.85,10.65,12.15,13.45]) {
  assert(velocity(t-.0001).distanceTo(velocity(t+.0001))<.1,'continuous velocity at joins')
- if(t!==MERCURY_ARC_END) assert(acceleration(t-.000075).distanceTo(acceleration(t+.000075))<.85,'continuous acceleration through each turn')
+ if(t!==COMMERCE_ARC_END) assert(acceleration(t-.000075).distanceTo(acceleration(t+.000075))<.85,'continuous acceleration through each turn')
 }
 for(const aspect of [1440/900,390/844,844/390]) {
  const e=fixture(aspect),intro=e.intro

@@ -12,18 +12,29 @@ function remap(value, from, to) {
   return THREE.MathUtils.mapLinear(value, from[i], from[i + 1], to[i], to[i + 1])
 }
 
-export function advanceJourney(progress, target, dt, reduced = false) {
-  if (reduced) return target
-  const current = remap(progress, PACING_STOPS, TIMES)
-  const destination = remap(target, PACING_STOPS, TIMES)
+export function advanceJourney(progress, target, dt, reduced = false, motion, times = TIMES) {
+  if (reduced || progress === target) {
+    if (motion) motion.velocity = 0
+    return target
+  }
+  const current = remap(progress, PACING_STOPS, times)
+  const destination = remap(target, PACING_STOPS, times)
   const delta = destination - current
-  const step = Math.sign(delta) * Math.min(Math.abs(delta) * (1 - Math.exp(-18 * dt)), dt)
-  const next = remap(current + step, TIMES, PACING_STOPS)
-  return Math.abs(next - target) < 0.0001 ? target : next
+  const cruise = THREE.MathUtils.clamp(delta * 5, -1.22, 1.22)
+  const initial = motion ? motion.velocity : cruise
+  const decay = Math.exp(-8 * dt)
+  const step = cruise * dt + (initial - cruise) * (1 - decay) / 8
+  if (motion) motion.velocity = cruise + (initial - cruise) * decay
+  if ((delta - step) * delta <= 0 || (Math.abs(delta) < 0.0007 && step * delta >= 0 && dt > 0)) {
+    if (motion) motion.velocity = 0
+    return target
+  }
+  return remap(THREE.MathUtils.clamp(current + step, 0, times.at(-1)), times, PACING_STOPS)
 }
 
 export default class JourneyFlight {
   constructor() {
+    this.velocity = 0
     this.rotation = new THREE.Euler(0, 0, 0, 'YXZ')
     this.turn = new THREE.Quaternion()
     this.right = new THREE.Vector3()
@@ -38,7 +49,8 @@ export default class JourneyFlight {
     // banking before alignment, preserving the perpendicular crown descent.
     const end = index === 4 ? 0.48 : 1
     const u = THREE.MathUtils.clamp(raw / end, 0, 1)
-    const envelope = reduced || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2
+    const arcStrength = index === 2 || index === 3 ? 0.15 : 1
+    const envelope = reduced || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2 * arcStrength
     const wave = Math.sin(Math.PI * 2 * u)
     const sign = index % 2 ? 1 : -1
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion)

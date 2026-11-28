@@ -44,8 +44,33 @@ export function createJourneyPath(camera) {
   const positions = [start, start.clone(), ...targets.map((target, index) => target.clone()
     .addScaledVector(arrivalDirection(index, approachDirections[index], up), arrivalDistance(camera, index)))]
   const focuses = [new THREE.Vector3(), new THREE.Vector3(), ...targets.map(target => target.clone())]
-  return { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
+  const route = { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
+  refreshAsteroidArcs(route)
+  return route
 }
+
+export function refreshAsteroidArcs(route) {
+  route.arcs = [2, 3].map(index => {
+    const start = route.positions[index], end = route.positions[index + 1]
+    const chord = end.clone().sub(start)
+    const outside = new THREE.Vector3().crossVectors(chord, route.up).normalize()
+    if (outside.dot(start.clone().sub(route.focuses[index])) < 0) outside.negate()
+    const control = start.clone().lerp(end, 0.5).addScaledVector(outside, chord.length() * 0.42)
+    const curve = new THREE.QuadraticBezierCurve3(start, control, end)
+    const from = route.focuses[index].clone().sub(start)
+    const to = route.focuses[index + 1].clone().sub(end)
+    const near = from.length(), far = to.length()
+    const turn = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
+    return { curve, from, turn, near, far }
+  })
+  // Express both asteroid legs in seconds at the same nominal world speed.
+  const second = 5 + route.arcs[0].curve.getLength() / 6.5
+  const third = second + route.arcs[1].curve.getLength() / 6.5
+  route.travelTimes = [0, 5, second, third, third + 1.05, third + 1.95, third + 3]
+}
+
+const gazeTurn = new THREE.Quaternion()
+const tangent = new THREE.Vector3()
 
 // Align directly above the target, dive on its vertical axis, then arc to front.
 function statueArrivalPose(route, raw, position, focus, up) {
@@ -84,16 +109,22 @@ export function journeyPose(route, progress, position, focus, up) {
   while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
   const raw = THREE.MathUtils.clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
   if (index === 4) return statueArrivalPose(route,raw,position,focus,up)
-  const turning = index >= 2
-  // Look down the next corridor first, then leave the viewing stop.
-  const flight = turning ? THREE.MathUtils.smootherstep(raw, 0.18, 1) : THREE.MathUtils.smootherstep(raw, 0, 1)
-  const look = turning ? smooth(raw, 0, 0.30) : flight
+  if (index >= 2) {
+    const { curve, from, turn, near, far } = route.arcs[index - 2]
+    const u = THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.65)
+    curve.getPointAt(u, position)
+    const lead = Math.sin(Math.PI * u)
+    curve.getTangentAt(u + lead * 0.065, tangent)
+    gazeTurn.identity().slerp(turn, u)
+    focus.copy(from).applyQuaternion(gazeTurn).lerp(tangent, lead * 0.52).normalize()
+      .multiplyScalar(THREE.MathUtils.lerp(near, far, u)).add(position)
+    up.copy(route.ups[index]).lerp(route.ups[index + 1], u).normalize()
+    return position
+  }
+  const flight = THREE.MathUtils.smootherstep(raw, 0, 1)
   position.copy(route.positions[index]).lerp(route.positions[index + 1], flight)
-  const turnSide = turning ? route.turnSides[index - 2] : route.side
-  const lateral = route.positions[index + 1].dot(turnSide) - route.positions[index].dot(turnSide)
-  const bend = turning ? (Math.sign(lateral) || 1) * 1.4 : index === 1 ? 0.12 : 0
-  position.addScaledVector(turnSide, Math.sin(flight * Math.PI) * bend)
-  focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], look)
+  if (index === 1) position.addScaledVector(route.side, Math.sin(flight * Math.PI) * 0.12)
+  focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], flight)
   up.copy(route.ups[index]).lerp(route.ups[index + 1], flight).normalize()
   return position
 }

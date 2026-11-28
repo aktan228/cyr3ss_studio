@@ -10,6 +10,8 @@ const THREE = await load('node_modules/three/build/three.module.js')
 const { createJourneyPath, journeyPose, VISIT_STOPS, arrivalDistance } = await load('src/Experience/JourneyPath.js')
 const { default: Navigation } = await load('src/Experience/SceneNavigation.js')
 const { applyFractureMotion, createFractureUniforms, fracturePhases, assignBurstExits, SHARD_OPEN_DISTANCE } = await load('src/Experience/World/FractureMotion.js')
+const { createFloatingGlyph } = await load('src/Experience/World/HomeSign.js')
+const { seatShardSign } = await load('src/Experience/World/ShardSign.js')
 
 assert.deepEqual(VISIT_STOPS, [0, .5, .7, .8, 1], 'Only three asteroid stops precede Instagram')
 
@@ -48,80 +50,40 @@ function setup(aspect) {
 }
 
 for (const aspect of [1440 / 900, 390 / 844]) {
-  // Real wheel handler: even a one-pixel gesture must leave every stop,
-  // and repeated tiny deltas must accumulate instead of snapping back.
-  const input = setup(aspect), inputNav = input.navigation
-  const wheel = deltaY => inputNav.onWheel({ deltaY, deltaMode: 0, ctrlKey: false, target: { closest: () => null } })
-  wheel(1)
-  assert.ok(inputNav.targetProgress > 0, 'Small wheel input must leave HOME immediately')
-  const before = inputNav.progress
-  inputNav.update()
-  assert.ok(inputNav.progress > before, 'Input is applied in the next frame')
-  assert.ok(inputNav.progress / inputNav.targetProgress > 0.2, 'The first frame must give a responsive movement')
-  for (let i = 0; i < 20; i++) wheel(1)
-  assert.ok(inputNav.targetProgress > 0.005, 'Trackpad deltas accumulate')
-  for (const stop of VISIT_STOPS.slice(1, -1)) {
-    inputNav.targetProgress = stop; inputNav.progress = stop
-    wheel(1); assert.ok(inputNav.targetProgress > stop, 'Small input leaves an asteroid forward')
-    inputNav.targetProgress = stop; inputNav.progress = stop
-    wheel(-1); assert.ok(inputNav.targetProgress < stop, 'Small input leaves an asteroid backward')
+  const { navigation: input } = setup(aspect)
+  let stamp = 0
+  const wheel = (deltaY, gap = 16, deltaMode = 0) => input.onWheel({
+    deltaY, deltaMode, ctrlKey: false, timeStamp: stamp += gap, target: { closest: () => null },
+  })
+  const arrive = stop => {
+    for (let i = 0; i < 600 && input.transitioning; i++) input.update()
+    assert.equal(input.progress, stop)
+    assert.equal(input.transitioning, false)
   }
-  inputNav.targetProgress = 0.49; inputNav.advance(0.04)
-  assert.equal(inputNav.targetProgress, 0.5, 'Crossing a stop still allows orbiting')
-  inputNav.inputStopHeld = false; inputNav.targetProgress = 0.51; inputNav.advance(-0.04)
-  assert.equal(inputNav.targetProgress, 0.5, 'Stops are caught in reverse too')
-  inputNav.destroy()
-  // Input owns the route: no queued movement after releasing wheel/touch,
-  // and one continuous gesture cannot carry the user past a visit stop.
-  const manual=setup(aspect), scrub=manual.navigation
-  let clock=0
-  const gesture=(delta,gap=16)=>scrub.onWheel({deltaY:delta,deltaMode:0,ctrlKey:false,timeStamp:clock+=gap,target:{closest:()=>null}})
-  gesture(240);scrub.update()
-  assert.equal(scrub.progress,scrub.targetProgress,'manual input applied without timed backlog')
-  const pausedProgress=scrub.progress, pausedCamera=manual.camera.instance.position.clone()
-  for(let i=0;i<600;i++)scrub.update()
-  assert.equal(scrub.progress,pausedProgress,'release wheel stops camera immediately')
-  assert(manual.camera.instance.position.distanceTo(pausedCamera)<1e-10)
-  for(let i=0;i<100;i++){gesture(240);scrub.update()}
-  assert.equal(scrub.progress,.5,'wheel tail cannot skip first asteroid')
-  assert.equal(scrub.transitioning,false,'orbit is enabled at stop')
-  gesture(1,300);scrub.update();assert(scrub.progress>.5,'fresh gesture leaves stop')
-  for(let i=0;i<100;i++){gesture(-240);scrub.update()}
-  assert.equal(scrub.progress,.5,'reverse gesture stops at previous asteroid')
-  scrub.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:0})
-  for(let i=1;i<100;i++) {scrub.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:-i*100});scrub.update()}
-  assert.equal(scrub.progress,.7,'one swipe stops at next asteroid')
-  scrub.onTouchEnd();scrub.onTouchStart({pointerType:'touch',pointerId:2,clientX:0,clientY:0})
-  scrub.onTouchMove({pointerType:'touch',pointerId:2,clientX:0,clientY:-10});scrub.update()
-  assert(scrub.progress>.7,'new swipe can depart')
-  scrub.select(1)
-  for(let i=0;i<3;i++)scrub.update()
-  const clickedProgress=scrub.progress
-  gesture(-1,300);scrub.update()
-  assert(scrub.progress<clickedProgress && clickedProgress-scrub.progress<.001,'wheel interrupts click flight at current position')
-  scrub.destroy()
-  // Reproduce repeated physical wheel notches without any drag or long pause.
-  for (const mode of ['lines', 'chromium']) {
-    const { navigation: n } = setup(aspect)
-    let stamp = 0
-    const notch = direction => {
-      n.onWheel({ deltaY: direction * (mode === 'lines' ? 3 : 100),
-        deltaMode: mode === 'lines' ? 1 : 0, wheelDeltaY: -direction * 120,
-        timeStamp: stamp += 80, ctrlKey: false, target: { closest: () => null } })
-      n.update()
-    }
-    for (const direction of [1, -1]) {
-      for (const stop of (direction > 0 ? VISIT_STOPS.slice(1, -1) : VISIT_STOPS.slice(1, -1).reverse())) {
-        n.select(stop - direction * .0001, true); n.update()
-        notch(direction)
-        assert.equal(n.progress, stop, 'arrival consumes the crossing notch')
-        assert.equal(n.inputStopHeld, true)
-        notch(direction)
-        assert.ok(direction * (n.progress - stop) > 0, `${mode}: next notch leaves every asteroid without orbit`)
-      }
-    }
-    n.destroy()
-  }
+  wheel(12)
+  assert.equal(input.targetProgress, .5, 'one wheel gesture starts a whole leg')
+  for (let i = 0; i < 60; i++) input.update()
+  const forward = input.progress
+  assert(forward > 0 && forward < .5)
+  wheel(-12)
+  input.update()
+  assert(input.progress > forward, 'reversing preserves momentum briefly')
+  arrive(0)
+  wheel(12, 320)
+  for (let i = 0; i < 520; i++) { wheel(9); input.update() }
+  arrive(.5)
+  wheel(3, 80, 1)
+  arrive(.7)
+  input.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:100})
+  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:80})
+  arrive(.8)
+  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:60})
+  assert.equal(input.targetProgress,.8,'one continuous swipe triggers one flight')
+  input.onTouchEnd()
+  wheel(100, 320)
+  arrive(1)
+  for (const stop of [.8,.7,.5,0]) { wheel(-3, 80, 1); arrive(stop) }
+  input.destroy()
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
   assert.equal(route.targets.length, 4)
@@ -132,8 +94,18 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   for (const [start, end, index] of VISIT_STOPS.slice(1, -1).map((start, i) => [start, VISIT_STOPS[i+2], i+2])) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3()
     journeyPose(route, start + (end - start) * 0.12, position, focus, new THREE.Vector3())
-    assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'Turn toward the corridor before flying')
-    assert.ok(focus.distanceTo(route.focuses[index]) > 0.5, 'The turn changes camera orientation immediately')
+    if (index === 4) {
+      assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'The final approach aligns before the dive')
+      continue
+    }
+    assert.ok(position.distanceTo(route.positions[index]) > 0.5, 'The camera is already moving during the turn')
+    const gaze = focus.clone().sub(position)
+    const startGaze = route.focuses[index].clone().sub(route.positions[index])
+    assert.ok(gaze.angleTo(startGaze) > 0.015, 'Viewing direction turns on departure')
+    journeyPose(route, (start + end) / 2, position, focus, new THREE.Vector3())
+    const chord = new THREE.Line3(route.positions[index], route.positions[index + 1])
+    assert(position.distanceTo(chord.closestPointToPoint(position, true, new THREE.Vector3())) > 2,
+      'The middle of the flight follows a broad arc')
   }
   for (const [index, progress] of VISIT_STOPS.entries()) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3(), up = new THREE.Vector3()
@@ -266,6 +238,53 @@ for (const suffix of ['', '-mobile']) {
   for (let i = 0; i < anchors.length; i += 3) {
     const part = metadata.parts[labelData[i+2]]
     for (let c = 0; c < 3; c++) assert(Math.abs(anchors[i+c] - part.signAnchor[c]) < 1e-6)
+  }
+  const views = readAttribute(crust.attributes._FRACTURE_VIEW)
+  const ups = readAttribute(crust.attributes._FRACTURE_UP)
+  for (const id of [1, 2]) {
+    const first = labelData.findIndex((value, index) => index % 3 === 2 && value === id) - 2
+    const direction = new THREE.Vector3().fromArray(views, first)
+    const frame = new THREE.Matrix4().lookAt(direction, new THREE.Vector3(), new THREE.Vector3().fromArray(ups, first))
+    const surfaces = plates.map(primitive => {
+      const geometry = new THREE.BufferGeometry()
+      const params = readAttribute(primitive.attributes._FRACTURE_PARAMS)
+      geometry.setAttribute('position', new THREE.BufferAttribute(readAttribute(primitive.attributes.POSITION), 3))
+      geometry.setAttribute('fractureParams', new THREE.BufferAttribute(params, 3))
+      const accessor = gltf.accessors[primitive.indices], view = gltf.bufferViews[accessor.bufferView]
+      assert.equal(accessor.componentType, 5123)
+      const offset = binaryOffset + (view.byteOffset || 0) + (accessor.byteOffset || 0)
+      const indices = []
+      for (let i = 0; i < accessor.count; i += 3) {
+        const first = bytes.readUInt16LE(offset + i * 2)
+        if (params[first * 3 + 2] === id) {
+          indices.push(first, bytes.readUInt16LE(offset + (i + 1) * 2), bytes.readUInt16LE(offset + (i + 2) * 2))
+        }
+      }
+      geometry.setIndex(indices)
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+      const exterior = primitive === crust
+      mesh.userData.crust = exterior
+      return { geometry, mesh, crust: exterior }
+    })
+    const { mesh: glyph } = createFloatingGlyph(id - 1)
+    assert(seatShardSign(glyph.geometry, surfaces, id, frame), 'The entire sign fits on the visible exterior ' + id + suffix)
+    const positions = glyph.geometry.attributes.position
+    const ray = new THREE.Raycaster()
+    const viewDirection = direction.clone().negate()
+    const meshes = surfaces.map(surface => surface.mesh)
+    for (let i = 0; i < positions.count; i += Math.ceil(positions.count / 120)) {
+      const point = new THREE.Vector3().fromBufferAttribute(positions, i)
+      ray.set(point.clone().addScaledVector(direction, 2), viewDirection)
+      const [hit] = ray.intersectObjects(meshes)
+      assert(hit?.object.userData.crust, 'Looking through the sign reaches the exterior before any cut face')
+      assert(point.distanceTo(hit.point) < 0.03, 'The sign sits against the rock')
+    }
+    for (const mesh of meshes) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    glyph.geometry.dispose()
+    glyph.material.forEach(material => material.dispose())
   }
   const centers = parts.map(part => part.center)
   const sourceRotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(

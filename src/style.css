@@ -385,10 +385,3 @@ body[data-world='socials'] .scroll-hint { display: none; }
 .site-legal a:hover,.contact-footer a:hover { color:#fff; }
 .site-legal a:focus-visible { outline:2px solid #89d6ff; outline-offset:4px; }
 @media(max-width:600px) { .site-legal { left:18px; font-size:10px; } }
-
-/* First-person flight: the home HUD appears only after camera handoff. */
-.intro-skip { position:fixed; right:32px; bottom:max(28px, calc(env(safe-area-inset-bottom) + 18px)); z-index:9; cursor:pointer; }
-.intro-skip:hover { color:white; }
-.intro-skip:focus-visible { outline:2px solid #71b5ff; outline-offset:4px; }
-.intro-skip[hidden] { display:none; }
-@media(max-width:600px) { .intro-skip { right:18px; bottom:max(20px, calc(env(safe-area-inset-bottom) + 12px)); } }
