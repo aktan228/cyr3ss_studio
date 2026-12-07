@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START, LANDING_ROCK_CROSSING } from './FlightPath.js'
 
 export default class EclipseIntro {
   constructor(experience) {
@@ -48,6 +48,7 @@ export default class EclipseIntro {
     world.passingStars.group.visible = true
     try {
       for (const time of [BACKDROP_REVEAL_START + 0.1, FLIGHT_DURATION]) {
+        this.planet.setReveal(1)
         this.setFlightCamera(time)
         postProcessing.update()
       }
@@ -61,6 +62,7 @@ export default class EclipseIntro {
       world.nebula.setReveal(0)
       world.milkyWay.update()
       this.planet.group.visible = false
+      this.planet.setReveal(0)
       this.planet.homeSign?.setOpacity(0)
       world.stars.setReveal(0)
       world.passingStars.group.visible = false
@@ -72,7 +74,6 @@ export default class EclipseIntro {
     if (this.active || this.done) return
     this.fitCamera()
     this.active = true
-    this.planet.group.visible = true
     this.experience.world.stars.points.visible = true
     this.scenery.root.visible = true
     this.apply(0)
@@ -99,10 +100,11 @@ export default class EclipseIntro {
   apply(time) {
     const {camera, world} = this.experience
     const pose = this.setFlightCamera(time)
-    this.planet.setReveal(1)
-    this.planet.homeSign?.setOpacity(THREE.MathUtils.smoothstep(
-      time, BACKDROP_REVEAL_START - 0.45, FLIGHT_DURATION - 1.3,
-    ))
+    // Enable the opaque planet while its silhouette is still behind the rock.
+    const showPlanet = time >= LANDING_ROCK_CROSSING
+    this.planet.group.visible = showPlanet
+    this.planet.setReveal(showPlanet ? 1 : 0)
+    this.planet.homeSign?.setOpacity(showPlanet ? 1 : 0)
     const light = THREE.MathUtils.smoothstep(time,0,1)
     world.environment.ambientLight.intensity=1.2*light
     world.environment.fillLight.intensity=1.15*light
@@ -112,7 +114,7 @@ export default class EclipseIntro {
     // Keep the distant sky around the viewer while crossing the star shell.
     world.stars.points.position.copy(camera.instance.position).multiplyScalar(1-pose.arrival)
     world.nebula.setReveal(THREE.MathUtils.smoothstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION))
-    this.scenery.update(time,pose.rush,pose.fade)
+    this.scenery.update(time,pose.rush,pose.fade,camera.distance)
     this.experience.renderer.instance.setClearColor(Config.colors.bg)
     const stage = time < 2 ? 'drift' : time < BACKDROP_REVEAL_START ? 'acceleration'
       : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'

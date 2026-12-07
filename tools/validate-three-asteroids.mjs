@@ -333,13 +333,23 @@ for (const suffix of ['', '-mobile']) {
     const ray = new THREE.Raycaster()
     const viewDirection = direction.clone().negate()
     const meshes = surfaces.map(surface => surface.mesh)
+    let minGap = Infinity, maxGap = -Infinity
     for (let i = 0; i < positions.count; i += Math.ceil(positions.count / 120)) {
       const point = new THREE.Vector3().fromBufferAttribute(positions, i)
       ray.set(point.clone().addScaledVector(direction, 2), viewDirection)
       const [hit] = ray.intersectObjects(meshes)
       assert(hit?.object.userData.crust, 'Looking through the sign reaches the exterior before any cut face')
-      assert(point.distanceTo(hit.point) < 0.03, 'The sign sits against the rock')
+      const gap = point.clone().sub(hit.point).dot(direction)
+      minGap = Math.min(minGap, gap)
+      maxGap = Math.max(maxGap, gap)
     }
+    assert(minGap > -0.003 && minGap < 0.025, 'The solid sign sits just above the crust without intersecting it')
+    assert(maxGap - minGap > 0.045, 'The oblique sign shows its depth above the crust')
+    const glyphLocal = glyph.geometry.clone().applyMatrix4(frame.clone().invert()).rotateY(THREE.MathUtils.degToRad(34))
+    glyphLocal.computeBoundingBox()
+    const size = glyphLocal.boundingBox.getSize(new THREE.Vector3())
+    assert(size.z / size.y > 0.21, 'The sign retains a thick rigid extrusion')
+    glyphLocal.dispose()
     for (const mesh of meshes) {
       mesh.geometry.dispose()
       mesh.material.dispose()

@@ -47,6 +47,9 @@ export function seatShardSign(glyph, surfaces, id, frame) {
     }
   }
 
+  // Keep the same rigid bevel and sidewalls as the HOME letters, with
+  // a three-quarter angle so the extrusion is visible on arrival.
+  glyph.scale(1, 1, 1.45).rotateY(THREE.MathUtils.degToRad(-34))
   glyph.computeBoundingBox()
   const mark = glyph.boundingBox
   const midX = gridX((bounds.min.x + bounds.max.x) / 2)
@@ -54,8 +57,8 @@ export function seatShardSign(glyph, surfaces, id, frame) {
   let center
   let scale
   for (scale of [0.30, 0.25, 0.20, 0.16]) {
-    const halfX = Math.ceil(mark.max.x * scale / step) + 2
-    const halfY = Math.ceil(mark.max.y * scale / step) + 2
+    const halfX = Math.ceil(Math.max(-mark.min.x, mark.max.x) * scale / step) + 2
+    const halfY = Math.ceil(Math.max(-mark.min.y, mark.max.y) * scale / step) + 2
     let best = Infinity
     for (let y = halfY + 1; y < resolution - halfY; y += 2) {
       for (let x = halfX + 1; x < resolution - halfX; x += 2) {
@@ -86,6 +89,7 @@ export function seatShardSign(glyph, surfaces, id, frame) {
   if (!center) return false
 
   const positions = glyph.attributes.position
+  let lift = -Infinity
   for (let i = 0; i < positions.count; i++) {
     const x = center.x + positions.getX(i) * scale / step
     const y = center.y + positions.getY(i) * scale / step
@@ -96,10 +100,10 @@ export function seatShardSign(glyph, surfaces, id, frame) {
       THREE.MathUtils.lerp(field[row + resolution], field[row + resolution + 1], tx),
       ty,
     )
-    const relief = (positions.getZ(i) - mark.min.z) * scale * 0.55
-    positions.setXYZ(i, bounds.min.x + (x - 1) * step, bounds.min.y + (y - 1) * step, depth + relief - 0.002)
+    lift = Math.max(lift, depth - positions.getZ(i) * scale)
   }
+  glyph.scale(scale, scale, scale)
+  glyph.translate(bounds.min.x + (center.x - 1) * step, bounds.min.y + (center.y - 1) * step, lift + 0.008)
   glyph.applyMatrix4(frame)
-  glyph.computeVertexNormals()
   return true
 }
