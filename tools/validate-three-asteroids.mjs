@@ -60,30 +60,91 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.equal(input.progress, stop)
     assert.equal(input.transitioning, false)
   }
-  wheel(12)
-  assert.equal(input.targetProgress, .5, 'one wheel gesture starts a whole leg')
-  for (let i = 0; i < 60; i++) input.update()
-  const forward = input.progress
-  assert(forward > 0 && forward < .5)
-  wheel(-12)
-  input.update()
-  assert(input.progress > forward, 'reversing preserves momentum briefly')
-  arrive(0)
-  wheel(12, 320)
-  for (let i = 0; i < 520; i++) { wheel(9); input.update() }
-  arrive(.5)
   wheel(3, 80, 1)
+  assert.equal(input.targetProgress, .1, 'one notch covers one fifth of the leg')
+  for (let i=0;i<24;i++) input.update()
+  arrive(.1)
+  const parked=input.experience.camera.instance.position.clone()
+  input.experience.camera.updateCameraTransform()
+  assert(parked.distanceTo(input.experience.camera.instance.position)<1e-8,'inspection handoff preserves the paused view')
+  for(let i=0;i<4;i++) wheel(3,80,1)
+  arrive(.5)
+  for(let i=0;i<4;i++) wheel(3,80,1)
+  input.update()
+  input.update()
+  const forward=input.progress
+  wheel(-12)
+  assert(input.targetProgress < forward,'reverse drops queued forward travel')
+  input.update()
+  assert(input.progress > forward,'reverse briefly coasts before turning')
+  arrive(input.targetProgress)
+  input.select(.5,true);input.update()
+  wheel(12,320)
+  const small=input.targetProgress-.5
+  wheel(24)
+  assert(Math.abs(input.targetProgress-.5-small*3)<1e-9,'precision wheel distance accumulates proportionally')
+  for(let i=0;i<120;i++){wheel(12);input.update()}
   arrive(.7)
-  input.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:100})
-  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:80})
-  arrive(.8)
-  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:60})
-  assert.equal(input.targetProgress,.8,'one continuous swipe triggers one flight')
+  wheel(1)
+  assert.equal(input.targetProgress,.7,'trackpad tail stays at the stop')
+  input.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:300})
+  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:270})
+  const short=input.targetProgress-.7
+  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:210})
+  assert(Math.abs(input.targetProgress-.7-short*3)<1e-9,'swipe distance controls progress')
   input.onTouchEnd()
-  wheel(100, 320)
+  arrive(input.targetProgress)
+  input.onTouchStart({pointerType:'touch',pointerId:2,clientX:0,clientY:100})
+  const paused=input.progress
+  let horizontalRotation = 0
+  input.experience.camera.applyOrbitRotation = dx => { horizontalRotation += dx }
+  input.onTouchMove({pointerType:'touch',pointerId:2,clientX:28,clientY:101})
+  assert(horizontalRotation < 0, 'horizontal drag rotates the view')
+  assert.equal(input.targetProgress,paused,'horizontal inspection does not scroll')
+  input.onTouchEnd()
+  input.select(1)
   arrive(1)
-  for (const stop of [.8,.7,.5,0]) { wheel(-3, 80, 1); arrive(stop) }
+  for(const stop of [.8,.7,.5,0]){
+    for(let i=0;i<5;i++) wheel(-3,80,1)
+    arrive(stop)
+  }
   input.destroy()
+  const { navigation: impact, camera: impactCamera } = setup(aspect)
+  const lighting = {}
+  impact.experience.world.nebula.setReveal = value => { lighting.nebula = value }
+  impact.experience.world.stars.setReveal = value => { lighting.stars = value }
+  const scrubTo = progress => {
+    impact.select(progress, true)
+    impact.update()
+  }
+  scrubTo(0.15)
+  assert(lighting.nebula < lighting.stars && lighting.stars < 1, 'space dims before the break')
+  scrubTo(0.18)
+  const routePosition = impactCamera.instance.position.clone()
+  impact.applyBurstCamera()
+  assert(impact.burstImpact > 0 && impactCamera.instance.position.distanceTo(routePosition) > 0.1)
+  impact.restoreBurstCamera()
+  assert(impactCamera.instance.position.distanceTo(routePosition) < 1e-9, 'the impulse leaves the route pose intact')
+  for (let i = 0; i < 16; i++) {
+    impact.applyBurstCamera()
+    impact.restoreBurstCamera()
+  }
+  assert.equal(impact.burstImpact, 0, 'the impulse ends even with scroll paused')
+  scrubTo(0.17)
+  scrubTo(0.18)
+  impact.applyBurstCamera()
+  assert.equal(impact.burstImpact, 0, 'small changes around the split do not retrigger the impulse')
+  scrubTo(0.1)
+  scrubTo(0.18)
+  impact.applyBurstCamera()
+  assert(impact.burstImpact > 0, 'rewinding before the charge rearms the impulse')
+  impact.restoreBurstCamera()
+  impact.reducedMotion.matches = true
+  scrubTo(0.17)
+  impact.applyBurstCamera()
+  assert.equal(impact.burstImpact, 0)
+  assert.deepEqual(lighting, { nebula: 1, stars: 1 })
+  impact.destroy()
   const { navigation: nav, camera, core } = setup(aspect)
   const route = createJourneyPath(camera)
   assert.equal(route.targets.length, 4)

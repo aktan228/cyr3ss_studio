@@ -64,6 +64,7 @@ export default class Experience {
     this.intro.update()
     this.navigation.update()
     if (!this.intro.active && !this.navigation.transitioning) this.camera.update()
+    this.navigation.applyBurstCamera()
     this.world.update()
     this.asteroidHologram.update()
 
@@ -73,6 +74,7 @@ export default class Experience {
     } else {
       this.renderer.update()
     }
+    this.navigation.restoreBurstCamera()
   }
 }
 

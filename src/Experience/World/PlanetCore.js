@@ -257,7 +257,7 @@ export default class PlanetCore {
     const p = this.fractureProgress
     const smooth = THREE.MathUtils.smootherstep
     const cooling = 1 - smooth(p, 0.44, 0.58)
-    const heat = smooth(p, 0.11, 0.41) * cooling
+    const heat = smooth(p, 0.02, 0.41) * (1 - smooth(p, 0.44, 0.96))
     const reduced = this.motionPreference.matches
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
     this.fissureUniforms.uFissureWeb.value = smooth(p, 0.045, 0.37) * cooling
@@ -294,7 +294,8 @@ export default class PlanetCore {
   }
 
   update() {
-    this.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio)
+    this.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio,
+      this.experience.navigation?.burstImpact ?? 0)
     if (this.experience.ready) {
       const homeDistance = this.experience.navigation?.route?.homeDistance ?? this.experience.camera.distance
       const viewHeight = homeDistance * Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2))

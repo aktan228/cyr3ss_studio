@@ -5,10 +5,12 @@ const smooth = THREE.MathUtils.smootherstep
 const waveX = Math.cos(WAVE_ANGLE)
 const waveY = Math.sin(WAVE_ANGLE)
 const wavePlaneSize = 13
+export const BURST_IMPACT_PHASE = 0.46
 
 export function burstPose(progress) {
   return {
     flash: smooth(progress, 0.30, 0.433) * (1 - smooth(progress, 0.453, 0.60)),
+    fragmentGlow: smooth(progress, 0.15, 0.41) * (1 - smooth(progress, 0.46, 0.75)),
     shock: smooth(progress, 0.412, 0.485) * (1 - smooth(progress, 0.58, 0.79)),
     expansion: THREE.MathUtils.smoothstep(progress, 0.41, 0.77),
     debris: THREE.MathUtils.clamp((progress - 0.32) / 0.55, 0, 1),
@@ -24,7 +26,7 @@ const burstPlaneVertex = `
 `
 
 const flashFragment = `
-  uniform float uFlash;
+  uniform float uFlash, uImpact;
   varying vec2 vField;
   void main() {
     vec2 p = vField - vec2(0.0, ${2 * WAVE_HEIGHT / wavePlaneSize});
@@ -34,8 +36,9 @@ const flashFragment = `
     float core = exp(-dot(beam, beam));
     float halo = exp(-dot(haze, haze));
     float rim = exp(-abs(length(vField) - 0.154) * 82.0);
-    vec3 light = vec3(0.13, 0.36, 1.0) * (core * 0.24 + halo * 0.16 + rim * 0.10);
-    gl_FragColor = vec4(light * uFlash, 1.0);
+    vec3 light = vec3(0.13, 0.36, 1.0) * (core * 0.26 + halo * 0.18 + rim * 0.09) * uFlash;
+    light += vec3(0.40, 0.75, 1.0) * (core * 1.28 + halo * 0.25) * uImpact;
+    gl_FragColor = vec4(light, 1.0);
   }
 `
 
@@ -96,7 +99,7 @@ export default class PlanetBurst {
     this.group.name = 'C3 core, shockwave and ejecta'
     this.group.visible = false
     this.wave = new THREE.Mesh(new THREE.PlaneGeometry(radius * wavePlaneSize, radius * wavePlaneSize), new THREE.ShaderMaterial({
-      uniforms: { uFlash: { value: 0 } },
+      uniforms: { uFlash: { value: 0 }, uImpact: { value: 0 } },
       vertexShader: burstPlaneVertex, fragmentShader: flashFragment,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }))
@@ -198,20 +201,30 @@ export default class PlanetBurst {
       turn: random() * Math.PI * 2,
       delay: random() * 0.13,
     }))
+    // A handful of larger chips lift from the near face of the diagonal cut.
+    this.rocks.slice(0, mobile ? 10 : 16).forEach((rock, index) => {
+      rock.start = (index % 2 ? -1 : 1) * (0.20 + random() * 0.56)
+      rock.depth = Math.sqrt(1 - rock.start * rock.start) + 0.07
+      rock.spread *= 0.42
+      rock.speed = 0.8 + random() * 0.8
+      rock.size = 0.095 + random() * 0.075
+      rock.delay = 0.19 + random() * 0.055
+      rock.foreground = true
+    })
     this.group.add(this.rubble)
   }
 
   setProgress(progress, skip) {
     const pose = burstPose(progress)
     this.wave.visible = pose.flash > 0
-    this.core.visible = pose.flash > 0
+    this.core.visible = pose.fragmentGlow > 0
     this.pressure.visible = pose.shock > 0
     this.points.visible = pose.debris > 0 && pose.debris < 1
     this.rubble.visible = this.points.visible
-    this.group.visible = !skip && (this.wave.visible || this.pressure.visible || this.points.visible)
+    this.group.visible = !skip && (this.wave.visible || this.core.visible || this.pressure.visible || this.points.visible)
     if (!this.group.visible) return
     this.wave.material.uniforms.uFlash.value = pose.flash
-    this.core.material.uniforms.uHeat.value = pose.flash * 1.35
+    this.core.material.uniforms.uHeat.value = pose.fragmentGlow * 1.35
     this.pressure.material.uniforms.uShock.value = pose.shock
     this.pressure.material.uniforms.uExpansion.value = pose.expansion
     this.points.material.uniforms.uProgress.value = pose.debris
@@ -224,7 +237,7 @@ export default class PlanetBurst {
       const spread = rock.spread * (0.19 + age * 0.86)
       const size = rock.size * smooth(age, 0.0, 0.10) * (1 - smooth(age, 0.57, 1))
       rockPose.position.set(waveX * along - waveY * spread, waveY * along + waveX * spread + WAVE_HEIGHT,
-        rock.depth * (0.89 + age * 1.7)).multiplyScalar(this.radius)
+        rock.depth * ((rock.foreground ? 1 : 0.89) + age * 1.7)).multiplyScalar(this.radius)
       rockPose.rotation.set(rock.turn + age * 3, rock.turn * 1.7 - age * 5, rock.start + age * 4)
       rockPose.scale.set(size * 1.45, size * 0.83, size).multiplyScalar(this.radius)
       rockPose.updateMatrix()
@@ -233,10 +246,11 @@ export default class PlanetBurst {
     this.rubble.instanceMatrix.needsUpdate = true
   }
 
-  faceView(camera, pixelRatio) {
+  faceView(camera, pixelRatio, impact = 0) {
     if (!this.group.visible) return
     this.billboard.quaternion.copy(camera.quaternion)
     this.points.material.uniforms.uPixelRatio.value = pixelRatio
+    this.wave.material.uniforms.uImpact.value = impact
   }
 
   dispose() {

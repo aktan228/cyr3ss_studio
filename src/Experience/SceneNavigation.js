@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
 import { InspectionRejoin } from './JourneyInput.js'
+import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
+
+const FRACTURE_END = 0.38
+const IMPACT_DURATION = 0.25
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -14,7 +18,12 @@ export default class SceneNavigation {
     this.manual = false
     this.inputStopHeld = false
     this.lastWheelTime = -Infinity
-    this.wheelDelta = 0
+    this.scrubbing = false
+    this.scrubVelocity = 0
+    this.impactElapsed = IMPACT_DURATION
+    this.impactArmed = true
+    this.burstImpact = 0
+    this.burstCameraOffset = new THREE.Vector3()
     this.inputDirection = 0
     this.lookTarget = new THREE.Vector3()
     this.flight = new JourneyFlight()
@@ -44,13 +53,10 @@ export default class SceneNavigation {
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
       if (notch || now - this.lastWheelTime > 250) {
         this.inputStopHeld = false
-        this.wheelDelta = 0
       }
       this.lastWheelTime = now
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
-      if (Math.sign(this.wheelDelta) !== Math.sign(pixels)) this.wheelDelta = 0
-      this.wheelDelta += pixels
-      if (Math.abs(this.wheelDelta) >= 6 || notch) this.advance(Math.sign(pixels))
+      this.advance(notch ? Math.sign(pixels) / 5 : THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35))
     }
     this.onKey = event => {
       if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return
@@ -58,7 +64,9 @@ export default class SceneNavigation {
         event.preventDefault()
         if (event.repeat) return
         this.inputStopHeld = false
-        this.advance(['ArrowUp', 'PageUp'].includes(event.key) ? -0.14 : 0.14)
+        const previous = ['ArrowUp', 'PageUp'].includes(event.key)
+        this.select(previous ? VISIT_STOPS.findLast(stop => stop < this.progress) ?? 0
+          : VISIT_STOPS.find(stop => stop > this.progress) ?? 1)
       }
       if (event.key === 'Home') { event.preventDefault(); this.select(0) }
       if (event.key === 'End') { event.preventDefault(); this.select(1) }
@@ -88,8 +96,7 @@ export default class SceneNavigation {
         this.touch.axis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal'
       }
       if (this.touch.axis === 'vertical') {
-        if (Math.abs(dy) < 8) return
-        this.advance(Math.sign(dy))
+        this.advance(dy / Math.max(360, experience.sizes.height * 0.85))
       } else if (!(this.index === 4 && this.progress === 1) && this.beginInspection()) {
         this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
       }
@@ -111,25 +118,27 @@ export default class SceneNavigation {
   advance(amount) {
     const direction = Math.sign(amount)
     if (!direction || (this.inputStopHeld && direction === this.inputDirection)) return
-    this.inputStopHeld = true
+    const continuing = this.scrubbing && this.transitioning && direction === this.inputDirection
+    const base = continuing ? this.targetProgress : this.progress
+    const end = direction > 0 ? VISIT_STOPS.findIndex(stop => stop > this.progress)
+      : VISIT_STOPS.findLastIndex(stop => stop < this.progress)
     this.inputDirection = direction
-    if (this.transitioning && !this.manual) {
-      if (direction === Math.sign(this.targetProgress - this.progress)) return
-      if (VISIT_STOPS.includes(this.progress)) {
-        this.select(this.progress)
-        return
-      }
+    this.inputStopHeld = false
+    if (end < 0) {
+      if (this.transitioning) this.select(this.progress, true, true)
+      return
     }
-    const next = direction > 0
-      ? VISIT_STOPS.find(stop => stop > this.progress) ?? 1
-      : VISIT_STOPS.findLast(stop => stop < this.progress) ?? 0
-    this.select(next)
+    const boundary = VISIT_STOPS[end]
+    const span = Math.abs(boundary - VISIT_STOPS[end - direction])
+    const remaining = Math.abs(boundary - base)
+    this.inputStopHeld = Math.abs(amount) * span >= remaining - 1e-9
+    this.select(this.inputStopHeld ? boundary : base + amount * span, true, true)
   }
 
-  select(progress, manual = false) {
+  select(progress, manual = false, scrub = false) {
     if (!this.experience.ready) return
     const target = THREE.MathUtils.clamp(progress, 0, 1)
-    if (target === this.targetProgress) {
+    if (target === this.targetProgress && (!this.transitioning || scrub === this.scrubbing)) {
       if (target === 0 && this.progress === 0) this.resetHome()
       return
     }
@@ -140,7 +149,7 @@ export default class SceneNavigation {
       this.experience.world.planetCore.setShardRoute(targets.slice(0, 3), approachDirections.slice(0, 3), burstTargets, up)
       this.experience.world.instagram.setTarget(targets[3], approachDirections[3], up)
     } else {
-      const stop = VISIT_STOPS.findIndex(value => Math.abs(value - this.progress) < 0.0001)
+      const stop = this.transitioning ? -1 : VISIT_STOPS.indexOf(this.progress)
       if (stop >= 0) {
         const anchor = stop === 0 ? 0 : stop + 1
         this.route.positions[anchor].copy(camera.instance.position)
@@ -158,6 +167,8 @@ export default class SceneNavigation {
       this.inspecting = false
     }
     this.targetProgress = target
+    if (!this.transitioning || !this.scrubbing || !scrub) this.scrubVelocity = 0
+    this.scrubbing = scrub
     if (!this.transitioning || this.manual || manual) this.flight.velocity = 0
     this.manual = manual
     this.transitioning = true
@@ -181,8 +192,6 @@ export default class SceneNavigation {
     }
     this.inspecting = true
     this.transitioning = false
-    this.experience.world.nebula.setReveal(1)
-    this.experience.world.stars.setReveal(1)
     return true
   }
 
@@ -237,14 +246,36 @@ export default class SceneNavigation {
   update() {
     if (!this.experience.ready || !this.route || document.hidden || !this.transitioning) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
-    this.progress = this.manual ? this.targetProgress
-      : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches, this.flight, this.route.travelTimes)
+    if (this.scrubbing && !this.reducedMotion.matches) {
+      // Exact critically damped spring. Retargeting preserves the current velocity.
+      const offset = this.progress - this.targetProgress
+      const rate = 32
+      const slope = this.scrubVelocity + rate * offset
+      const decay = Math.exp(-rate * dt)
+      const nextOffset = (offset + slope * dt) * decay
+      this.scrubVelocity = (this.scrubVelocity - rate * slope * dt) * decay
+      if (offset * nextOffset <= 0 || (Math.abs(nextOffset) < 0.0001 && Math.abs(this.scrubVelocity) < 0.003)) {
+        this.progress = this.targetProgress
+        this.scrubVelocity = 0
+      } else {
+        this.progress = THREE.MathUtils.clamp(this.targetProgress + nextOffset, 0, 1)
+      }
+    } else {
+      this.progress = this.manual ? this.targetProgress
+        : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches, this.flight, this.route.travelTimes)
+    }
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = p === this.targetProgress ? VISIT_STOPS.indexOf(p) : -1
     const atHome = p === 0
     const reduced = this.reducedMotion.matches
     world.planetCore.group.visible = true
-    world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : THREE.MathUtils.clamp(p / 0.38, 0, 1))
+    const fracture = THREE.MathUtils.clamp(p / FRACTURE_END, 0, 1)
+    world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : fracture)
+    if (fracture < 0.38) this.impactArmed = true
+    if (this.impactArmed && fracture >= BURST_IMPACT_PHASE) {
+      this.impactArmed = false
+      if (!reduced && fracture < 0.66) this.impactElapsed = 0
+    }
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
@@ -257,8 +288,11 @@ export default class SceneNavigation {
     }
     if (!reduced) this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
     else this.inspectionRejoin.active = false
-    world.nebula.setReveal(1)
-    world.stars.setReveal(1)
+    const backdropPhase = p / FRACTURE_END
+    const dim = reduced ? 0 : THREE.MathUtils.smootherstep(backdropPhase, 0, 0.40)
+      * (1 - THREE.MathUtils.smootherstep(backdropPhase, 0.49, 1.40))
+    world.nebula.setReveal(1 - 0.68 * dim)
+    world.stars.setReveal(1 - 0.45 * dim)
     this.updateUI()
     if (stop >= 0) {
       this.transitioning = false
@@ -268,7 +302,34 @@ export default class SceneNavigation {
       camera.orbitQuaternion.copy(camera.instance.quaternion)
       camera.updateCameraTransform()
       if (atHome) this.route = null
+    } else if (this.scrubbing && p === this.targetProgress) {
+      this.beginInspection()
     }
+  }
+
+  applyBurstCamera() {
+    this.burstImpact = 0
+    this.burstCameraOffset.set(0, 0, 0)
+    if (this.reducedMotion.matches) this.impactElapsed = IMPACT_DURATION
+    if (document.hidden || this.impactElapsed >= IMPACT_DURATION) return
+
+    this.impactElapsed = Math.min(IMPACT_DURATION, this.impactElapsed + this.experience.time.delta / 1000)
+    const phase = this.impactElapsed / IMPACT_DURATION
+    const tail = (1 - phase) ** 2
+    const kick = THREE.MathUtils.smoothstep(phase, 0, 0.10) * tail
+    this.burstImpact = kick
+    const camera = this.experience.camera.instance
+    this.burstCameraOffset.set(Math.sin(phase * 15) * 0.12 * tail,
+      Math.sin(phase * 20) * 0.075 * tail, 0.44 * kick).applyQuaternion(camera.quaternion)
+    camera.position.add(this.burstCameraOffset)
+    camera.updateMatrixWorld()
+  }
+
+  restoreBurstCamera() {
+    if (this.burstCameraOffset.lengthSq() === 0) return
+    const camera = this.experience.camera.instance
+    camera.position.sub(this.burstCameraOffset)
+    camera.updateMatrixWorld()
   }
 
   destroy() {
