@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import * as THREE from 'three'
 import FlightScenery from '../src/Experience/World/FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, LANDING_ROCK_CROSSING } from '../src/Experience/World/FlightPath.js'
+import { flightPose, FLIGHT_DURATION } from '../src/Experience/World/FlightPath.js'
 
 const root = new URL('../public/models/intro/', import.meta.url)
 const manifest = JSON.parse(await readFile(new URL('manifest.json', root)))
@@ -83,7 +83,7 @@ for (const width of [1440, 390]) {
   for (let time = 0; time <= FLIGHT_DURATION; time += .04) {
     const distance = width < 768 ? 14 : 6
     const pose = flightPose(time, distance, position, rotation, width < 768)
-    scenery.update(time, pose.rush, pose.fade, distance)
+    scenery.update(time, pose.rush, pose.fade)
     scenery.root.updateMatrixWorld(true)
     for (const field of [...scenery.rocks, scenery.belt]) {
       for (let i = 0; i < field.count; i++) {
@@ -98,35 +98,6 @@ for (const width of [1440, 390]) {
   }
   assert(clearance > 1, `flight clearance ${clearance}`)
 
-  const viewports = width < 768 ? [[390, 844], [320, 568]] : [[1440, 900], [844, 390]]
-  const ray = new THREE.Raycaster()
-  const target = new THREE.Vector3()
-  for (const [viewportWidth, height] of viewports) {
-    const aspect = viewportWidth / height
-    const mobile = viewportWidth < 768
-    const framing = viewportWidth < 1024 ? 0.62 : 0.47
-    const homeDistance = 1.65 / (Math.tan(Math.PI / 8) * Math.min(1, aspect) * framing)
-    const rock = scenery.landingRock
-    for (let time = 0; time <= FLIGHT_DURATION; time += .01) {
-      const pose = flightPose(time, homeDistance, position, rotation, mobile, aspect)
-      scenery.update(time, pose.rush, pose.fade, homeDistance)
-      if (!rock.visible) continue
-      rock.updateWorldMatrix(true, false)
-      sphere.copy(rock.geometry.boundingSphere).applyMatrix4(rock.matrixWorld)
-      assert(position.distanceTo(sphere.center) > sphere.radius + .1, 'camera clears the foreground asteroid')
-    }
-    for (const [time, occluded] of [[LANDING_ROCK_CROSSING, true], [LANDING_ROCK_CROSSING + 0.29, false]]) {
-      const pose = flightPose(time, homeDistance, position, rotation, mobile, aspect)
-      scenery.update(time, pose.rush, pose.fade, homeDistance)
-      rock.updateWorldMatrix(true, false)
-      for (const [x, y] of [[0, 0], [1.65, 0], [-1.65, 0], [0, 1.65], [0, -1.65]]) {
-        target.set(x, y, 0).applyEuler(rotation)
-        ray.set(position, target.sub(position).normalize())
-        assert.equal(ray.intersectObject(rock).some(hit => hit.distance < position.length()), occluded,
-          'the foreground rock masks C3 before the camera clears its edge')
-      }
-    }
-  }
   const watched = [...scenery.resources]
   const disposed = new Set()
   watched.forEach(resource => resource.addEventListener('dispose', () => disposed.add(resource)))

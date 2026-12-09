@@ -18,7 +18,7 @@ const LANDING_BRAKE_START = 14.55
 const BACKDROP_PATH_START = 10.15 + ORBIT_TIME
 export const RINGED_PLANET_VIEW_TIME = RING_VIEW_PATH_TIME - ORBIT_TIME_SAVED
 export const LANDING_START = LANDING_PATH_START - ORBIT_TIME_SAVED
-export const LANDING_ROCK_CROSSING = 14.76 - ORBIT_TIME_SAVED
+export const LANDING_LEVEL_START = 14.76 - ORBIT_TIME_SAVED
 export const FLIGHT_DURATION = BASE_FLIGHT_DURATION + LANDING_EXTENSION - ORBIT_TIME_SAVED
 export const BACKDROP_REVEAL_START = BACKDROP_PATH_START - ORBIT_TIME_SAVED
 export const COMMERCE_PLACEMENT = ['Commerce', 7, 28, 8, -12, 245, 5]
@@ -42,7 +42,7 @@ const segmentAt = t => keys.findIndex(([time], index) => index > 0 && t <= time)
 
 export function landingElevation(time, mobile) {
   const { degToRad, smootherstep } = THREE.MathUtils
-  return degToRad(mobile ? 21 : 25) * (1 - smootherstep(time, LANDING_ROCK_CROSSING, FLIGHT_DURATION))
+  return degToRad(mobile ? 21 : 25) * (1 - smootherstep(time, LANDING_LEVEL_START, FLIGHT_DURATION))
 }
 
 // Meet each bend with the same curvature on both sides. The lateral speed
@@ -154,7 +154,7 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
   // Limit the climb at the belt, then ease onto the descending sightline to C3.
   const climb = smootherstep(pathTime, 9.45, 12.05)
   const descentHeight = position.z * Math.tan(landingElevation(flightTime, mobile))
-  const beltApproachHeight = 3.85 + homeDistance * Math.tan(landingElevation(LANDING_ROCK_CROSSING, mobile))
+  const beltApproachHeight = 3.85 + homeDistance * Math.tan(landingElevation(LANDING_LEVEL_START, mobile))
   const transitionWidth = 0.8
   const overlap = Math.max(0, transitionWidth - Math.abs(descentHeight - beltApproachHeight))
   const height = Math.min(descentHeight, beltApproachHeight) - overlap ** 2 / (4 * transitionWidth)
@@ -178,8 +178,10 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
   }
 
   const lookAtC3 = smootherstep(pathTime, RING_VIEW_PATH_TIME, LANDING_PATH_START)
+  // Keep C3 below the frame at the start of the descent, then tilt toward it.
+  const lookAboveC3 = degToRad(28) * (1 - smootherstep(flightTime, LANDING_START, LANDING_LEVEL_START))
   rotation.x = lerp(rotation.x,
-    -Math.atan2(position.y, Math.hypot(position.x, position.z)), lookAtC3)
+    -Math.atan2(position.y, Math.hypot(position.x, position.z)) + lookAboveC3, lookAtC3)
   rotation.y = lerp(rotation.y, Math.atan2(position.x, position.z), lookAtC3)
 
   return {

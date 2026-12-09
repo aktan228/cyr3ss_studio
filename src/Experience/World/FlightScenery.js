@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyIntroSurface, applyBeltShadow, atmosphereMaterial } from './IntroSurface.js'
-import { BACKDROP_REVEAL_START, FLIGHT_DURATION, LANDING_ROCK_CROSSING, MERCURY_PLACEMENT, COMMERCE_PLACEMENT, RINGED_PLANET_PLACEMENT, landingElevation } from './FlightPath.js'
+import { BACKDROP_REVEAL_START, FLIGHT_DURATION, MERCURY_PLACEMENT, COMMERCE_PLACEMENT, RINGED_PLANET_PLACEMENT } from './FlightPath.js'
 
 export const INTRO_PLANET_PLACEMENTS = [
   ['Tatooine', 5, -16, -3, 8, 330, 5.5],
@@ -93,11 +93,6 @@ export default class FlightScenery {
       applyIntroSurface(mesh.material, { planet: i === 3, sunDirection: i === 3 ? this.sunDirection : undefined })
     })
     this.createRocks(meshes.slice(0, 3), mobile ? 32 : 60)
-    this.landingRock = new THREE.Mesh(meshes[0].geometry, meshes[0].material)
-    this.landingRock.name = 'Foreground asteroid at C3'
-    this.landingRock.scale.setScalar(1.42)
-    this.landingRock.visible = false
-    this.root.add(this.landingRock)
     this.createBeltPlanet(meshes[3], meshes[4], manifest.belt, mobile)
   }
 
@@ -193,18 +188,9 @@ export default class FlightScenery {
     this.root.add(this.stars)
   }
 
-  update(time, rush, fade, homeDistance) {
+  update(time, rush, fade) {
     this.light.intensity = 3.5 * (1 - THREE.MathUtils.smoothstep(time, BACKDROP_REVEAL_START - 0.45, FLIGHT_DURATION - 1))
     this.starMaterial.opacity = fade*0.65
-    if (this.landingRock) {
-      const crossingTime = time - LANDING_ROCK_CROSSING
-      const approach = Math.min(0, crossingTime)
-      const z = homeDistance + 1.65
-      const elevation = landingElevation(LANDING_ROCK_CROSSING, this.experience.sizes.width < 768)
-      this.landingRock.visible = crossingTime >= -0.66 && crossingTime < 0.59
-      this.landingRock.position.set(-14 * crossingTime + 26 * approach ** 2, z * Math.tan(elevation) + 0.12, z)
-      this.landingRock.rotation.set(0.3, 0.55 + crossingTime * 0.42, -0.2)
-    }
     this.planets.forEach((planet,i) => {
       planet.rotation.y=time*(0.025+i*0.01)
       if (planet.userData.introX) planet.position.x = planet.userData.introX[this.experience.sizes.width < 768 ? 1 : 0]

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {flightPose,FLIGHT_DURATION,LANDING_START,LANDING_ROCK_CROSSING,COMMERCE_ARC_START,COMMERCE_ARC_END,COMMERCE_PLACEMENT,MERCURY_PLACEMENT,RINGED_PLANET_PLACEMENT,RINGED_PLANET_VIEW_TIME} from '../src/Experience/World/FlightPath.js'
+import {flightPose,FLIGHT_DURATION,LANDING_START,LANDING_LEVEL_START,COMMERCE_ARC_START,COMMERCE_ARC_END,COMMERCE_PLACEMENT,MERCURY_PLACEMENT,RINGED_PLANET_PLACEMENT,RINGED_PLANET_VIEW_TIME} from '../src/Experience/World/FlightPath.js'
 import EclipseIntro from '../src/Experience/World/EclipseIntro.js'
 const nodes=[]
 const events=new Map()
@@ -9,14 +9,14 @@ globalThis.document={hidden:false,body,activeElement:null,createElement(){return
 globalThis.window={addEventListener(k,v){events.set(k,v)},removeEventListener(k){events.delete(k)}}
 const motion={matches:false,addEventListener(){},removeEventListener(){}}
 globalThis.matchMedia=()=>motion
-function fixture(aspect=1.6) {
+function fixture(aspect=1.6, width=aspect<1?390:1440) {
  const camera={instance:new THREE.PerspectiveCamera(45,aspect,.1,600), homeQuaternion:new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12,2.15,0,'YXZ')), orbitQuaternion:new THREE.Quaternion(),focus:new THREE.Vector3(),angularVelocity:{x:0,y:0},updateCameraTransform(){this.instance.position.set(0,0,this.distance).applyQuaternion(this.orbitQuaternion);this.instance.quaternion.copy(this.orbitQuaternion)}}
  camera.orbitQuaternion.copy(camera.homeQuaternion)
  const world={planetCore:{group:new THREE.Group(),framingRadius:1.65,setReveal(v){this.reveal=v}},stars:{points:new THREE.Points(),setReveal(){}},nebula:{setReveal(){}},environment:{}}
  world.planetCore.homeSign={opacity:0,setOpacity(value){this.opacity=value}}
  for(const key of ['ambientLight','fillLight','keyLight','rimLight']) world.environment[key]={intensity:0}
  world.environment.introLight = new THREE.DirectionalLight(0xb4d7ff,0)
- const e={camera,world,scene:new THREE.Scene(),sizes:{width:aspect<1?390:1440},time:{delta:16},renderer:{instance:{setClearColor(){}}},ready:false}
+ const e={camera,world,scene:new THREE.Scene(),sizes:{width},time:{delta:16},renderer:{instance:{setClearColor(){}}},ready:false}
  e.intro=new EclipseIntro(e)
  return e
 }
@@ -97,9 +97,9 @@ for(const mobile of [false,true]) {
   assert((position.y-climbHeight)*60<16,'gain height without a sudden climb')
   climbHeight = position.y
  }
- flightPose(LANDING_ROCK_CROSSING,homeDistance,position,rotation,mobile)
+ flightPose(LANDING_LEVEL_START,homeDistance,position,rotation,mobile)
  assert(Math.abs(THREE.MathUtils.radToDeg(rotation.x) + (mobile ? 21 : 25)) < 1e-9,
-  'look down at C3 while the asteroid crosses')
+  'retain the descent angle before leveling out')
  flightPose(LANDING_START,homeDistance,position,rotation,mobile)
  let previousDistance = position.length()
  let previousHeight = position.y
@@ -107,7 +107,9 @@ for(const mobile of [false,true]) {
   const time = THREE.MathUtils.lerp(LANDING_START,FLIGHT_DURATION,frame/120)
   flightPose(time,homeDistance,position,rotation,mobile)
   gaze.set(0,0,-1).applyEuler(rotation)
-  assert(gaze.angleTo(center.copy(position).negate())<1e-7,'keep C3 centered during the pass')
+  if (time >= LANDING_LEVEL_START) {
+   assert(gaze.angleTo(center.copy(position).negate())<1e-7,'keep C3 centered once the camera has tilted down')
+  }
   assert(position.y<=previousHeight+1e-9,'descend without any late climb')
   assert(position.length()<previousDistance,'keep closing in until HOME')
   previousDistance = position.length()
@@ -120,23 +122,30 @@ function acceleration(t){
  return sample(t+step).add(sample(t-step)).addScaledVector(sample(t),-2).multiplyScalar(1/step**2)
 }
 assert(velocity(3).length()>velocity(1).length(),'accelerates before the planet pass')
-assert(velocity(LANDING_ROCK_CROSSING + 0.14).length()<velocity(blinkApproach).length(),'brake near home')
-for(const t of [1.8,2.8,3.0,COMMERCE_ARC_START,COMMERCE_ARC_END,COMMERCE_ARC_END + 1.65,COMMERCE_ARC_END + 2.35,blinkApproach,RINGED_PLANET_VIEW_TIME,LANDING_START,LANDING_ROCK_CROSSING - 0.21,FLIGHT_DURATION]) {
+assert(velocity(LANDING_LEVEL_START + 0.14).length()<velocity(blinkApproach).length(),'brake near home')
+for(const t of [1.8,2.8,3.0,COMMERCE_ARC_START,COMMERCE_ARC_END,COMMERCE_ARC_END + 1.65,COMMERCE_ARC_END + 2.35,blinkApproach,RINGED_PLANET_VIEW_TIME,LANDING_START,LANDING_LEVEL_START - 0.21,FLIGHT_DURATION]) {
  assert(velocity(t-.0001).distanceTo(velocity(t+.0001))<.1,'continuous velocity at joins')
  assert(acceleration(t-.000075).distanceTo(acceleration(t+.000075))<.85,'continuous acceleration through each turn')
 }
-for(const aspect of [1440/900,390/844,320/568,844/390]) {
- const e=fixture(aspect),intro=e.intro
+for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
+ const e=fixture(width/height,width),intro=e.intro
  intro.start()
  const planet = e.world.planetCore
  assert(!planet.group.visible,'the planet is hidden during the flight')
+ intro.apply(RINGED_PLANET_VIEW_TIME)
+ assert(!planet.group.visible && planet.homeSign.opacity===0,'C3 stays hidden while the camera looks at the ringed planet')
  intro.apply(LANDING_START)
- assert(!planet.group.visible,'the planet stays hidden at the start of the final approach')
- intro.apply(LANDING_ROCK_CROSSING-.01)
- assert(!planet.group.visible && planet.homeSign.opacity===0,'C3 remains hidden before the foreground pass')
- intro.apply(LANDING_ROCK_CROSSING)
- assert.equal(planet.reveal,1,'the planet is rendered while the asteroid covers it')
+ assert.equal(planet.reveal,1,'C3 is fully lit at the start of the final descent')
  assert.equal(planet.homeSign.opacity,1,'the sign is rendered with the planet')
+ const camera = e.camera.instance
+ const clip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+ const frustum = new THREE.Frustum().setFromProjectionMatrix(clip)
+ const c3 = new THREE.Sphere(new THREE.Vector3(),planet.framingRadius)
+ assert(!frustum.intersectsSphere(c3) && c3.center.clone().project(camera).y < -1,
+  'all of C3 starts below the bottom edge')
+ intro.apply((LANDING_START + LANDING_LEVEL_START) / 2)
+ frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+ assert(frustum.intersectsSphere(c3),'C3 enters the view during descent')
  intro.apply(FLIGHT_DURATION)
  const finalPosition = e.camera.instance.position.clone()
  const finalOrientation = e.camera.instance.quaternion.clone()
@@ -171,7 +180,7 @@ warmup.postProcessing={update(){
  frames++
 }}
 warmup.intro.prepareHomeFrame()
-assert.equal(frames,2)
+assert.equal(frames,3)
 assert(!skyVisible&&!world.planetCore.group.visible&&!world.stars.points.visible)
 assert(!world.passingStars.group.visible)
 assert(!warmup.intro.active&&!warmup.ready,'HOME warmup does not start the experience')

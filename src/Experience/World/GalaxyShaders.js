@@ -1,3 +1,5 @@
+export const GALAXY_NOISE_SIZE = 256
+
 export const surfaceVertex = `
   varying vec2 vUv;
   void main() {
@@ -8,6 +10,7 @@ export const surfaceVertex = `
 
 const common = `
   uniform sampler2D uPhoto;
+  uniform sampler2D uNoise;
   uniform float uReveal;
   uniform float uTime;
   uniform float uMotion;
@@ -18,13 +21,11 @@ const common = `
     return edge.x * edge.y;
   }
   float galaxyLuminance(vec3 color) { return dot(color, vec3(0.2126, 0.7152, 0.0722)); }
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
-    vec2 i = floor(p);
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    // Sample the four lattice values with one bilinear texture lookup.
+    return texture2D(uNoise, (floor(p) + f + 0.5) / ${GALAXY_NOISE_SIZE}.0).r;
   }
   float wisps(vec2 p) {
     float value = 0.0;
@@ -62,12 +63,13 @@ export const dustFragment = `
     float light = galaxyLuminance(photo);
     float radius = length((vUv - vec2(0.501, 0.511)) * vec2(1.0, 1.32));
     float arms = smoothstep(0.05, 0.16, radius) * (1.0 - smoothstep(0.42, 0.65, radius));
+    float mask = smoothstep(0.015, 0.14, light) * arms * border(vUv);
+    if (mask <= 0.0) discard;
     float density = wisps(vUv * 22.0 + vec2(uLayer * 8.3, uTime * 0.006 * uMotion));
     float strands = smoothstep(0.38, 0.7, density);
-    float coverage = smoothstep(0.015, 0.14, light) * strands * arms;
     vec3 emission = pow(photo, vec3(0.8)) * 0.7;
     vec3 color = mix(emission, vec3(0.08, 0.055, 0.036), uAbsorption);
-    float alpha = coverage * mix(0.19, 0.25, uAbsorption) * border(vUv) * uReveal;
+    float alpha = mask * strands * mix(0.19, 0.25, uAbsorption) * uReveal;
     gl_FragColor = vec4(color, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -81,7 +83,9 @@ export const mistFragment = `
   void main() {
     vec2 centered = vUv - vec2(0.501, 0.511);
     vec2 p = centered * vec2(1.0, 1.32);
-    float radius = length(p);
+    float worldRadius = length(p) * uExtent;
+    // Even the largest possible warp cannot bring these pixels into the mist.
+    if (worldRadius <= 0.08 || worldRadius >= 1.13) discard;
     vec2 drift = vec2(uTime * 0.003, -uTime * 0.002);
     vec2 warp = vec2(wisps(p * 7.0 + uLayer * 3.7 + drift),
                      wisps(p * 7.0 - uLayer * 5.1 - drift));
@@ -91,7 +95,6 @@ export const mistFragment = `
     vec2 photoUv = centered * uExtent + vec2(0.501, 0.511);
     vec3 photo = texture2D(uPhoto, clamp(photoUv, 0.0, 1.0)).rgb;
     float arms = smoothstep(0.015, 0.18, galaxyLuminance(photo));
-    float worldRadius = radius * uExtent;
     float envelope = smoothstep(0.08, 0.22, worldRadius)
       * (1.0 - smoothstep(0.46, 1.08, worldRadius + (warp.x - 0.5) * 0.10));
     // Open a soft clearing around the nucleus without weakening the outer mist.

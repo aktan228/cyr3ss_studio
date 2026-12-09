@@ -1,12 +1,28 @@
 import * as THREE from 'three'
 import Experience from '../Experience.js'
 import { setHomeCornerPosition } from './GalaxyPlacement.js'
-import { surfaceVertex, photoFragment, dustFragment, mistFragment, coreFragment, starVertex, starFragment } from './GalaxyShaders.js'
+import { GALAXY_NOISE_SIZE, surfaceVertex, photoFragment, dustFragment, mistFragment, coreFragment, starVertex, starFragment } from './GalaxyShaders.js'
 
 const WIDTH = 110
 const INCLINATION = 0.62
 const HEIGHT = WIDTH * 0.672 / Math.cos(INCLINATION)
 const PIVOT = new THREE.Vector2(0.501, 0.511)
+
+function createNoiseTexture() {
+  const size = GALAXY_NOISE_SIZE
+  const values = new Uint8Array(size * size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
+      values[y * size + x] = Math.round((value - Math.floor(value)) * 255)
+    }
+  }
+  const texture = new THREE.DataTexture(values, size, size, THREE.RedFormat)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
 
 // A hybrid M81: a photographic relief, separated dust strata and a genuine 3D stellar disk.
 export default class Nebula {
@@ -23,6 +39,7 @@ export default class Nebula {
       uMotion: { value: 0 },
       uPixelRatio: { value: this.experience.sizes.pixelRatio },
       uPhoto: { value: null },
+      uNoise: { value: createNoiseTexture() },
     }
     this.group = new THREE.Group()
     // M81 now occupies the previous small galaxy's HOME corner.
@@ -256,5 +273,6 @@ export default class Nebula {
     this.geometries.forEach(geometry => geometry.dispose())
     this.materials.forEach(material => material.dispose())
     this.texture.dispose()
+    this.uniforms.uNoise.value.dispose()
   }
 }
