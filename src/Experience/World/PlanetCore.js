@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildShardOutlines } from './ShardOutline.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
 import { Config } from '../Config.js'
@@ -173,6 +174,7 @@ export default class PlanetCore {
     this.chips = createPlanetChips(this.body, this.experience.camera.homeQuaternion,
       this.framingRadius, this.experience.sizes.width < 768)
     this.shardCenters = []
+    this.shardAxes = []
     this.shardFrames = []
     this.shardSigns = []
     const ids = this.cutGeometry.getAttribute('fractureParams')
@@ -184,6 +186,7 @@ export default class PlanetCore {
       const id = Math.round(ids.getZ(i))
       if (this.shardCenters[id]) continue
       this.shardCenters[id] = new THREE.Vector3().fromBufferAttribute(centers, i)
+      this.shardAxes[id] = new THREE.Vector3().fromBufferAttribute(axes, i).normalize()
       const view = new THREE.Vector3().fromBufferAttribute(views, i)
       const up = new THREE.Vector3().fromBufferAttribute(ups, i)
       const frame = new THREE.Matrix4().lookAt(view, new THREE.Vector3(), up)
@@ -193,6 +196,7 @@ export default class PlanetCore {
         this.addShardSign(id, this.shardCenters[id], axis, frame, signSurfaces)
       }
     }
+    this.shardOutlines = buildShardOutlines(signSurfaces, this.shardCenters)
     const openingOrigin = this.fractureUniforms.uOpeningOrigin.value
     for (const center of this.shardCenters) openingOrigin.addScaledVector(center, 1 / this.shardCenters.length)
     this.fracturesReady = true

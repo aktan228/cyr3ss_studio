@@ -6,6 +6,11 @@ import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
 
 const FRACTURE_END = 0.38
 const IMPACT_DURATION = 0.25
+const TOUCH_SCRUB_RATE = 32
+const FAST_WHEEL_RATE = 26
+const SLOW_WHEEL_RATE = 10.5
+const WHEEL_GESTURE_GAP_MS = 250
+const WHEEL_NOTCH_FRACTION = 0.25
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -20,6 +25,7 @@ export default class SceneNavigation {
     this.lastWheelTime = -Infinity
     this.scrubbing = false
     this.scrubVelocity = 0
+    this.scrubRate = TOUCH_SCRUB_RATE
     this.impactElapsed = IMPACT_DURATION
     this.impactArmed = true
     this.burstImpact = 0
@@ -51,12 +57,17 @@ export default class SceneNavigation {
         && Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0) === 120
         && Math.abs(event.deltaY) >= 40)
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
-      if (notch || now - this.lastWheelTime > 250) {
+      const gap = now - this.lastWheelTime
+      if (notch || gap > WHEEL_GESTURE_GAP_MS) {
         this.inputStopHeld = false
       }
       this.lastWheelTime = now
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
-      this.advance(notch ? Math.sign(pixels) / 5 : THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35))
+      // Slow wheel events need a longer glide to bridge the time between them.
+      const reversing = this.inputDirection !== 0 && Math.sign(pixels) !== this.inputDirection
+      const rate = reversing ? FAST_WHEEL_RATE : THREE.MathUtils.lerp(FAST_WHEEL_RATE, SLOW_WHEEL_RATE,
+        THREE.MathUtils.smoothstep(gap, 45, WHEEL_GESTURE_GAP_MS))
+      this.advance(notch ? Math.sign(pixels) * WHEEL_NOTCH_FRACTION : THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35), rate)
     }
     this.onKey = event => {
       if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return
@@ -115,9 +126,10 @@ export default class SceneNavigation {
     this.updateUI()
   }
 
-  advance(amount) {
+  advance(amount, rate = TOUCH_SCRUB_RATE) {
     const direction = Math.sign(amount)
     if (!direction || (this.inputStopHeld && direction === this.inputDirection)) return
+    this.scrubRate = rate
     const continuing = this.scrubbing && this.transitioning && direction === this.inputDirection
     const base = continuing ? this.targetProgress : this.progress
     const end = direction > 0 ? VISIT_STOPS.findIndex(stop => stop > this.progress)
@@ -179,20 +191,21 @@ export default class SceneNavigation {
   beginInspection() {
     if (!this.experience.ready || (this.transitioning && (!this.manual || this.progress !== this.targetProgress))) return false
     if (!this.route || this.inspecting) return true
-    const camera = this.experience.camera
     const resting = VISIT_STOPS.some(stop => this.progress === stop)
-    if (!resting) {
-      // A pivot on the current sight line preserves both position and framing
-      // when handing a paused, unfinished approach to the orbit controls.
-      const centers = this.progress >= .38 ? this.route.targets : [this.lookTarget]
-      const distance = Math.max(.1, Math.min(...centers.map(center => camera.instance.position.distanceTo(center))))
-      camera.focus.set(0, 0, -1).applyQuaternion(camera.instance.quaternion).multiplyScalar(distance).add(camera.instance.position)
-      camera.distance = camera.targetDistance = distance
-      camera.orbitQuaternion.copy(camera.instance.quaternion)
-    }
+    if (!resting) this.parkCamera()
     this.inspecting = true
     this.transitioning = false
     return true
+  }
+
+  parkCamera() {
+    // Preserve the current view when an unfinished approach pauses.
+    const camera = this.experience.camera
+    const centers = this.progress >= FRACTURE_END ? this.route.targets : [this.lookTarget]
+    const distance = Math.max(.1, Math.min(...centers.map(center => camera.instance.position.distanceTo(center))))
+    camera.focus.set(0, 0, -1).applyQuaternion(camera.instance.quaternion).multiplyScalar(distance).add(camera.instance.position)
+    camera.distance = camera.targetDistance = distance
+    camera.orbitQuaternion.copy(camera.instance.quaternion)
   }
 
   resetHome() {
@@ -249,7 +262,7 @@ export default class SceneNavigation {
     if (this.scrubbing && !this.reducedMotion.matches) {
       // Exact critically damped spring. Retargeting preserves the current velocity.
       const offset = this.progress - this.targetProgress
-      const rate = 32
+      const rate = this.scrubRate
       const slope = this.scrubVelocity + rate * offset
       const decay = Math.exp(-rate * dt)
       const nextOffset = (offset + slope * dt) * decay
@@ -303,7 +316,8 @@ export default class SceneNavigation {
       camera.updateCameraTransform()
       if (atHome) this.route = null
     } else if (this.scrubbing && p === this.targetProgress) {
-      this.beginInspection()
+      this.parkCamera()
+      this.transitioning = false
     }
   }
 

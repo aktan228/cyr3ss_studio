@@ -52,29 +52,53 @@ function setup(aspect) {
 for (const aspect of [1440 / 900, 390 / 844]) {
   const { navigation: input } = setup(aspect)
   let stamp = 0
-  const wheel = (deltaY, gap = 16, deltaMode = 0) => input.onWheel({
-    deltaY, deltaMode, ctrlKey: false, timeStamp: stamp += gap, target: { closest: () => null },
+  const wheel = (deltaY, gap = 16, deltaMode = 0, wheelDeltaY) => input.onWheel({
+    deltaY, deltaMode, wheelDeltaY, ctrlKey: false, timeStamp: stamp += gap, target: { closest: () => null },
   })
   const arrive = stop => {
     for (let i = 0; i < 600 && input.transitioning; i++) input.update()
     assert.equal(input.progress, stop)
     assert.equal(input.transitioning, false)
   }
-  wheel(3, 80, 1)
-  assert.equal(input.targetProgress, .1, 'one notch covers one fifth of the leg')
-  for (let i=0;i<24;i++) input.update()
-  arrive(.1)
+  for (const [gap, minimumTail] of [[256, .2], [400, .12]]) {
+    for (let notch = 0; notch < 3; notch++) {
+      wheel(3, gap, 1)
+      assert.equal(input.targetProgress, (notch + 1) * .125, 'Each notch covers one quarter of the leg')
+      let peak = 0, movement = 0
+      for (let elapsed = 0; elapsed < gap; elapsed += 16) {
+        const previous = input.progress
+        input.update()
+        movement = input.progress - previous
+        assert(movement > 0, 'Slow scrolling keeps moving forward between notches')
+        peak = Math.max(peak, movement)
+      }
+      assert(movement > peak * minimumTail, `The glide connects notches ${gap} ms apart`)
+    }
+    for (let elapsed = gap; elapsed + 16 <= 1250 && input.transitioning; elapsed += 16) {
+      const previous = input.progress
+      input.update()
+      assert(input.progress >= previous && input.progress <= input.targetProgress, 'The glide settles without overshoot')
+    }
+    assert.equal(input.progress, input.targetProgress, 'The camera settles within 1.25 seconds of the last notch')
+    assert(!input.transitioning && !input.inspecting && !input.inspectionRejoin.active,
+      'Pausing the wheel parks the camera without starting an inspection')
+    input.select(0,true);input.update()
+  }
+  wheel(3, 256, 1)
+  arrive(.125)
   const parked=input.experience.camera.instance.position.clone()
   input.experience.camera.updateCameraTransform()
   assert(parked.distanceTo(input.experience.camera.instance.position)<1e-8,'inspection handoff preserves the paused view')
-  for(let i=0;i<4;i++) wheel(3,80,1)
+  for(let i=0;i<3;i++) wheel(120,80,0,-120)
+  assert(!input.inspectionRejoin.active, 'Scrolling resumes on the same path after a pause')
   arrive(.5)
   for(let i=0;i<4;i++) wheel(3,80,1)
   input.update()
   input.update()
   const forward=input.progress
-  wheel(-12)
+  wheel(-12,400)
   assert(input.targetProgress < forward,'reverse drops queued forward travel')
+  assert.equal(input.scrubRate,26,'reverse responds quickly even after a gap')
   input.update()
   assert(input.progress > forward,'reverse briefly coasts before turning')
   arrive(input.targetProgress)
@@ -105,7 +129,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   input.select(1)
   arrive(1)
   for(const stop of [.8,.7,.5,0]){
-    for(let i=0;i<5;i++) wheel(-3,80,1)
+    for(let i=0;i<4;i++) wheel(-3,80,1)
     arrive(stop)
   }
   input.destroy()

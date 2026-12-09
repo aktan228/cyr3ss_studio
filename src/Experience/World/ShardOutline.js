@@ -1,0 +1,38 @@
+import * as THREE from 'three'
+import { ConvexHull } from 'three/addons/math/ConvexHull.js'
+
+// Build small proxies once, while the fragment assets are loading.
+export function buildShardOutlines(surfaces, centers) {
+  const vertices = centers.map(() => new Map())
+  for (const { geometry } of surfaces) {
+    const positions = geometry.attributes.position
+    const params = geometry.attributes.fractureParams
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i)
+      const points = vertices[Math.round(params.getZ(i))]
+      const key = `${x},${y},${z}`
+      if (!points.has(key)) points.set(key, new THREE.Vector3(x, y, z))
+    }
+  }
+  return vertices.map((points, id) => {
+    const hull = new ConvexHull().setFromPoints([...points.values()])
+    const indices = new Map()
+    const offsets = [], edges = []
+    const indexOf = vertex => {
+      if (!indices.has(vertex)) {
+        indices.set(vertex, offsets.length)
+        offsets.push(vertex.point.clone().sub(centers[id]))
+      }
+      return indices.get(vertex)
+    }
+    for (const face of hull.faces) {
+      let edge = face.edge
+      do {
+        const a = indexOf(edge.tail()), b = indexOf(edge.head())
+        if (a < b) edges.push(a, b)
+        edge = edge.next
+      } while (edge !== face.edge)
+    }
+    return { offsets, edges, projected: offsets.map(() => new THREE.Vector2()) }
+  })
+}
