@@ -60,15 +60,18 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.equal(input.progress, stop)
     assert.equal(input.transitioning, false)
   }
-  for (const [gap, minimumTail] of [[256, .2], [400, .12]]) {
+  const homeNotch = .5 / 6
+  for (const [gap, minimumTail] of [[80, .7], [256, .45], [400, .20]]) {
     for (let notch = 0; notch < 3; notch++) {
       wheel(3, gap, 1)
-      assert.equal(input.targetProgress, (notch + 1) * .125, 'Each notch covers one quarter of the leg')
+      assert(Math.abs(input.targetProgress - (notch + 1) * homeNotch) < 1e-9, 'Each notch covers one sixth of the leg')
+      const velocity = input.scrubVelocity
       let peak = 0, movement = 0
       for (let elapsed = 0; elapsed < gap; elapsed += 16) {
         const previous = input.progress
         input.update()
         movement = input.progress - previous
+        if (!elapsed && notch > 0) assert(movement >= velocity * .016 * .95, 'Retargeting preserves the current motion')
         assert(movement > 0, 'Slow scrolling keeps moving forward between notches')
         peak = Math.max(peak, movement)
       }
@@ -85,14 +88,14 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     input.select(0,true);input.update()
   }
   wheel(3, 256, 1)
-  arrive(.125)
+  arrive(homeNotch)
   const parked=input.experience.camera.instance.position.clone()
   input.experience.camera.updateCameraTransform()
   assert(parked.distanceTo(input.experience.camera.instance.position)<1e-8,'inspection handoff preserves the paused view')
-  for(let i=0;i<3;i++) wheel(120,80,0,-120)
+  for(let i=0;i<5;i++) wheel(120,80,0,-120)
   assert(!input.inspectionRejoin.active, 'Scrolling resumes on the same path after a pause')
   arrive(.5)
-  for(let i=0;i<4;i++) wheel(3,80,1)
+  for(let i=0;i<6;i++) wheel(3,80,1)
   input.update()
   input.update()
   const forward=input.progress
@@ -129,7 +132,7 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   input.select(1)
   arrive(1)
   for(const stop of [.8,.7,.5,0]){
-    for(let i=0;i<4;i++) wheel(-3,80,1)
+    for(let i=0;i<6;i++) wheel(-3,80,1)
     arrive(stop)
   }
   input.destroy()

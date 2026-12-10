@@ -362,7 +362,9 @@ body.scene-ready #app { visibility: visible; }
 .holo-explore > :last-child { color: #63c2ff; font-size: 18px; }
 .holo-explore:hover, .holo-explore:focus-visible { border-color: #92d7ff; color: #e1f5ff; background-color: #0088ff1a; }
 .holo-explore:focus-visible { outline: 2px solid #86d3ff; outline-offset: -4px; }
-.holo-name { pointer-events: auto; }
+.holo-name { pointer-events: auto; flex-direction: column; gap: 5px; padding-block: 6px; }
+.holo-project { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.holo-explore:disabled { pointer-events: none; }
 .holo-title, .holo-action-label { position: relative; display: inline-block; }
 .holo-title::before, .holo-title::after, .holo-action-label::before, .holo-action-label::after {
   content: attr(data-text); position: absolute; inset: 0; pointer-events: none;

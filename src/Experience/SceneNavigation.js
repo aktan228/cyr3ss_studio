@@ -9,8 +9,9 @@ const IMPACT_DURATION = 0.25
 const TOUCH_SCRUB_RATE = 32
 const FAST_WHEEL_RATE = 26
 const SLOW_WHEEL_RATE = 10.5
+const WHEEL_NOTCH_RATE = 9
 const WHEEL_GESTURE_GAP_MS = 250
-const WHEEL_NOTCH_FRACTION = 0.25
+const WHEEL_NOTCH_FRACTION = 1 / 6
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -63,11 +64,16 @@ export default class SceneNavigation {
       }
       this.lastWheelTime = now
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
-      // Slow wheel events need a longer glide to bridge the time between them.
       const reversing = this.inputDirection !== 0 && Math.sign(pixels) !== this.inputDirection
+      // Each notch adds a small distance to the running glide. Keep the same
+      // response while clicks accumulate, so cadence doesn't re-tune the spring.
+      if (notch) {
+        this.advance(Math.sign(pixels) * WHEEL_NOTCH_FRACTION, reversing ? FAST_WHEEL_RATE : WHEEL_NOTCH_RATE)
+        return
+      }
       const rate = reversing ? FAST_WHEEL_RATE : THREE.MathUtils.lerp(FAST_WHEEL_RATE, SLOW_WHEEL_RATE,
         THREE.MathUtils.smoothstep(gap, 45, WHEEL_GESTURE_GAP_MS))
-      this.advance(notch ? Math.sign(pixels) * WHEEL_NOTCH_FRACTION : THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35), rate)
+      this.advance(THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35), rate)
     }
     this.onKey = event => {
       if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return

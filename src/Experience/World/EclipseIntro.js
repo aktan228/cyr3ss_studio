@@ -43,7 +43,6 @@ export default class EclipseIntro {
     world.nebula.setReveal(1)
     world.milkyWay.update()
     this.planet.group.visible = true
-    this.planet.homeSign?.setOpacity(1)
     world.stars.setReveal(1)
     world.passingStars.group.visible = true
     try {
@@ -63,7 +62,6 @@ export default class EclipseIntro {
       world.milkyWay.update()
       this.planet.group.visible = false
       this.planet.setReveal(0)
-      this.planet.homeSign?.setOpacity(0)
       world.stars.setReveal(0)
       world.passingStars.group.visible = false
       this.fitCamera()
@@ -105,7 +103,6 @@ export default class EclipseIntro {
     if (this.planet.group.visible !== showPlanet) {
       this.planet.group.visible = showPlanet
       this.planet.setReveal(Number(showPlanet))
-      this.planet.homeSign?.setOpacity(Number(showPlanet))
     }
     const light = THREE.MathUtils.smoothstep(time,0,1)
     world.environment.ambientLight.intensity=1.2*light

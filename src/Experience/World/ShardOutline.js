@@ -17,7 +17,7 @@ export function buildShardOutlines(surfaces, centers) {
   return vertices.map((points, id) => {
     const hull = new ConvexHull().setFromPoints([...points.values()])
     const indices = new Map()
-    const offsets = [], edges = []
+    const offsets = [], edges = [], triangles = []
     const indexOf = vertex => {
       if (!indices.has(vertex)) {
         indices.set(vertex, offsets.length)
@@ -27,12 +27,13 @@ export function buildShardOutlines(surfaces, centers) {
     }
     for (const face of hull.faces) {
       let edge = face.edge
+      triangles.push(indexOf(edge.tail()), indexOf(edge.head()), indexOf(edge.next.head()))
       do {
         const a = indexOf(edge.tail()), b = indexOf(edge.head())
         if (a < b) edges.push(a, b)
         edge = edge.next
       } while (edge !== face.edge)
     }
-    return { offsets, edges, projected: offsets.map(() => new THREE.Vector2()) }
+    return { offsets, edges, triangles, projected: offsets.map(() => new THREE.Vector2()) }
   })
 }

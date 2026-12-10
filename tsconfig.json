@@ -7,5 +7,5 @@
     "esModuleInterop": true, "allowJs": true, "checkJs": false,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/components/ui/contact-with-globe.tsx", "src/components/ui/button.tsx", "src/UI/ContactGlobeMount.tsx", "src/lib/utils.ts"]
+  "include": ["src/components/ui/contact-with-globe.tsx", "src/components/ui/button.tsx", "src/UI/ContactGlobeMount.tsx", "src/UI/ExploreFluidMount.tsx", "src/lib/utils.ts"]
 }

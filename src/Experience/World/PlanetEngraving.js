@@ -1,28 +1,8 @@
 import * as THREE from 'three'
+import { logoContours } from './HomeSign.js'
 
-// The existing C3 silhouette, sampled as a signed distance field. No badge,
-// overlay mesh or font is involved: this field cuts the planet's own surface.
-export function logoContours() {
-  const c = new THREE.Shape()
-  c.moveTo(0.025, 0.34); c.lineTo(-0.10, 0.34)
-  c.bezierCurveTo(-0.32, 0.34, -0.46, 0.20, -0.46, 0)
-  c.bezierCurveTo(-0.46, -0.20, -0.32, -0.34, -0.10, -0.34)
-  c.lineTo(-0.055, -0.34); c.lineTo(0.065, -0.21); c.lineTo(-0.10, -0.21)
-  c.bezierCurveTo(-0.24, -0.21, -0.32, -0.13, -0.32, 0)
-  c.bezierCurveTo(-0.32, 0.13, -0.24, 0.21, -0.10, 0.21)
-  c.lineTo(-0.095, 0.21); c.closePath()
-  const three = new THREE.Shape()
-  three.moveTo(0.085, 0.22); three.lineTo(0.29, 0.22)
-  three.bezierCurveTo(0.48, 0.22, 0.50, 0.02, 0.385, -0.045)
-  three.bezierCurveTo(0.52, -0.12, 0.46, -0.34, 0.29, -0.34)
-  three.lineTo(0.005, -0.34); three.lineTo(0.12, -0.215); three.lineTo(0.28, -0.215)
-  three.bezierCurveTo(0.38, -0.215, 0.38, -0.10, 0.28, -0.10)
-  three.lineTo(0.125, -0.10); three.lineTo(0.075, -0.045); three.lineTo(0.125, 0.005)
-  three.lineTo(0.28, 0.005)
-  three.bezierCurveTo(0.38, 0.005, 0.38, 0.095, 0.28, 0.095)
-  three.lineTo(-0.025, 0.095); three.closePath()
-  return [c, three].map(shape => shape.getPoints(16))
-}
+const FIELD_EXTENT = 1.28
+const DISTANCE_RANGE = 0.14
 
 export function signedPolygonDistance(x, y, polygon) {
   let distance = Infinity, inside = false
@@ -35,40 +15,61 @@ export function signedPolygonDistance(x, y, polygon) {
   return inside ? -distance : distance
 }
 
-const FIELD_EXTENT = 1.6, DISTANCE_RANGE = 0.16
-const fissures = [
-  [[-0.41, 0.16], [-0.53, 0.22], [-0.58, 0.32], [-0.73, 0.38]],
-  [[-0.16, 0.32], [-0.12, 0.45], [-0.02, 0.52], [0.03, 0.68]],
-  [[0.44, -0.17], [0.55, -0.21], [0.57, -0.35], [0.70, -0.48]],
-  [[-0.12, -0.30], [-0.16, -0.46], [-0.10, -0.55], [-0.17, -0.69]],
+// A few short deposits cross the floor and one wall. Long stretches of
+// each letter remain unlit, including the openings between strokes.
+const veins = [
+  [[-0.49, 0.11], [-0.477, 0.08], [-0.434, 0.058], [-0.411, 0.064]],
+  [[-0.36, -0.29], [-0.332, -0.279], [-0.296, -0.30], [-0.266, -0.338]],
+  [[-0.20, 0.348], [-0.165, 0.362], [-0.141, 0.351]],
+  [[0.401, -0.069], [0.429, -0.047], [0.466, -0.054]],
+  [[0.224, -0.37], [0.251, -0.355], [0.279, -0.375], [0.308, -0.368]],
 ]
-function fissureDistance(x, y) {
-  let distance = 1
-  for (const line of fissures) for (let i = 1; i < line.length; i++) {
+
+function fractureVein(x, y) {
+  let strength = 0
+  for (const line of veins) for (let i = 1; i < line.length; i++) {
     const [ax, ay] = line[i - 1], [bx, by] = line[i]
     const dx = bx - ax, dy = by - ay
     const t = THREE.MathUtils.clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1)
-    const taper = 1 - (i - 1 + t) / (line.length - 1)
-    distance = Math.min(distance, Math.hypot(x - ax - t * dx, y - ay - t * dy) - (0.001 + taper * 0.0045))
+    const along = (i - 1 + t) / (line.length - 1)
+    const width = 0.0038 * Math.sin(Math.PI * along)
+    const distance = Math.hypot(x - ax - t * dx, y - ay - t * dy)
+    strength = Math.max(strength, 1 - THREE.MathUtils.smoothstep(distance, width * 0.3, width + 0.003))
   }
-  return distance
+  return strength
 }
-export function createEngravingField(size = 256) {
-  const contours = logoContours(), pixels = new Uint8Array(size * size * 4)
+
+function noise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y)
+  const hash = (a, b) => {
+    const value = Math.sin(a * 127.1 + b * 311.7) * 43758.5453
+    return value - Math.floor(value)
+  }
+  const u = THREE.MathUtils.smoothstep(x - ix, 0, 1), v = THREE.MathUtils.smoothstep(y - iy, 0, 1)
+  const mix = THREE.MathUtils.lerp
+  return mix(mix(hash(ix, iy), hash(ix + 1, iy), u), mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), u), v)
+}
+
+function createEngravingField() {
+  const size = 256
+  const [c, three] = logoContours(), pixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const px = ((x + 0.5) / size - 0.5) * FIELD_EXTENT
     const py = ((y + 0.5) / size - 0.5) * FIELD_EXTENT
-    const distance = Math.min(...contours.map(polygon => signedPolygonDistance(px, py, polygon)))
-    const encoded = Math.round(THREE.MathUtils.clamp(0.5 + distance / DISTANCE_RANGE, 0, 1) * 255)
+    const distance = Math.min(signedPolygonDistance(px, py, c), signedPolygonDistance(px, py, three))
+    const grain = noise(px * 115, py * 115)
+    const chip = Math.max(0, noise(px * 48, py * 63) - 0.52) * 0.058
+    const chippedDistance = distance - chip + (grain - 0.5) * 0.006
     const offset = (y * size + x) * 4
-    pixels[offset] = pixels[offset + 2] = encoded
-    pixels[offset + 1] = Math.round(THREE.MathUtils.clamp(0.5 + fissureDistance(px, py) / DISTANCE_RANGE, 0, 1) * 255)
+    pixels[offset] = Math.round(THREE.MathUtils.clamp(0.5 + chippedDistance / DISTANCE_RANGE, 0, 1) * 255)
+    pixels[offset + 1] = Math.round(fractureVein(px, py) * 255)
+    pixels[offset + 2] = Math.round((grain * 0.38 + noise(px * 31, py * 34) * 0.62) * 255)
     pixels[offset + 3] = 255
   }
   const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat)
-  texture.name = 'C3 carved stone distance field'
-  texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = false
+  texture.name = 'C3 stone relief'
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
   texture.needsUpdate = true
   return texture
 }
@@ -80,133 +81,137 @@ export function createPlanetEngraving(body, homeQuaternion) {
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(homeQuaternion).transformDirection(inverse)
   const right = new THREE.Vector3().crossVectors(up, outward).normalize()
   up.crossVectors(outward, right).normalize()
-  const radius = body.geometry.boundingSphere.radius
+  const { radius, center } = body.geometry.boundingSphere
   const frame = new THREE.Matrix4().makeBasis(right, up, outward)
-  frame.setPosition(body.geometry.boundingSphere.center)
-  frame.scale(new THREE.Vector3(radius * 1.1, radius * 1.1, radius))
+  frame.setPosition(center)
+  frame.scale(new THREE.Vector3(radius, radius, radius))
   const uniforms = {
     uEngravingField: { value: createEngravingField() },
     uEngravingFrame: { value: frame.invert() },
-    uEngravingDepth: { value: radius * 0.032 },
+    uEngravingDepth: { value: radius * body.matrixWorld.getMaxScaleOnAxis() * 0.068 },
     uEngravingReveal: { value: 0 },
   }
   return { uniforms, dispose() { uniforms.uEngravingField.value.dispose() } }
 }
 
-const fieldGLSL = `
+const reliefField = `
   uniform sampler2D uEngravingField;
-  uniform mat4 uEngravingFrame;
-  uniform float uEngravingDepth;
-  float engravingHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float engravingNoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(engravingHash(i), engravingHash(i + vec2(1, 0)), f.x),
-      mix(engravingHash(i + vec2(0, 1)), engravingHash(i + vec2(1, 1)), f.x), f.y);
+  uniform float uEngravingDepth, uEngravingReveal, uEngravingStrength;
+  varying vec3 vEngravingPosition;
+
+  vec3 engravingSample(vec2 p) {
+    return texture2D(uEngravingField, p / ${FIELD_EXTENT} + 0.5).rgb;
   }
-  vec3 engravingCoordinates(vec3 p) { return (uEngravingFrame * vec4(p, 1.0)).xyz; }
-  float engravingDistance(vec3 p) {
-    vec2 uv = p.xy / 1.6 + 0.5;
-    float distance = (texture2D(uEngravingField, clamp(uv, 0.0, 1.0)).r - 0.5) * 0.16;
-    // Break the machined outline into small mineral chips; keep the silhouette.
-    distance += (engravingNoise(p.xy * 150.0) - 0.5) * 0.009;
-    return max(distance, max(abs(p.x), abs(p.y)) - 0.76);
-  }
-  float engravingCavity(vec3 p) {
-    vec2 uv = clamp(p.xy / 1.6 + 0.5, 0.0, 1.0);
-    float fissure = (texture2D(uEngravingField, uv).g - 0.5) * 0.16;
-    float cut = 1.0 - smoothstep(-0.018, 0.009, engravingDistance(p));
-    float crack = (1.0 - smoothstep(-0.001, 0.006, fissure)) * 0.4;
-    return max(cut, crack) * smoothstep(0.48, 0.70, p.z);
-  }
-  vec3 engravedSurface(vec3 p, vec3 n) {
-    return p - normalize(n) * engravingCavity(engravingCoordinates(p)) * uEngravingDepth;
+
+  float engravingDistance(vec3 field) { return (field.r - 0.5) * ${DISTANCE_RANGE}; }
+
+  float engravingDepth(vec3 field) {
+    float wall = 1.0 - smoothstep(-0.041, 0.0, engravingDistance(field));
+    return wall * (0.78 + 0.22 * field.b) - field.g * wall * 0.045;
   }
 `
 
-// Compose before the cracking-shell motion hook. The distance coordinates are
-// captured before motion, so the carved image stays on each moving rock.
-export function applyPlanetEngraving(material, engraving) {
-  const previous = material.onBeforeCompile, previousKey = material.customProgramCacheKey()
-  material.defines = { ...material.defines, PLANET_ENGRAVING: 1 }
+const reliefSurface = `
+  float engravingMask = 0.0;
+  float engravingOcclusion = 0.0;
+  float engravingShadow = 0.0;
+  vec3 engravingBump = vec3(0.0);
+  vec3 engravingGlow = vec3(0.0);
+  vec2 engravingXY = vEngravingPosition.xy;
+  vec2 coordDx = dFdx(engravingXY), coordDy = dFdy(engravingXY);
+  vec3 surfaceDx = dFdx(-vViewPosition), surfaceDy = dFdy(-vViewPosition);
+  if (uEngravingStrength > 0.001 && vEngravingPosition.z > 0.48 &&
+      max(abs(engravingXY.x), abs(engravingXY.y)) < 0.56) {
+    vec3 entry = engravingSample(engravingXY);
+    float edgeWidth = clamp((length(coordDx) + length(coordDy)) * 0.4, 0.0015, 0.011);
+    float mouth = engravingDistance(entry);
+    engravingMask = (1.0 - smoothstep(-edgeWidth, edgeWidth, mouth)) * uEngravingStrength;
+    if (engravingMask > 0.001) {
+      // Convert view-space directions to coordinates on the original rock.
+      // Derivatives include the current rotation of each fractured piece.
+      vec3 face = normalize(cross(surfaceDx, surfaceDy));
+      vec3 reciprocalX = cross(surfaceDy, face);
+      vec3 reciprocalY = cross(face, surfaceDx);
+      float area = max(dot(surfaceDx, reciprocalX), 1e-12);
+      vec3 gradX = (coordDx.x * reciprocalX + coordDy.x * reciprocalY) / area;
+      vec3 gradY = (coordDx.y * reciprocalX + coordDy.y * reciprocalY) / area;
+      float reliefDepth = uEngravingDepth * uEngravingStrength;
+      vec3 eye = normalize(vViewPosition);
+      vec2 ray = -vec2(dot(gradX, eye), dot(gradY, eye)) * reliefDepth / max(dot(face, eye), 0.25);
+
+      // Follow the ray through the opening. The near wall hides the floor
+      // when the camera looks across the cut.
+      float lower = 0.0, upper = 1.0;
+      for (int i = 1; i <= 14; i++) {
+        float stepDepth = float(i) / 14.0;
+        if (stepDepth >= engravingDepth(engravingSample(engravingXY + ray * stepDepth))) {
+          upper = stepDepth;
+          break;
+        }
+        lower = stepDepth;
+      }
+      for (int i = 0; i < 4; i++) {
+        float mid = (lower + upper) * 0.5;
+        if (mid >= engravingDepth(engravingSample(engravingXY + ray * mid))) upper = mid;
+        else lower = mid;
+      }
+      float hit = (lower + upper) * 0.5;
+      vec2 cut = engravingXY + ray * hit;
+      vec3 mineral = engravingSample(cut);
+      vec2 tap = vec2(clamp(edgeWidth, 0.005, 0.011), 0.0);
+      float slopeX = engravingDepth(engravingSample(cut + tap.xy)) - engravingDepth(engravingSample(cut - tap.xy));
+      float slopeY = engravingDepth(engravingSample(cut + tap.yx)) - engravingDepth(engravingSample(cut - tap.yx));
+      engravingBump = (gradX * slopeX + gradY * slopeY) * (reliefDepth / (2.0 * tap.x));
+      engravingOcclusion = smoothstep(0.06, 0.85, hit);
+
+      #if NUM_DIR_LIGHTS > 0
+        vec3 keyLight = directionalLights[0].direction;
+        // Trace out toward the main light to let the cut cast its own shadow.
+        vec2 lightRay = vec2(dot(gradX, keyLight), dot(gradY, keyLight)) * reliefDepth / max(dot(face, keyLight), 0.20);
+        for (int i = 1; i <= 5; i++) {
+          float t = float(i) / 5.0;
+          float blocker = hit * (1.0 - t) - engravingDepth(engravingSample(cut + lightRay * hit * t));
+          engravingShadow = max(engravingShadow, smoothstep(0.015, 0.12, blocker));
+        }
+      #endif
+
+      float deposit = mineral.g * smoothstep(0.15, 0.40, hit) * smoothstep(0.16, 0.70, mineral.b);
+      engravingGlow = vec3(0.009, 0.12, 0.43) * deposit * engravingMask * uEngravingReveal;
+      vec3 stone = diffuseColor.rgb * (0.75 + 0.30 * mineral.b);
+      stone = mix(stone * 1.13, stone * vec3(0.60, 0.65, 0.71), engravingOcclusion);
+      diffuseColor.rgb = mix(diffuseColor.rgb, stone, engravingMask);
+    }
+  }
+`
+
+export function applyPlanetEngraving(material, engraving, strength = { value: 1 }) {
+  const previous = material.onBeforeCompile, key = material.customProgramCacheKey()
   material.onBeforeCompile = shader => {
     previous.call(material, shader)
-    Object.assign(shader.uniforms, engraving.uniforms)
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${fieldGLSL}\nvarying vec3 vEngravingPosition;\nvarying float vEngravingStrength;`)
-    // Capture source coordinates before any motion hook runs. Both hooks
-    // replace begin_vertex, so appending here would overwrite the cracking
-    // transform (and reset its strength) after it had already been computed.
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
-      #include <uv_vertex>
-      vEngravingPosition = engravingCoordinates(position);
-      vEngravingStrength = 1.0;
-    `)
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      #ifndef CRACKING_MOTION
-        transformed = engravedSurface(position, normal);
-      #endif
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
-      #include <common>
-      ${fieldGLSL}
-      varying vec3 vEngravingPosition;
-      varying float vEngravingStrength;
-      uniform float uEngravingReveal;
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
-      #include <normal_fragment_maps>
-      float carvedHeight = -engravingCavity(vEngravingPosition) * uEngravingDepth * vEngravingStrength;
-      vec3 carveDx = dFdx(-vViewPosition), carveDy = dFdy(-vViewPosition);
-      vec3 carveR1 = cross(carveDy, normal), carveR2 = cross(normal, carveDx);
-      float carveDet = dot(carveDx, carveR1);
-      normal = normalize(max(abs(carveDet), 0.00000001) * normal - sign(carveDet) *
-        (dFdx(carvedHeight) * carveR1 + dFdy(carvedHeight) * carveR2));
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
-      #include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.88), carvedMask);
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
-      #include <metalnessmap_fragment>
-      metalnessFactor *= mix(1.0, 0.15, carvedMask);
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
-      #include <color_fragment>
-      float carvedDistance = engravingDistance(vEngravingPosition);
-      float carvedFront = smoothstep(0.48, 0.70, vEngravingPosition.z) * vEngravingStrength;
-      float carvedMask = (1.0 - smoothstep(-0.004, 0.005, carvedDistance)) * carvedFront;
-      float carvedLip = (1.0 - smoothstep(0.002, 0.017, abs(carvedDistance + 0.002))) * carvedFront;
-      vec2 fieldUv = clamp(vEngravingPosition.xy / 1.6 + 0.5, 0.0, 1.0);
-      float fissureDistance = (texture2D(uEngravingField, fieldUv).g - 0.5) * 0.16;
-      float carvedFissure = (1.0 - smoothstep(-0.001, 0.006, fissureDistance)) * carvedFront * (1.0 - carvedMask);
-      // The distance gradient points toward the wall facing the hidden light.
-      vec2 sampleX = vec2(0.004, 0.0), sampleY = vec2(0.0, 0.004);
-      vec2 wallGradient = vec2(
-        texture2D(uEngravingField, fieldUv + sampleX).r - texture2D(uEngravingField, fieldUv - sampleX).r,
-        texture2D(uEngravingField, fieldUv + sampleY).r - texture2D(uEngravingField, fieldUv - sampleY).r);
-      float wallFacing = dot(wallGradient / max(length(wallGradient), 0.0001), vec2(-0.60, 0.80));
-      float litWall = smoothstep(-0.05, 0.82, wallFacing) * carvedMask;
-      float insetWall = 1.0 - smoothstep(0.002, 0.014, abs(carvedDistance + 0.016));
-      float innerBounce = (1.0 - smoothstep(0.008, 0.034, abs(carvedDistance + 0.016))) * litWall;
-      // Graphite mineral, with exposed stone on the lip and a dark cavity floor.
-      diffuseColor.rgb *= 1.0 - max(carvedMask, carvedFissure) * 0.66;
-      diffuseColor.rgb += vec3(0.055, 0.064, 0.075) * carvedLip;
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `
-      totalEmissiveRadiance *= 1.0 - carvedMask;
-      float mineralGrain = 0.25 + engravingNoise(vEngravingPosition.xy * 175.0) * 0.65;
-      vec3 wallGlow = vec3(0.018, 0.29, 0.90) * insetWall * litWall * mix(0.52, 0.92, mineralGrain);
-      vec3 fissureGlow = vec3(0.003, 0.075, 0.28) * carvedFissure * mineralGrain;
-      totalEmissiveRadiance += (wallGlow + fissureGlow) * uEngravingReveal;
-      #include <lights_fragment_begin>
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      outgoingLight *= 1.0 - carvedMask * 0.34;
-      outgoingLight += vec3(0.002, 0.037, 0.11) * innerBounce * uEngravingReveal;
-      #include <opaque_fragment>
-    `)
+    Object.assign(shader.uniforms, engraving.uniforms, { uEngravingStrength: strength })
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform mat4 uEngravingFrame;\nvarying vec3 vEngravingPosition;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvEngravingPosition = (uEngravingFrame * vec4(position, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + reliefField)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + reliefSurface)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, normalize(nonPerturbedNormal + engravingBump + (normal - nonPerturbedNormal) * 0.35), engravingMask));
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.85), engravingMask);
+      `)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor *= 1.0 - 0.9 * engravingMask;
+      `)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        float stoneShadow = 1.0 - engravingMask * engravingShadow * 0.83;
+        reflectedLight.directDiffuse *= stoneShadow;
+        reflectedLight.directSpecular *= stoneShadow;
+        reflectedLight.indirectDiffuse *= 1.0 - engravingMask * engravingOcclusion * 0.48;
+        totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - engravingMask * 0.94) + engravingGlow;
+      `)
   }
-  material.customProgramCacheKey = () => `${previousKey}-carved-c3-lit-inner-wall-v5`
+  material.customProgramCacheKey = () => `${key}-c3-stone-relief`
   material.needsUpdate = true
 }

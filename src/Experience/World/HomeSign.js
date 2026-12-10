@@ -28,6 +28,158 @@ const glyphs = [
   ],
 ]
 
+export function logoContours() {
+  return glyphs.map(glyph => traceGlyph(glyph).getPoints(16))
+}
+
+// The first 12% of this loop matches the header wordmark's glitch timing.
+const jolt = [[0, 0, 0], [.02, -2, 1], [.04, 0, 0], [.06, 3, -1], [.08, 0, 0], [.10, -2, 1], [.12, 0, 0]]
+const redCuts = [
+  [0, -4, 0, .8, .15, .48], [.03, 5, 1, .65, .58, .12], [.06, 0, 0, 0, .58, .12],
+  [.08, -4, 0, .8, .15, .48], [.10, 5, 1, .65, .58, .12], [.12, 0, 0, 0, .58, .12],
+]
+const blueCuts = [
+  [0, 4, 1, .9, .48, .15], [.03, -5, 0, .7, .12, .58], [.06, 0, 0, 0, .12, .58],
+  [.08, 4, 1, .9, .48, .15], [.10, -5, 0, .7, .12, .58], [.12, 0, 0, 0, .12, .58],
+]
+
+function glitchFrame(keys, phase, layer) {
+  const next = keys.findIndex(([stop]) => stop > phase)
+  const from = keys[next - 1], to = keys[next]
+  const weight = (phase - from[0]) / (to[0] - from[0])
+  const at = axis => THREE.MathUtils.lerp(from[axis], to[axis], weight)
+  layer.shift.value.set(at(1), -at(2)).multiplyScalar(0.0045)
+  if (from.length > 3) {
+    layer.alpha.value = at(3)
+    layer.cut.value.set(-0.405 + at(5) * 0.86, 0.455 - at(4) * 0.86)
+  }
+}
+
+export function createHomeHologram(homeQuaternion, radius, canvas) {
+  const group = new THREE.Group()
+  group.name = 'C3 hologram'
+  group.position.set(0, 0, radius * 1.07).applyQuaternion(homeQuaternion)
+  group.quaternion.copy(homeQuaternion)
+  group.scale.setScalar(radius * 1.12)
+  group.visible = false
+
+  const opacity = { value: 0 }
+  const time = { value: 0 }
+  const base = { shift: { value: new THREE.Vector2() }, alpha: { value: 1 }, cut: { value: new THREE.Vector2(-1, 1) } }
+  const echoes = [redCuts, blueCuts].map((keys, i) => ({
+    keys, meshes: [], shift: { value: new THREE.Vector2() }, alpha: { value: 0 },
+    cut: { value: new THREE.Vector2() }, tint: { value: new THREE.Color(i ? 0x12aaff : 0xff2357) },
+  }))
+  const letters = glyphs.map((glyph, index) => {
+    const geometry = new THREE.ShapeGeometry(traceGlyph(glyph), 40)
+    const material = new THREE.ShaderMaterial({
+      uniforms: { opacity, time, shift: base.shift, alpha: base.alpha, cut: base.cut,
+        tint: { value: new THREE.Color(index ? 0x149bff : 0xa4e7ff) } },
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      vertexShader: `
+        uniform vec2 shift;
+        varying vec2 vSignPoint;
+        void main() {
+          vSignPoint = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy + shift, position.z, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 tint;
+        uniform float time, opacity, alpha;
+        uniform vec2 cut;
+        varying vec2 vSignPoint;
+        void main() {
+          float rows = vSignPoint.y * 42.0;
+          float rowDistance = abs(fract(rows) - 0.5);
+          float antialias = min(0.12, max(0.007, fwidth(rows) * 0.4));
+          float stripe = 1.0 - smoothstep(0.37 - antialias, 0.37 + antialias, rowDistance);
+          float height = fract(time * 0.34) * 1.62 - 0.81;
+          float sweep = exp(-abs(vSignPoint.y - height) * 31.0);
+          float lineCore = 1.0 - smoothstep(0.0, 0.37, rowDistance);
+          float slice = step(cut.x, vSignPoint.y) * step(vSignPoint.y, cut.y);
+          gl_FragColor = vec4(tint * (1.16 + 0.30 * lineCore + 0.58 * sweep),
+            opacity * alpha * slice * stripe * (0.80 + 0.18 * sweep));
+          #include <colorspace_fragment>
+        }
+      `,
+    })
+    const mesh = new THREE.Mesh(geometry, material)
+    group.add(mesh)
+    echoes.forEach((layer, i) => {
+      const overlay = material.clone()
+      overlay.uniforms = { opacity, time, shift: layer.shift, alpha: layer.alpha, cut: layer.cut, tint: layer.tint }
+      const echo = new THREE.Mesh(geometry, overlay)
+      echo.renderOrder = i + 1
+      echo.visible = false
+      layer.meshes.push(echo)
+      group.add(echo)
+    })
+    return mesh
+  })
+
+  const pointer = new THREE.Vector2()
+  const raycaster = new THREE.Raycaster()
+  const sphere = new THREE.Sphere()
+  const nearRock = new THREE.Vector3()
+  let onCanvas = false
+  let hoverTime = 0
+  function movePointer(event) {
+    const rect = canvas.getBoundingClientRect()
+    onCanvas = event.pointerType !== 'touch' && rect.width > 0 && rect.height > 0
+    if (onCanvas) pointer.set(2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height)
+  }
+  function leaveCanvas() { onCanvas = false }
+  canvas.addEventListener('pointermove', movePointer, { passive: true })
+  canvas.addEventListener('pointerleave', leaveCanvas)
+  function canHover(camera, body) {
+    if (!onCanvas || !group.visible || !camera) return false
+    camera.updateWorldMatrix(true, false)
+    raycaster.setFromCamera(pointer, camera)
+    group.updateWorldMatrix(true, true)
+    const [hit] = raycaster.intersectObjects(letters, false)
+    if (!hit) return false
+    body.updateWorldMatrix(true, false)
+    sphere.copy(body.geometry.boundingSphere).applyMatrix4(body.matrixWorld)
+    const rock = raycaster.ray.intersectSphere(sphere, nearRock)
+    return !rock || rock.distanceTo(raycaster.ray.origin) > hit.distance
+  }
+
+  return {
+    group,
+    setState(reveal, fracture) {
+      opacity.value = reveal * (1 - THREE.MathUtils.smoothstep(fracture, 0.12, 0.40))
+      group.visible = opacity.value > 0
+    },
+    update(dt, camera, body) {
+      if (group.visible) time.value += dt
+      const hovered = canHover(camera, body)
+      const phase = (hoverTime % 2) / 2
+      const glitch = hovered && phase < .12
+      if (glitch) glitchFrame(jolt, phase, base)
+      else base.shift.value.set(0, 0)
+      for (const layer of echoes) {
+        if (glitch) glitchFrame(layer.keys, phase, layer)
+        for (const mesh of layer.meshes) mesh.visible = glitch
+      }
+      hoverTime = hovered ? hoverTime + dt : 0
+    },
+    dispose() {
+      canvas.removeEventListener('pointermove', movePointer)
+      canvas.removeEventListener('pointerleave', leaveCanvas)
+      group.removeFromParent()
+      for (const layer of echoes) for (const mesh of layer.meshes) mesh.material.dispose()
+      for (const { geometry, material } of letters) {
+        geometry.dispose()
+        material.dispose()
+      }
+    },
+  }
+}
+
 export function createFloatingGlyph(index) {
   const geometry = new THREE.ExtrudeGeometry(traceGlyph(glyphs[index]), {
     depth: 0.10, bevelEnabled: true, bevelSegments: 5, bevelSize: 0.015, bevelThickness: 0.018,
@@ -47,61 +199,4 @@ export function createFloatingGlyph(index) {
   ])
   mesh.position.copy(restPosition)
   return { mesh, restPosition }
-}
-
-export function createHomeSign(homeQuaternion, radius) {
-  const group = new THREE.Group()
-  group.name = 'C3 floating metal sign'
-  group.position.set(0, 0, radius + 0.26).applyQuaternion(homeQuaternion)
-  group.quaternion.copy(homeQuaternion)
-  group.scale.setScalar(radius * 0.83)
-  group.visible = false
-
-  const geometries = []
-  const materials = []
-  const letters = []
-  glyphs.forEach((_, index) => {
-    const letter = createFloatingGlyph(index)
-    const { mesh } = letter
-    geometries.push(mesh.geometry)
-    materials.push(...mesh.material)
-    letters.push(letter)
-    group.add(mesh)
-  })
-  const originalEmission = materials.map(material => material.emissiveIntensity)
-
-  return {
-    group,
-    setOpacity(opacity) {
-      group.visible = opacity > 0
-      materials.forEach(material => { material.opacity = opacity })
-    },
-    setDeparture(progress, viewHeight) {
-      const smooth = THREE.MathUtils.smoothstep
-      const departure = THREE.MathUtils.smootherstep(progress, 0.23, 0.59)
-      const loosen = smooth(progress, 0.09, 0.35)
-      const fade = 1 - smooth(progress, 0.38, 0.55)
-      const power = 1 - smooth(progress, 0.035, 0.27)
-      const travel = Math.max(8, viewHeight * 2.35) * departure / group.scale.x
-      for (const [i, { mesh, restPosition }] of letters.entries()) {
-        const side = i === 0 ? -1 : 1
-        mesh.position.set(restPosition.x + travel * (i === 0 ? -0.52 : 0.94),
-          restPosition.y + travel * (i === 0 ? 0.94 : 0.58),
-          restPosition.z - travel * (i === 0 ? 0.11 : 0.19))
-        mesh.rotation.set(0.11 * loosen + departure * (i === 0 ? 0.56 : -0.58),
-          side * (0.08 * loosen + departure * 0.68),
-          -side * (0.11 * loosen + departure * 0.51), 'YXZ')
-      }
-      group.visible = fade > 0
-      materials.forEach((material, index) => {
-        material.opacity = fade
-        material.emissiveIntensity = originalEmission[index] * power
-      })
-    },
-    dispose() {
-      group.removeFromParent()
-      geometries.forEach(geometry => geometry.dispose())
-      materials.forEach(material => material.dispose())
-    },
-  }
 }

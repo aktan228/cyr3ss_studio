@@ -13,7 +13,6 @@ function fixture(aspect=1.6, width=aspect<1?390:1440) {
  const camera={instance:new THREE.PerspectiveCamera(45,aspect,.1,600), homeQuaternion:new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12,2.15,0,'YXZ')), orbitQuaternion:new THREE.Quaternion(),focus:new THREE.Vector3(),angularVelocity:{x:0,y:0},updateCameraTransform(){this.instance.position.set(0,0,this.distance).applyQuaternion(this.orbitQuaternion);this.instance.quaternion.copy(this.orbitQuaternion)}}
  camera.orbitQuaternion.copy(camera.homeQuaternion)
  const world={planetCore:{group:new THREE.Group(),framingRadius:1.65,setReveal(v){this.reveal=v}},stars:{points:new THREE.Points(),setReveal(){}},nebula:{setReveal(){}},environment:{}}
- world.planetCore.homeSign={opacity:0,setOpacity(value){this.opacity=value}}
  for(const key of ['ambientLight','fillLight','keyLight','rimLight']) world.environment[key]={intensity:0}
  world.environment.introLight = new THREE.DirectionalLight(0xb4d7ff,0)
  const e={camera,world,scene:new THREE.Scene(),sizes:{width},time:{delta:16},renderer:{instance:{setClearColor(){}}},ready:false}
@@ -133,10 +132,9 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
  const planet = e.world.planetCore
  assert(!planet.group.visible,'the planet is hidden during the flight')
  intro.apply(RINGED_PLANET_VIEW_TIME)
- assert(!planet.group.visible && planet.homeSign.opacity===0,'C3 stays hidden while the camera looks at the ringed planet')
+ assert(!planet.group.visible,'C3 stays hidden while the camera looks at the ringed planet')
  intro.apply(LANDING_START)
  assert.equal(planet.reveal,1,'C3 is fully lit at the start of the final descent')
- assert.equal(planet.homeSign.opacity,1,'the sign is rendered with the planet')
  const camera = e.camera.instance
  const clip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
  const frustum = new THREE.Frustum().setFromProjectionMatrix(clip)
@@ -151,7 +149,7 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
  const finalOrientation = e.camera.instance.quaternion.clone()
  for(let frame=0;frame<=Math.ceil(FLIGHT_DURATION/.016);frame++) {intro.update();assert(e.camera.instance.position.toArray().every(Number.isFinite))}
  assert(e.ready&&intro.done&&!intro.active)
- assert.equal(e.world.planetCore.homeSign.opacity,1,'the sign is fully visible at HOME')
+ assert.equal(planet.reveal,1,'the carved planet is fully lit at HOME')
  assert.equal(e.camera.instance.fov,45)
  assert(e.camera.instance.position.distanceTo(finalPosition)<1e-9)
  assert(e.camera.instance.quaternion.angleTo(finalOrientation)<1e-7,'no rotation jump at HOME')

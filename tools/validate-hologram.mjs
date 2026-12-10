@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url'
 const root = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..'))
 const load = file => import(pathToFileURL(path.join(root, file)).href)
 const THREE = await load('node_modules/three/build/three.module.js')
-const { default: Hologram, hologramLayout, hologramConnector } = await load('src/Experience/AsteroidHologram.js')
+const { default: Hologram, hologramLayout, hologramConnector, hitsOutline } = await load('src/Experience/AsteroidHologram.js')
+const { asteroidProjects } = await load('src/UI/asteroid-projects.js')
 const { buildShardOutlines } = await load('src/Experience/World/ShardOutline.js')
 const { createJourneyPath, VISIT_STOPS } = await load('src/Experience/JourneyPath.js')
 const samples = [new THREE.BoxGeometry(1.7, 1.5, 1.2), new THREE.BoxGeometry(1.4, 1.9, 1.1), new THREE.BoxGeometry(1.8, 1.5, 1.3)]
@@ -19,8 +20,15 @@ const rectangle = { projected: [new THREE.Vector2(-10,-5), new THREE.Vector2(10,
 assert.match(hologramConnector(0, 0, new THREE.Vector2(40,0), rectangle), /^10,0 .* 40,0$/)
 assert.match(hologramConnector(0, 0, new THREE.Vector2(0,-40), rectangle), /^0,-5 .* 0,-40$/)
 assert.equal(hologramConnector(0, 0, new THREE.Vector2(4,0), rectangle), '')
+const triangle = { projected: rectangle.projected, triangles: [0, 1, 2] }
+assert.equal(hitsOutline(5, 0, triangle), true)
+assert.equal(hitsOutline(-5, 0, triangle), false)
+const offsetBounds = { minX: 100, maxX: 480, minY: 143, maxY: 553 }
+const offsetLayout = hologramLayout(1058, 711, offsetBounds)
+assert(offsetLayout.x > offsetBounds.maxX, 'The title switches to the side when the asteroid is high in the viewport')
+assert(offsetLayout.explore.y > offsetBounds.maxY, 'Explore sits below the displaced asteroid')
 for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]]) {
-  const nodes = Object.fromEntries(['.holo-panel','.holo-title','.holo-explore','.holo-explore-leader','.holo-leader'].map(key => [key, { style:{}, textContent:'', attrs:{}, handlers:{}, addEventListener(k,v){this.handlers[k]=v}, setAttribute(k,v){this.attrs[k]=v} }]))
+  const nodes = Object.fromEntries(['.holo-panel','.holo-title','.holo-project','.holo-explore','.holo-explore-leader','.holo-leader'].map(key => [key, { style:{}, textContent:'', attrs:{}, handlers:{}, addEventListener(k,v){this.handlers[k]=v}, setAttribute(k,v){this.attrs[k]=v} }]))
   const layer = { hidden: true, style: {}, querySelector: s => nodes[s], setAttribute(){} }
   globalThis.document = { hidden: false, querySelector: () => layer }
   const camera = new THREE.PerspectiveCamera(45,width/height,.1,600)
@@ -45,6 +53,7 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
     assert.equal(opened.at(-1).index,i,'Explore opens the current asteroid')
     assert.equal(opened.at(-1).opener,nodes['.holo-explore'])
     assert.equal(nodes['.holo-title'].textContent,`ASTEROID 0${i+1}`)
+    assert.equal(nodes['.holo-project'].textContent, asteroidProjects[i].title)
     const points=nodes['.holo-leader'].attrs.points.split(/[ ,]/).map(Number)
     assert.ok(points.every(Number.isFinite),'The object connector must have finite coordinates')
     const time = core.fractureUniforms.uIdleTime.value, phase = i * 2.1
@@ -54,9 +63,11 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
       (Math.cos(time*.29+phase)-Math.cos(phase))*.018)).project(camera)
     const centerX = (center.x*.5+.5)*width, centerY = (-center.y*.5+.5)*height
     assert.ok(Math.hypot(points[0]-centerX, points[1]-centerY)>20, 'The title connector must not reach the asteroid center')
-    const layout=hologramLayout(width,height,width/2,height/2,120)
+    const layout=hologramLayout(width,height,{
+      minX:width/2-120,maxX:width/2+120,minY:height/2-120,maxY:height/2+120,
+    })
     assert.ok(layout.x>=20 && layout.x+layout.width<=width-15)
-    assert.ok(layout.y>=100 && layout.y+layout.height<=height-20)
+    assert.ok(layout.y>=96 && layout.y+layout.height<=height-20)
     assert.ok(layout.x+layout.width/2>width/2, 'Name panel stays on the right')
     assert.ok(layout.y+layout.height/2<height/2, 'Name panel stays above')
     assert.ok(layout.explore.x+layout.explore.width/2<width/2, 'Explore panel stays on the left')

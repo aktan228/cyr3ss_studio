@@ -1,18 +1,49 @@
 import * as THREE from 'three'
 import { VISIT_STOPS } from './JourneyPath.js'
+import { asteroidNumber, asteroidProjects } from '../UI/asteroid-projects.js'
 
-export function hologramLayout(width, height, x, y, radius) {
-  const panelWidth = Math.min(width < 680 ? 196 : 220, width - 64)
-  const panelHeight = 54
-  const left = THREE.MathUtils.clamp(x + radius * 0.65 + 24, 32, width - panelWidth - 24)
-  const top = THREE.MathUtils.clamp(y - radius * 0.65 - panelHeight - 20, 116, Math.max(116, height - panelHeight - 28))
-  const explore = {
-    x: THREE.MathUtils.clamp(x - radius * 0.65 - 164, 32, width - 168),
-    y: THREE.MathUtils.clamp(y + radius * 0.65 + 20, 116, Math.max(116, height - 158)),
-    width: 144, height: 50,
+export function hitsOutline(x, y, { projected, triangles }) {
+  const side = (a, b) => (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = projected[triangles[i]], b = projected[triangles[i + 1]], c = projected[triangles[i + 2]]
+    const ab = side(a, b), bc = side(b, c), ca = side(c, a)
+    if (Math.abs(ab + bc + ca) > 1e-6 && (Math.min(ab, bc, ca) >= 0 || Math.max(ab, bc, ca) <= 0)) return true
   }
-  return { x: left, y: top, width: panelWidth, height: panelHeight, explore }
+  return false
+}
 
+export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
+  const gap = 18, margin = 24
+  const titleWidth = Math.min(width < 680 ? 196 : 220, width - margin * 2)
+  const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2
+  const overlaps = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+    * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+  const asteroid = { x: minX - 4, y: minY - 4, width: maxX - minX + 8, height: maxY - minY + 8 }
+  const place = (panelWidth, panelHeight, title, occupied) => {
+    const right = maxX + gap, left = minX - gap - panelWidth
+    const above = minY - gap - panelHeight, below = maxY + gap
+    const top = height < 650 ? 96 : 116
+    const bottom = Math.max(top, height - panelHeight - 64)
+    const alignedX = title ? maxX - panelWidth * .62 : minX - panelWidth * .38
+    const sideY = centerY - panelHeight / 2 + (title ? -34 : 34)
+    const choices = title
+      ? [[alignedX, above], [right, sideY], [left, sideY], [centerX, below]]
+      : [[alignedX, below], [left, sideY], [right, sideY], [centerX - panelWidth, above]]
+    let best, bestOverlap = Infinity
+    for (const [x, y] of choices) {
+      const rect = {
+        x: THREE.MathUtils.clamp(x, margin, width - panelWidth - margin),
+        y: THREE.MathUtils.clamp(y, top, bottom),
+        width: panelWidth, height: panelHeight,
+      }
+      const overlap = overlaps(rect, asteroid) + (occupied ? 2 * overlaps(rect, occupied) : 0)
+      if (overlap < bestOverlap) { best = rect; bestOverlap = overlap }
+      if (overlap === 0) break
+    }
+    return best
+  }
+  const title = place(titleWidth, 54, true)
+  return { ...title, explore: place(144, 50, false, title) }
 }
 
 const idleSpeeds = [0.12, -0.085, 0.105]
@@ -68,6 +99,7 @@ export default class AsteroidHologram {
     this.root = document.querySelector('#asteroid-hologram')
     this.panel = this.root.querySelector('.holo-panel')
     this.title = this.root.querySelector('.holo-title')
+    this.project = this.root.querySelector('.holo-project')
     this.explore = this.root.querySelector('.holo-explore')
     this.exploreTrace = this.root.querySelector('.holo-explore-leader')
     this.trace = this.root.querySelector('.holo-leader')
@@ -81,12 +113,22 @@ export default class AsteroidHologram {
     this.index = -1
     this.onExplore = event => {
       event.preventDefault()
-      if (!this.root.hidden) this.experience.explorePanel?.open(this.index, this.explore)
+      if (this.canExplore()) this.experience.explorePanel?.open(this.index, this.explore)
     }
     this.explore.addEventListener('click', this.onExplore)
   }
 
   destroy() { this.explore.removeEventListener('click', this.onExplore) }
+
+  canExplore() {
+    const { navigation, explorePanel } = this.experience
+    return !this.root.hidden && !explorePanel?.isOpen && !navigation.transitioning
+      && navigation.progress === VISIT_STOPS[this.index + 1]
+  }
+
+  hits(x, y) {
+    return this.canExplore() && this.outline && hitsOutline(x, y, this.outline)
+  }
 
   update() {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
@@ -117,51 +159,45 @@ export default class AsteroidHologram {
     const x = (this.point.x * 0.5 + 0.5) * width, y = (-this.point.y * 0.5 + 0.5) * height
     // The labels appear after the fragments have reached their final formation.
     const outline = core.shardOutlines[label]
+    this.outline = outline
     const turn = core.fractureUniforms.uShardTurns.value[label]
     this.turn.setFromAxisAngle(this.axis.set(turn.x, turn.y, turn.z), turn.w)
     this.idle.setFromAxisAngle(core.shardAxes[label], t * idleSpeeds[label]).multiply(this.turn)
-    let radius = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
     for (let i = 0; i < outline.offsets.length; i++) {
       this.base.copy(outline.offsets[i]).applyQuaternion(this.idle).add(this.center).applyMatrix4(asset.matrixWorld).project(camera)
       const px = (this.base.x * 0.5 + 0.5) * width, py = (-this.base.y * 0.5 + 0.5) * height
       outline.projected[i].set(px, py)
-      radius = Math.max(radius, Math.abs(px - x), Math.abs(py - y))
       minX = Math.min(minX, px)
       maxX = Math.max(maxX, px)
       minY = Math.min(minY, py)
       maxY = Math.max(maxY, py)
     }
-    const layout = hologramLayout(width, height, x, y, radius)
-    const floating = core.motionPreference.matches ? 0 : Math.sin(t * 0.75 + index) * 4
-    const above = minY - layout.height - 16
-    const right = maxX + 16
-    if (above < 116 && right + layout.width <= width - 24) layout.x = Math.max(layout.x, right)
-    const top = THREE.MathUtils.clamp(above >= 116 ? Math.min(layout.y + floating, above) : layout.y + floating,
-      116, Math.max(116, height - layout.height - 28))
+    const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
+    const top = layout.y
     this.panel.style.transform = `translate3d(${layout.x}px,${top}px,0) perspective(900px) rotateY(-7deg) rotateZ(-0.7deg)`
     this.panel.style.width = `${layout.width}px`
     this.panel.style.height = `${layout.height}px`
     const lower = layout.explore
-    const below = maxY + 16
-    const left = minX - lower.width - 16
-    if (below > height - lower.height - 32 && left >= 32) lower.x = Math.min(lower.x, left)
-    const lowerTop = below <= height - lower.height - 32
-      ? Math.max(lower.y - floating * 0.65, below) : lower.y - floating * 0.65
+    const lowerTop = lower.y
     this.explore.style.transform = `translate3d(${lower.x}px,${lowerTop}px,0) perspective(900px) rotateY(7deg) rotateZ(0.7deg)`
     this.explore.style.width = `${lower.width}px`
     this.explore.style.height = `${lower.height}px`
-    this.explore.tabIndex = opacity > 0.8 ? 0 : -1
+    this.explore.disabled = nav.transitioning || nav.progress !== VISIT_STOPS[index + 1]
+    this.explore.tabIndex = this.explore.disabled ? -1 : 0
     this.exploreTrace.setAttribute('points', panelAnchor(lower, lowerTop, x, y, exploreTilt, this.anchor)
       ? hologramConnector(x, y, this.anchor, outline) : '')
     this.trace.setAttribute('points', panelAnchor(layout, top, x, y, titleTilt, this.anchor)
       ? hologramConnector(x, y, this.anchor, outline) : '')
     if (this.index !== index) {
       this.index = index
-      const number = String(index + 1).padStart(2, '0')
+      const number = asteroidNumber(index)
+      const project = asteroidProjects[index].title
       this.title.textContent = `ASTEROID ${number}`
       this.title.setAttribute('data-text', `ASTEROID ${number}`)
       this.title.setAttribute('aria-label', `ASTEROID ${number}`)
-      this.explore.setAttribute('aria-label', `Explore asteroid ${number}`)
+      this.project.textContent = project
+      this.explore.setAttribute('aria-label', `Explore asteroid ${number}: ${project}`)
       this.root.setAttribute('aria-label', `Asteroid ${number} linked holographic panel`)
     }
     this.root.style.opacity = opacity

@@ -9,7 +9,7 @@ const { createFractureUniforms, applyFractureMotion } = await load('src/Experien
 globalThis.document = { hidden: false }
 const core = {
   body: new THREE.Mesh(), fractureAsset: new THREE.Group(),
-  burst: { faceView() {} }, homeSign: { setDeparture() {} }, framingRadius: 1.65,
+  burst: { faceView() {} },
   motionPreference: { matches: false }, fractureProgress: 0,
   experience: {
     ready: true, intro: { active: false }, time: { delta: 16 },

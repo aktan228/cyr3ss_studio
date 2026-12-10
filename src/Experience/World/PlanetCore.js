@@ -5,7 +5,7 @@ import Experience from '../Experience.js'
 import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignBurstExits } from './FractureMotion.js'
-import { createFloatingGlyph, createHomeSign } from './HomeSign.js'
+import { createFloatingGlyph, createHomeHologram } from './HomeSign.js'
 import PlanetBurst from './PlanetBurst.js'
 import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
 import { createPlanetChips } from './PlanetChips.js'
@@ -23,8 +23,8 @@ export default class PlanetCore {
     this.materials = new Set()
     this.framingRadius = 1.65
     this.bodyRadius = this.framingRadius
-    this.homeSign = createHomeSign(this.experience.camera.homeQuaternion, this.framingRadius)
-    this.group.add(this.homeSign.group)
+    this.homeHologram = createHomeHologram(this.experience.camera.homeQuaternion, this.framingRadius, this.experience.canvas)
+    this.group.add(this.homeHologram.group)
     this.fissureUniforms = createFissureUniforms(this.framingRadius, this.experience.camera.homeQuaternion)
     this.burst = new PlanetBurst(this.framingRadius, this.experience.sizes.width < 768, this.experience.camera.homeQuaternion)
     this.group.add(this.burst.group)
@@ -106,6 +106,7 @@ export default class PlanetCore {
         `)
       }
       body.material.customProgramCacheKey = () => 'planet-home-crust-muted-cracks-v1'
+      this.homeCrustCompile = body.material.onBeforeCompile
       this.prepareFractures()
       this.setReveal(this.reveal)
     }, undefined, error => { console.error('Unable to load assets/planet.blend export:', error) })
@@ -134,7 +135,7 @@ export default class PlanetCore {
     applyFractureMotion(interior, this.fractureUniforms)
     const remainder = source.clone()
     remainder.onBeforeCompile = shader => {
-      source.onBeforeCompile.call(remainder, shader)
+      this.homeCrustCompile.call(remainder, shader)
       shader.uniforms.uRemainderOpacity = this.remainderOpacity
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRemainderOpacity;')
         .replace('#include <clipping_planes_fragment>', `
@@ -261,6 +262,7 @@ export default class PlanetCore {
     const p = this.fractureProgress
     const smooth = THREE.MathUtils.smootherstep
     const cooling = 1 - smooth(p, 0.44, 0.58)
+    this.homeHologram.setState(this.reveal, p)
     const heat = smooth(p, 0.02, 0.41) * (1 - smooth(p, 0.44, 0.96))
     const reduced = this.motionPreference.matches
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
@@ -291,6 +293,7 @@ export default class PlanetCore {
 
   setReveal(progress) {
     this.reveal = THREE.MathUtils.clamp(progress, 0, 1)
+    this.homeHologram.setState(this.reveal, this.fractureProgress)
     for (const material of this.materials) {
       if (material.userData.revealColor) material.color.copy(material.userData.revealColor).multiplyScalar(this.reveal)
       if (material.userData.revealEmission !== undefined) material.emissiveIntensity = material.userData.revealEmission * this.reveal
@@ -300,13 +303,14 @@ export default class PlanetCore {
   update() {
     this.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio,
       this.experience.navigation?.burstImpact ?? 0)
-    if (this.experience.ready) {
-      const homeDistance = this.experience.navigation?.route?.homeDistance ?? this.experience.camera.distance
-      const viewHeight = homeDistance * Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2))
-      this.homeSign.setDeparture(this.fractureProgress, viewHeight)
+    if (!this.body || !this.experience.ready || this.experience.intro?.active || document.hidden || this.motionPreference.matches) {
+      this.homeHologram?.update(0)
+      return
     }
-    if (!this.body || !this.experience.ready || this.experience.intro?.active || document.hidden || this.motionPreference.matches) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
+    const { camera, contactPanel, explorePanel } = this.experience
+    const hoverCamera = camera.isDragging || contactPanel?.isOpen || explorePanel?.isOpen ? null : camera.instance
+    this.homeHologram?.update(dt, hoverCamera, this.body)
     if (this.fractureProgress === 0) {
       this.body.rotation.y = (this.body.rotation.y + dt * 0.006) % (Math.PI * 2)
       this.fractureAsset?.quaternion.copy(this.body.quaternion)
@@ -332,7 +336,7 @@ export default class PlanetCore {
 
   destroy() {
     this.destroyed = true
-    this.homeSign.dispose()
+    this.homeHologram.dispose()
     this.burst.dispose()
     this.disposeModel()
     this.group.removeFromParent()

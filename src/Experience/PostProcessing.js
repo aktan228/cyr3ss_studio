@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import Experience from './Experience.js'
+import WaterRipple from '../UI/WaterRipple.js'
 
 export default class PostProcessing {
   constructor() {
@@ -35,6 +36,26 @@ export default class PostProcessing {
     this.instance.setSize(this.sizes.width, this.sizes.height)
     this.instance.setPixelRatio(this.sizes.pixelRatio)
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
+  }
+
+  startExploreWater(surface) {
+    if (!this.renderer.extensions.has('EXT_color_buffer_float')) return
+    if (!this.water) {
+      this.water = new WaterRipple()
+      this.instance.addPass(this.water)
+    }
+    const events = new AbortController()
+    const options = { signal: events.signal, passive: true }
+    surface.addEventListener('pointermove', event => {
+      this.water.setPointer(event, surface.getBoundingClientRect())
+    }, options)
+    surface.addEventListener('pointerleave', () => { this.water.pointing = false }, options)
+    const stop = () => this.water.stop()
+    document.addEventListener('visibilitychange', stop, options)
+    return () => {
+      events.abort()
+      stop()
+    }
   }
 
   update() {
