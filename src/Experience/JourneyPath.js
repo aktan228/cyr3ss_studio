@@ -6,7 +6,7 @@ export const VISIT_STOPS = [0, 0.5, 0.7, 0.8, 1]
 export const PATH_STOPS = [0, 0.26, 0.5, 0.7, 0.8, 1]
 
 export function arrivalDistance(camera, targetIndex = 3) {
-  const framingRadius = targetIndex < 3 ? 1.68 : 1.5
+  const framingRadius = targetIndex < 3 ? 1.68 : 1.65
   return Math.max(4.4, framingRadius / (Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
 }
 

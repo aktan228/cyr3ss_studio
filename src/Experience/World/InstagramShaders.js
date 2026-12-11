@@ -48,7 +48,7 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
   vec3 bend=vec3(-rest.y,rest.x,0.)*twist;
   vec3 wave=n*sin(rest.y*3.+rest.x*2.-time*1.7)*.025*band;
   vec3 grain=(tangent*sin(time*2.1+id)+bitangent*cos(time*2.5+id*1.7))*.004;
-  return (grain+(stirring+wave)*amount+bend)*vortexMask(rest,time);
+  return (grain+(stirring+wave)*amount+bend)*vortexMask(rest,time)*.25;
 }
 `;
 
@@ -64,32 +64,55 @@ void main() {
   vec4 anchor=texture2D(uRest,uv);
   vec3 rest=anchor.xyz, off=texture2D(textureOffset,uv).xyz;
   vec3 vel=texture2D(textureVelocity,uv).xyz;
-  vec3 pos=rest+livingOffset(rest,texture2D(uNormals,uv).xyz,anchor.w,uTime,uStir,uFlow)+off;
+  float seed=anchor.w;
+  vec3 n=normalize(texture2D(uNormals,uv).xyz);
+  vec3 pos=rest+livingOffset(rest,n,seed,uTime,uStir,uFlow)+off;
   vec3 delta=pos-uPointerFrom;
   vec3 segment=uPointer-uPointerFrom;
   delta-=uAxis*dot(delta,uAxis);
   segment-=uAxis*dot(segment,uAxis);
   float along=clamp(dot(delta,segment)/max(dot(segment,segment),.000001),0.,1.);
   vec3 perp=delta-segment*along;
+  float perpLen=length(perp);
+  vec3 radialDir=perpLen>.0001?perp/perpLen:normalize(n+vec3(.001,0.,0.));
   float speed=min(length(uVelocity),8.);
-  // A soft, irregular swept brush. A stationary pointer applies no force.
-  float radius=.38+.065*noise3(rest*5.+uTime*.4);
+  float depthDist=abs(dot(pos-uPointer,uAxis));
+  float depthFalloff=exp(-depthDist*depthDist*1.1);
+  vec3 bigCurl=curlFlow(pos*1.35+vec3(uTime*.28,-uTime*.22,uTime*.19));
+  float radius=.34+.05*noise3(rest*3.5+uTime*.4);
   float influence=exp(-dot(perp,perp)/(radius*radius))*uActive;
+  float pushMask=influence*mix(.45,1.,depthFalloff);
+  float hoverMask=exp(-dot(perp,perp)/(.20*.20))*uActive*depthFalloff;
   vec3 direction=uVelocity/max(length(uVelocity),.0001);
-  vec3 eddy=curlFlow(pos*4.+uTime*.8);
-  vec3 across=cross(uAxis,direction);
-  vec3 force=(direction*12.+across*noise3(rest*8.+uTime)*9.+eddy*19.)*speed;
-  // Persistent local circulation: integrate velocity even without a pointer.
-  // Project onto the surface to retain a dense silhouette rather than inflate.
-  vec3 n=normalize(texture2D(uNormals,uv).xyz);
-  vec3 current=curlFlow(pos*3.8+vec3(uTime*1.15,-uTime*.9,uTime*.65));
-  current-=n*dot(current,n);
-  float local=vortexMask(rest,uTime);
-  vec3 vortex=(current*(5.2+uFlow*4.5+uStir*3.5)+cross(n,off)*6.)*local;
-  // Restore the visited region as the moving patch leaves it.
-  float spring=mix(18.,12.,local), damping=mix(6.5,4.2,local);
-  vel+=(force*influence+vortex-off*spring-vel*damping)*uDt;
-  vel*=min(1.,12./max(length(vel),.001));
+  vec3 sweepImpulse=(direction*(1.8+speed*4.5)+radialDir*(1.2+speed*2.8)+uAxis*(speed*.9)+bigCurl*(1.6+speed*3.2))*pushMask;
+  vec3 hoverPush=(radialDir*2.4+uAxis*.5)*hoverMask;
+  vel+=(sweepImpulse+hoverPush)*mix(.75,1.30,seed)*uDt*4.2;
+  // Igloo-style Reynolds velocity steering + orthogonal curl ribbon return.
+  float dist=length(off);
+  vec3 homeDir=dist>.0001?-off/dist:vec3(0.);
+  float returnSpeed=mix(2.2,3.8,seed)*smoothstep(0.,.28,dist);
+  vec3 tangentCurl=bigCurl-homeDir*dot(bigCurl,homeDir);
+  vec3 desiredVel=homeDir*returnSpeed+tangentCurl*(min(dist,.9)*3.2);
+  float activeSteer=mix(2.8,4.6,seed)*(1.-min(1.,pushMask*1.15));
+  vel=mix(vel,desiredVel,1.-exp(-activeSteer*uDt));
+  vec3 cPos=texture2D(uRest,uv).xyz+off;
+  float rWall=length(cPos.xz);
+  float wallPush=smoothstep(1.68,2.01,rWall);
+  if(wallPush>.001){
+    vec2 wallN=cPos.xz/max(rWall,.0001);
+    float outR=dot(vel.xz,wallN);
+    if(outR>0.)vel.xz-=wallN*outR*(.65+.35*wallPush);
+    vel.xz-=wallN*wallPush*4.2*uDt;
+    vel.xz+=vec2(-wallN.y,wallN.x)*wallPush*1.1*uDt;
+  }
+  float yWall=smoothstep(1.65,1.98,abs(cPos.y));
+  if(yWall>.001){
+    float ySign=sign(cPos.y);
+    float outY=vel.y*ySign;
+    if(outY>0.)vel.y-=ySign*outY*(.65+.35*yWall);
+    vel.y-=ySign*yWall*4.2*uDt;
+  }
+  vel*=min(1.,9.5/max(length(vel),.001));
   gl_FragColor=vec4(vel*(1.-uReset),1.);
 }`;
 
@@ -97,9 +120,10 @@ export const offsetShader = physicsUniforms + /* glsl */`
 void main() {
   vec2 uv=gl_FragCoord.xy/resolution.xy;
   vec3 off=texture2D(textureOffset,uv).xyz+texture2D(textureVelocity,uv).xyz*uDt;
-  off*=min(1.,1.15/max(length(off),.001));
+  off*=min(1.,1.55/max(length(off),.001));
   vec3 rest=texture2D(uRest,uv).xyz, pos=rest+off;
-  float r=length(pos.xz); pos.xz*=min(1.,1.85/max(r,.001));
+  float r=length(pos.xz); pos.xz*=min(1.,2.01/max(r,.001));
+  pos.y=clamp(pos.y,-1.98,1.98);
   gl_FragColor=vec4((pos-rest)*(1.-uReset),1.);
 }`;
 
@@ -130,7 +154,7 @@ void main() {
   vNormal=normalize(normalMatrix*normal);
   vMacro=normalize(normalMatrix*mix(radial,aNormal,assemble));
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
-  vGlow=(1.-assemble)*(.45+.3*sin(aSeed*93.+uTime*6.*uMotion))+min(length(off)*.18,.2)+1.6*assemble*(1.-assemble)+changing*(.18+vSpeed*.45)*vortexMask(aRest,uTime);
+  vGlow=(1.-assemble)*(.45+.3*sin(aSeed*93.+uTime*6.*uMotion))+min(length(off)*.28,.35)+1.6*assemble*(1.-assemble)+changing*(.18+vSpeed*.45)*vortexMask(aRest,uTime);
   vSeed=aSeed;
   vRest=aRest;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*smoothstep(0.,.25,uReveal),1.);
@@ -170,12 +194,12 @@ void main(){
   p.xz*=mix(.08,1.,section);
   p.y*=mix(.05,1.,section);
   float breath=sin(p.y*1.35+uTime*.45)+sin(p.x*1.1+p.z*.8-uTime*.33)*.45;
-  p.xz*=1.+breath*.025*uMotion;
+  p.xz*=1.+breath*.018*uMotion;
   // Continuous waves deform the mesh itself, with no angular seam.
   float twist=sin(uTime*.22+position.y*.9)*.045*uMotion;
   mat2 turn=mat2(cos(twist),-sin(twist),sin(twist),cos(twist));
   p.xz=turn*p.xz;
-  p.xz+=vec2(sin(uTime*.27+position.y*1.4),cos(uTime*.23-position.y*.9))*.045*uMotion;
+  p.xz+=vec2(sin(uTime*.27+position.y*1.4),cos(uTime*.23-position.y*.9))*.025*uMotion;
   p.y+=sin(position.x*1.8+position.z*1.3+uTime*.4)*.03*uMotion;
   vPosition=position;vBary=aBary;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -192,8 +216,8 @@ void main(){
   float field=noise3(vPosition*1.5+vec3(t*.13,-t*.21,t*.09));
   float islands=smoothstep(-.05,.6,field);
   float shimmer=pow(sin(dot(vPosition,vec3(.8,1.25,.6))*2.-t*.85)*.5+.5,5.);
-  float fade=1.-smoothstep(1.4,1.95,abs(vPosition.y));
-  float height=(vPosition.y+1.95)/3.9;
+  float fade=1.-smoothstep(1.55,2.05,abs(vPosition.y));
+  float height=(vPosition.y+2.05)/4.1;
   float built=1.-smoothstep(uShell-.025,uShell+.025,height);
   float scan=exp(-pow((height-uShell)/.045,2.))*sin(uShell*3.14159265);
   float strength=.012+islands*(.07+shimmer*.13)+scan*.14;

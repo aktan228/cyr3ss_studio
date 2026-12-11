@@ -387,3 +387,46 @@ body[data-world='socials'] .scroll-hint { display: none; }
 .site-legal a:hover,.contact-footer a:hover { color:#fff; }
 .site-legal a:focus-visible { outline:2px solid #89d6ff; outline-offset:4px; }
 @media(max-width:600px) { .site-legal { left:18px; font-size:10px; } }
+
+/* Holographic Instagram CTA (shown only on the completed SOCIALS chapter) */
+.instagram-contact-root {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px));
+  z-index: 4;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(10px);
+  transition: opacity 550ms ease, transform 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 550ms, filter 220ms ease;
+  pointer-events: none;
+  filter: drop-shadow(0 0 14px rgba(0, 136, 255, .2));
+}
+body.scene-ready[data-world='socials'][data-world-transition='complete'] .instagram-contact-root {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+  transition: opacity 550ms ease, transform 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s, filter 220ms ease;
+  pointer-events: auto;
+}
+.instagram-contact-root:has(.holo-explore:is(:hover, :focus-visible)) {
+  filter: drop-shadow(0 0 20px rgba(0, 160, 255, .36));
+}
+.instagram-contact-root .holo-panel {
+  position: relative;
+  top: auto;
+  left: auto;
+  display: inline-flex;
+  min-height: 46px;
+  padding: 10px 22px;
+  transition: border-color 220ms ease, color 220ms ease, background-color 220ms ease, box-shadow 220ms ease;
+}
+.instagram-contact-root .holo-panel::after { top: 50%; transform: translateY(-50%); }
+.instagram-contact-root .holo-explore > :last-child { line-height: 1; }
+.instagram-contact-root .holo-explore:hover,
+.instagram-contact-root .holo-explore:focus-visible { box-shadow: inset 0 0 24px #0088ff1a, 0 0 22px #0088ff20; }
+@media (max-width: 600px) { .instagram-contact-root { bottom: max(38px, calc(env(safe-area-inset-bottom) + 32px)); } }
+@media (max-height: 540px) { .instagram-contact-root { bottom: 8px; } .instagram-contact-root .holo-panel { min-height: 42px; padding: 9px 20px; } }
+@media (prefers-reduced-motion: reduce) {
+  .instagram-contact-root, .instagram-contact-root .holo-panel { transition: none; }
+  .instagram-contact-root { transform: translateX(-50%); }
+}

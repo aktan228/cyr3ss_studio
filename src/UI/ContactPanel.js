@@ -11,6 +11,7 @@ export default class ContactPanel {
     this.root.setAttribute('aria-labelledby', 'contact-title')
     this.root.setAttribute('aria-describedby', 'contact-description')
     this.root.innerHTML = `
+      <div class="contact-backdrop" aria-hidden="true"></div>
       <div class="contact-sheet">
         <header class="contact-header"><button type="button" class="contact-close" aria-label="Close contact form"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M6 6 18 18M18 6 6 18" /></svg></button></header>
         <div class="contact-layout">
@@ -39,6 +40,8 @@ export default class ContactPanel {
         <footer class="contact-footer"><span>© 2026 CYR3S · <a href="/model-sources.html" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits</a></span><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
       </div>`
     document.body.append(this.root)
+    this.backdrop = this.root.querySelector('.contact-backdrop')
+    this.sheet = this.root.querySelector('.contact-sheet')
     this.form = this.root.querySelector('form')
     this.fields = [...this.form.querySelectorAll('input,textarea')]
     this.submit = this.form.querySelector('[type="submit"]')
@@ -51,7 +54,7 @@ export default class ContactPanel {
     this.onOpen = () => this.open()
     this.onPreload = () => this.loadDesign()
     this.onCloseClick = () => this.close()
-    this.onBackdrop = event => { if (event.target === this.root) this.close() }
+    this.onBackdrop = event => { if (event.target === this.root || event.target === this.backdrop) this.close() }
     this.onCancel = event => { event.preventDefault(); this.close() }
     this.onClosed = () => {
       // Native close events are queued: a quick reopen must not be hidden by
@@ -99,18 +102,27 @@ export default class ContactPanel {
     })
   }
 
-  async open() {
-    if (this.closeAnimation) { this.closeAnimation.cancel(); this.closeAnimation = null }
-    if (this.isOpen || this.opening || this.destroyed || !this.experience.ready) return
-    if (!this.design) {
-      this.opening = true
-      this.opener.setAttribute('aria-busy', 'true')
-      try { await this.loadDesign() } finally {
-        this.opening = false
-        this.opener.removeAttribute('aria-busy')
-      }
-      if (this.destroyed || !this.experience.ready) return
+  cancelClose() {
+    clearTimeout(this.closeTimer)
+    this.closeTimer = null
+    if (this.onCloseEnd) {
+      this.backdrop.removeEventListener('transitionend', this.onCloseEnd)
+      this.onCloseEnd = null
     }
+    this.closing = false
+    delete this.root.dataset.closing
+  }
+
+  open() {
+    if (this.destroyed || !this.experience.ready) return
+    if (this.closing) {
+      this.cancelClose()
+      this.root.dataset.open = 'true'
+      this.design?.setActive(true)
+      return
+    }
+    if (this.isOpen) return
+    if (!this.design) this.loadDesign()
     const { navigation, camera } = this.experience
     navigation.targetProgress = navigation.progress
     navigation.transitioning = false
@@ -120,9 +132,13 @@ export default class ContactPanel {
     camera.isDragging = false
     camera.angularVelocity = { x: 0, y: 0 }
     this.experience.explorePanel?.close()
+    delete this.root.dataset.open
+    delete this.root.dataset.closing
     this.root.showModal()
-    this.design?.setActive(true)
     this.root.scrollTop = 0
+    this.design?.setActive(true)
+    void this.root.offsetWidth
+    this.root.dataset.open = 'true'
     this.closeButton.focus({ preventScroll: true })
   }
 
@@ -137,18 +153,27 @@ export default class ContactPanel {
     return !error
   }
 
-  async close() {
-    if (!this.isOpen || this.closeAnimation) return
-    const animation = this.root.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], {
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100,
-      easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards',
-    })
-    this.closeAnimation = animation
-    try { await animation.finished } catch { return }
-    if (this.closeAnimation !== animation) return
-    this.closeAnimation = null
-    this.root.close()
-    animation.cancel()
+  close() {
+    if (!this.isOpen || this.closing) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      delete this.root.dataset.open
+      delete this.root.dataset.closing
+      this.root.close()
+      return
+    }
+    this.closing = true
+    this.root.dataset.closing = 'true'
+    delete this.root.dataset.open
+    const finishClose = () => {
+      if (!this.closing) return
+      this.cancelClose()
+      if (this.isOpen) this.root.close()
+    }
+    this.onCloseEnd = event => {
+      if (event.target === this.backdrop && event.propertyName === 'opacity') finishClose()
+    }
+    this.backdrop.addEventListener('transitionend', this.onCloseEnd)
+    this.closeTimer = setTimeout(finishClose, 440)
   }
 
   async send() {
@@ -191,7 +216,7 @@ export default class ContactPanel {
 
   destroy() {
     this.destroyed = true
-    this.closeAnimation?.cancel()
+    this.cancelClose()
     if (this.isOpen) this.root.close()
     this.opener.removeEventListener('click', this.onOpen)
     this.opener.removeEventListener('pointerenter', this.onPreload)

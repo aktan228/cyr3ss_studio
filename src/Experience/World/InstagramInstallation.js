@@ -16,7 +16,7 @@ export default class InstagramInstallation {
     const style=projector===undefined?presentation:projector?'projector':'field'
     this.group=new THREE.Group();this.group.name='Instagram_Installation';parent.add(this.group)
     this.uniforms={...shared,uShell:{value:0}}
-    const source=new THREE.CylinderGeometry(1.9,1.9,3.9,96,32,true)
+    const source=new THREE.CylinderGeometry(2.05,2.05,4.1,96,32,true)
     const geometry=source.toNonIndexed();source.dispose()
     const bary=new Float32Array(geometry.attributes.position.count*3)
     for(let i=0;i<geometry.attributes.position.count;i++)bary[i*3+i%3]=1
@@ -26,7 +26,7 @@ export default class InstagramInstallation {
       uniforms:this.uniforms,vertexShader:shellVertex,fragmentShader:shellFragment,
     }))
     this.shell.name='Instagram_Shifting_Triangular_Field'
-    this.shell.scale.setScalar(style==='projector'?1:.9)
+    this.shell.scale.setScalar(1)
     this.shell.frustumCulled=false
     this.group.add(this.shell)
     this.projector=style==='projector'?new InstagramProjector(this.group,shared):null

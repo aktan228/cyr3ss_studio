@@ -1,54 +1,129 @@
 import * as THREE from 'three'
 
-const vertexShader=/* glsl */`
+const discVertex = /* glsl */`
 varying vec2 vUv;
-void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
-const fragmentShader=/* glsl */`
-uniform float uTime,uBuild;
-varying vec2 vUv;
-void main(){
-  if(vUv.x>uBuild || uBuild<.001)discard;
-  float d=abs(fract(vUv.x-uTime*.1)-.5);
-  float pulse=exp(-d*d*850.);
-  gl_FragColor=vec4(vec3(.35,1.05,2.)*(.65+pulse*.65),uBuild*.75);
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
 }`
 
-// Two broken luminous outlines, aligned with the existing .9-scale mesh field.
+const discFragment = /* glsl */`
+uniform float uTime, uMotion, uStir, uBuild;
+varying vec2 vUv;
+void main() {
+  vec2 p = vUv * 2. - 1.;
+  float r = length(p);
+  float edgeFade = 1. - smoothstep(.68, 1., r);
+  float t = uTime * uMotion;
+
+  float ring = exp(-pow((r - .735) / .036, 2.)) * .20;
+  float sheen = .86 + .14 * sin(atan(p.y, p.x) * 2. - t * .45);
+
+  float rings = ring * sheen;
+  float glow = rings * edgeFade * (1. + uStir * .28);
+  float alpha = glow * uBuild * .42;
+  if (alpha < .001) discard;
+
+  vec3 color = mix(vec3(.14, .42, .92), vec3(.44, .90, 1.25), clamp(rings * 2.8, 0., 1.));
+  gl_FragColor = vec4(color, alpha);
+}`
+
+const mistVertex = /* glsl */`
+varying vec2 vUv;
+varying vec3 vNormal, vView;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  vNormal = normalize(normalMatrix * normal);
+  vView = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`
+
+const mistFragment = /* glsl */`
+uniform float uTime, uMotion, uStir, uBuild;
+varying vec2 vUv;
+varying vec3 vNormal, vView;
+void main() {
+  float viewFade = pow(abs(dot(normalize(vNormal), normalize(vView))), 1.65);
+  float vFade = smoothstep(0., .14, vUv.y) * pow(1. - smoothstep(.08, 1., vUv.y), 2.2);
+  float pulse = .92 + .08 * sin(uTime * .7 * uMotion + vUv.y * 4.);
+  float alpha = viewFade * vFade * pulse * uBuild * (.04 + uStir * .02);
+  if (alpha < .001) discard;
+  gl_FragColor = vec4(.18, .56, 1.12, alpha);
+}`
+
+// Igloo-inspired soft luminous projection floor at the bottom of the hologram.
 export default class InstagramContainerRings {
-  constructor(parent,shared) {
-    this.shared=shared
-    this.group=new THREE.Group();this.group.name='Instagram_Container_Rings';parent.add(this.group)
-    this.geometry=new THREE.TorusGeometry(1.71,.0081,6,128,Math.PI*.86)
-    this.levels=[]
-    for(let level=0;level<2;level++) {
-      const group=new THREE.Group()
-      const material=new THREE.ShaderMaterial({
-        transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-        uniforms:{uTime:shared.uTime,uBuild:{value:0}},vertexShader,fragmentShader,
-      })
-      for(let side=0;side<2;side++) {
-        const arc=new THREE.Mesh(this.geometry,material)
-        arc.rotation.set(Math.PI/2,0,side*Math.PI);group.add(arc)
-      }
-      this.levels.push({group,material});this.group.add(group)
+  constructor(parent, shared) {
+    this.shared = shared
+    this.group = new THREE.Group()
+    this.group.name = 'Instagram_Projection_Floor'
+    parent.add(this.group)
+
+    this.uniforms = {
+      uTime: shared.uTime,
+      uMotion: shared.uMotion,
+      uStir: shared.uStir,
+      uBuild: { value: 0 },
     }
+
+    const additive = {
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: this.uniforms,
+    }
+
+    this.discGeometry = new THREE.PlaneGeometry(5.6, 5.6)
+    this.discMaterial = new THREE.ShaderMaterial({
+      ...additive,
+      vertexShader: discVertex,
+      fragmentShader: discFragment,
+    })
+    this.disc = new THREE.Mesh(this.discGeometry, this.discMaterial)
+    this.disc.name = 'Instagram_Projection_Disc'
+    this.disc.rotation.x = -Math.PI / 2
+    this.disc.position.y = -2.02
+    this.disc.frustumCulled = false
+    this.group.add(this.disc)
+
+    this.topDisc = new THREE.Mesh(this.discGeometry, this.discMaterial)
+    this.topDisc.name = 'Instagram_Projection_Top_Disc'
+    this.topDisc.rotation.x = -Math.PI / 2
+    this.topDisc.position.y = 2.02
+    this.topDisc.frustumCulled = false
+    this.group.add(this.topDisc)
+
+    this.mistGeometry = new THREE.CylinderGeometry(2.05, 1.55, 1.4, 64, 1, true)
+    this.mistMaterial = new THREE.ShaderMaterial({
+      ...additive,
+      vertexShader: mistVertex,
+      fragmentShader: mistFragment,
+    })
+    this.mist = new THREE.Mesh(this.mistGeometry, this.mistMaterial)
+    this.mist.name = 'Instagram_Projection_Mist'
+    this.mist.position.y = -1.32
+    this.mist.frustumCulled = false
+    this.group.add(this.mist)
+
     this.update(0)
   }
 
   update(progress) {
-    for(let i=0;i<2;i++) {
-      const {group,material}=this.levels[i]
-      const build=THREE.MathUtils.smoothstep(progress,i?.1:0,i?.55:.35)
-      group.position.y=(i?1.746:-1.746)*THREE.MathUtils.smoothstep(progress,.05,.8)
-      group.scale.setScalar(.12+.88*build)
-      group.rotation.y=this.shared.uTime.value*.12+(i?1:-1)*(1-build)*.75
-      group.visible=build>.001
-      material.uniforms.uBuild.value=build
-    }
+    const build = THREE.MathUtils.smoothstep(progress, .02, .65)
+    this.uniforms.uBuild.value = build
+    this.group.visible = build > .001
+    this.disc.scale.setScalar(.35 + .65 * build)
+    this.topDisc.scale.setScalar(.35 + .65 * build)
+    this.mist.scale.set(.35 + .65 * build, .4 + .6 * build, .35 + .65 * build)
   }
 
   destroy() {
-    this.group.removeFromParent();this.geometry.dispose()
-    this.levels.forEach(({material})=>material.dispose())
+    this.group.removeFromParent()
+    this.discGeometry.dispose()
+    this.discMaterial.dispose()
+    this.mistGeometry.dispose()
+    this.mistMaterial.dispose()
   }
 }

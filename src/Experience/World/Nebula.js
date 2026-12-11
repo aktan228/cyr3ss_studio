@@ -226,7 +226,7 @@ export default class Nebula {
     const { width, height, pixelRatio } = this.experience.sizes
     const narrow = width / height < 1
     const panel = this.experience.contactPanel
-    const target = panel?.isOpen && !panel.closeAnimation ? 1 : 0
+    const target = panel?.isOpen && !panel.closing ? 1 : 0
     if (target !== this.contactTarget) {
       this.contactFrom = this.contactBlend
       this.contactTarget = target
@@ -234,9 +234,9 @@ export default class Nebula {
     }
     if (this.motionPreference.matches) this.contactBlend = target
     else if (!document.hidden && this.contactBlend !== target) {
-      // Finish before the 1.1s drawer exit; rapid reopen starts at the current pose.
-      this.contactElapsed = Math.min(850, this.contactElapsed + Math.min(this.experience.time.delta, 100))
-      const progress = THREE.MathUtils.smootherstep(this.contactElapsed, 0, 850)
+      // Finish alongside the drawer exit; rapid reopen starts at the current pose.
+      this.contactElapsed = Math.min(450, this.contactElapsed + Math.min(this.experience.time.delta, 100))
+      const progress = THREE.MathUtils.smootherstep(this.contactElapsed, 0, 450)
       this.contactBlend = THREE.MathUtils.lerp(this.contactFrom, target, progress)
     }
     // Fixed world position gives camera translation genuine parallax between strata.
