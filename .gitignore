@@ -6,7 +6,6 @@ dist/
 .env
 .env.*
 !.env.example
-
 # Imported site ignore rules
 # Dependencies
 node_modules/

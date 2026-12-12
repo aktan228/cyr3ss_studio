@@ -3,6 +3,7 @@
 Основная рабочая папка: C:\Users\lulu\Documents\Projects\cyr3s.
 Актуальная версия перенесена из cyr3s_com_sec 2026-10-14: загрузчик координат, затмение, интерактивная домашняя планета с C3 и скролл-маршрут к концепту NEXUS.
 
+
 Runtime: src/main.js (JavaScript), Three.js 0.170.0, Vite 6.4.4. Реальные кейсы и финальная социальная сцена пока не подключены. Существующие Blender-модели и дизайн-материалы сохранены в assets/, design/, tools/ и public/models/. История перенесённой версии — docs/cyr3s_com_sec-history.md.
 
 Предыдущий runtime и заменённые файлы сохранены в локальной .migration-backups/ (исключена из Git и Docker).
