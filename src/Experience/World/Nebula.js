@@ -46,12 +46,6 @@ export default class Nebula {
     this.group.rotation.set(INCLINATION, 0, 0.28)
     this.diskOrientation = this.group.quaternion.clone()
     this.homeOrientation = this.experience.camera.homeQuaternion.clone().multiply(this.diskOrientation)
-    this.contactPosition = new THREE.Vector3()
-    this.contactOrientation = new THREE.Quaternion()
-    this.contactBlend = 0
-    this.contactTarget = 0
-    this.contactFrom = 0
-    this.contactElapsed = 0
     this.disk = new THREE.Group()
     this.group.add(this.disk)
     this.experience.scene.add(this.group)
@@ -225,38 +219,11 @@ export default class Nebula {
   update() {
     const { width, height, pixelRatio } = this.experience.sizes
     const narrow = width / height < 1
-    const panel = this.experience.contactPanel
-    const target = panel?.isOpen && !panel.closing ? 1 : 0
-    if (target !== this.contactTarget) {
-      this.contactFrom = this.contactBlend
-      this.contactTarget = target
-      this.contactElapsed = 0
-    }
-    if (this.motionPreference.matches) this.contactBlend = target
-    else if (!document.hidden && this.contactBlend !== target) {
-      // Finish alongside the drawer exit; rapid reopen starts at the current pose.
-      this.contactElapsed = Math.min(450, this.contactElapsed + Math.min(this.experience.time.delta, 100))
-      const progress = THREE.MathUtils.smootherstep(this.contactElapsed, 0, 450)
-      this.contactBlend = THREE.MathUtils.lerp(this.contactFrom, target, progress)
-    }
     // Fixed world position gives camera translation genuine parallax between strata.
     setHomeCornerPosition(this.group.position, width, height, this.experience.camera.homeQuaternion)
     this.group.quaternion.copy(this.homeOrientation)
     const homeScale = narrow ? 0.85 : 1
     this.group.scale.setScalar(homeScale)
-    if (this.contactBlend > 0) {
-      // Frame the existing 3D galaxy through the contact glass at every route stop.
-      const camera = this.experience.camera.instance
-      const distance = 135
-      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2) * distance
-      const halfWidth = halfHeight * camera.aspect
-      this.contactPosition.set(halfWidth * .72, halfHeight * .72, -distance)
-        .applyQuaternion(camera.quaternion).add(camera.position)
-      this.contactOrientation.copy(camera.quaternion).multiply(this.diskOrientation)
-      this.group.position.lerp(this.contactPosition, this.contactBlend)
-      this.group.quaternion.slerp(this.contactOrientation, this.contactBlend)
-      this.group.scale.setScalar(THREE.MathUtils.lerp(homeScale, Math.min(1, halfWidth * 1.2 / WIDTH), this.contactBlend))
-    }
     this.uniforms.uPixelRatio.value = pixelRatio
     if (this.stars) this.stars.geometry.setDrawRange(0, Math.min(this.starCount, width < 768 ? 7600 : this.starCount))
     const animate = !this.motionPreference.matches && !document.hidden
