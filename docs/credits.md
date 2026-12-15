@@ -1,6 +1,8 @@
 # Credits inventory
 
-The main HUD and contact drawer link to `/credits` (migrated from `/model-sources.html`) through `© 2026 CYR3S · Credits`. The standalone page does not load the 3D scene or require JavaScript.
+> **Current status (2026-12-15, factual project decision):** The `Credits` button/link has been removed from the HUD and contact drawer, and `/credits`, `/credits.html`, `/model-sources.html`, and `/licenses/*` are actively blocked (`404` + `X-Robots-Tag: noindex, nofollow` + `robots.txt` `Disallow` + stripped from `dist/` during Vite build). Source files (`public/credits.html`, `public/licenses/*`, and this inventory) are intentionally retained in the repository as dormant code in case the decision changes.
+
+The main HUD and contact drawer previously linked to `/credits` (and `/model-sources.html`) through `© 2026 CYR3S · Credits`. The standalone page does not load the 3D scene or require JavaScript.
 
 The page records known creators, sources, modifications, and supplied license notices for imagery, models, globe data, shaders, typography and retained ship assets. Font author/license metadata was checked against the Google Fonts repository OFL files on 2026-11-15.
 

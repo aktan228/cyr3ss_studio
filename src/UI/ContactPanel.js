@@ -37,7 +37,7 @@ export default class ContactPanel {
             <button class="contact-submit" type="submit"><span>Send message</span><span aria-hidden="true">↗</span></button>
             <p class="contact-status" role="status" aria-live="polite" aria-atomic="true"></p>
           </form></div>
-        <footer class="contact-footer"><span>© 2026 CYR3S · <a href="/credits" target="_blank" rel="noopener noreferrer" aria-label="Credits and licenses (opens in a new tab)">Credits</a></span><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
+        <footer class="contact-footer"><span>© 2026 CYR3S</span><span>BUILD · INTELLIGENCE · AUTONOMY</span></footer>
       </div>`
     document.body.append(this.root)
     this.backdrop = this.root.querySelector('.contact-backdrop')

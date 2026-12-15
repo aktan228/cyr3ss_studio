@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /credits
+Disallow: /credits.html
+Disallow: /model-sources.html
+Disallow: /licenses/

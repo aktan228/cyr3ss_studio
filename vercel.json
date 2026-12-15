@@ -1,15 +1,20 @@
 {
-  "rewrites": [
+  "headers": [
     {
       "source": "/credits",
-      "destination": "/credits.html"
-    }
-  ],
-  "redirects": [
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/credits.html",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
     {
       "source": "/model-sources.html",
-      "destination": "/credits",
-      "permanent": true
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/licenses/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ]
 }

@@ -1,10 +1,13 @@
 # CYR3S — контекст и правила разработки
 
-## Внимание AI / соавтору: Credits и скрытая заметка о лицензии (`2026-12-15`)
+## Статус Credits и лицензий (`2026-12-15`, факт решения)
 
-- Публичная страница перенесена с `/model-sources.html` на `/credits` (`public/credits.html`, редирект 301 со старого адреса в `nginx.conf` и `vercel.json`).
-- Из публичного блока **Instagram particle hologram** на `public/credits.html` **удалена** черновая строка: *"A complete upstream license has not been recorded in the project; usage terms still need confirmation."* — чтобы внутренние TODO не светились на живом сайте.
-- **Важно:** сам вопрос лицензии `cortiz2894/hologram-particles` ещё **НЕ решён** (см. `docs/credits.md` и HTML-комментарий внутри `public/credits.html`). Перед финальным релизом обязательно проверить и зафиксировать оригинальные условия лицензии (синхронизировано также в `cyr3s-teaser`).
+- **Кнопка `Credits` и раздел отключены по решению владельца:** ссылка на `Credits` убрана из футера (`index.html`) и контактной формы (`src/UI/ContactPanel.js`), а маршруты `/credits`, `/credits.html`, `/model-sources.html` и `/licenses/*` принудительно закрыты:
+  - в `nginx.conf` отдают `404` с `X-Robots-Tag: noindex, nofollow`;
+  - в `vite.config.js` отдают `404` в dev/preview и удаляются из `dist/` при сборке (`closeBundle`);
+  - закрыты заголовком `X-Robots-Tag: noindex, nofollow` в `vercel.json` и правилами `Disallow` в `public/robots.txt`.
+- **Неактивный («мёртвый») код оставлен намеренно:** файлы `public/credits.html`, `public/licenses/*`, `docs/credits.md` и невызываемый код (`src/components/ui/liquid-metal-button.jsx`, `src/UI/LiquidMetalButton.js`, `@paper-design/shaders`) сохранены в репозитории на случай изменения решения. **Не удалять** их как неиспользуемые и **не публиковать** маршруты без прямого указания.
+- **Скрытая заметка о лицензии:** из `public/credits.html` (блок **Instagram particle hologram**) ранее удалена черновая строка про неподтверждённую лицензию — вопрос лицензии `cortiz2894/hologram-particles` не закрыт (см. `docs/credits.md`), учитывать если `Credits` вернут в прод.
 
 ## Merge admin-panel и контактная форма — 2026-11-15
 
