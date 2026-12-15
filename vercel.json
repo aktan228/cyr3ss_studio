@@ -1,0 +1,15 @@
+{
+  "rewrites": [
+    {
+      "source": "/credits",
+      "destination": "/credits.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/model-sources.html",
+      "destination": "/credits",
+      "permanent": true
+    }
+  ]
+}

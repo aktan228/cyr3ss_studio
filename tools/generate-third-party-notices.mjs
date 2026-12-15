@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sections = ['CYR3S — third-party software notices\n\nGenerated from installed production dependencies. Asset credits: /model-sources.html.\n'];
+const sections = ['CYR3S — third-party software notices\n\nGenerated from installed production dependencies. Asset credits: /credits.\n'];
 const missing = [];
 let count = 0;
 for (const scope of ['', 'server']) {

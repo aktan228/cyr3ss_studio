@@ -1,6 +1,6 @@
 CYR3S — third-party software notices
 
-Generated from installed production dependencies. Asset credits: /model-sources.html.
+Generated from installed production dependencies. Asset credits: /credits.
 
 ========================================================================
 @paper-design/shaders 0.0.82 (website)

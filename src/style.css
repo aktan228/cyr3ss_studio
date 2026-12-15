@@ -412,14 +412,20 @@ body.scene-ready[data-world='socials'][data-world-transition='complete'] .instag
   left: auto;
   display: inline-flex;
   min-height: 46px;
-  padding: 10px 22px;
+  padding: 10px 20px;
+  white-space: nowrap;
   transition: border-color 220ms ease, color 220ms ease, background-color 220ms ease, box-shadow 220ms ease;
 }
 .instagram-contact-root .holo-panel::after { top: 50%; transform: translateY(-50%); }
+.instagram-contact-root .holo-explore { gap: 14px; letter-spacing: .14em; }
 .instagram-contact-root .holo-explore > :last-child { line-height: 1; }
 .instagram-contact-root .holo-explore:hover,
 .instagram-contact-root .holo-explore:focus-visible { box-shadow: inset 0 0 24px #0088ff1a, 0 0 22px #0088ff20; }
-@media (max-width: 600px) { .instagram-contact-root { bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px)); } }
+@media (max-width: 600px) {
+  .instagram-contact-root { bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px)); }
+  .instagram-contact-root .holo-panel { min-height: 42px; padding: 9px 18px; }
+  .instagram-contact-root .holo-explore { gap: 12px; font-size: 11px; letter-spacing: .12em; }
+}
 @media (max-height: 540px) { .instagram-contact-root { bottom: 8px; } .instagram-contact-root .holo-panel { min-height: 42px; padding: 9px 20px; } }
 @media (prefers-reduced-motion: reduce) {
   .instagram-contact-root, .instagram-contact-root .holo-panel { transition: none; }

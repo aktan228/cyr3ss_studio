@@ -1,5 +1,11 @@
 # CYR3S — контекст и правила разработки
 
+## Внимание AI / соавтору: Credits и скрытая заметка о лицензии (`2026-12-15`)
+
+- Публичная страница перенесена с `/model-sources.html` на `/credits` (`public/credits.html`, редирект 301 со старого адреса в `nginx.conf` и `vercel.json`).
+- Из публичного блока **Instagram particle hologram** на `public/credits.html` **удалена** черновая строка: *"A complete upstream license has not been recorded in the project; usage terms still need confirmation."* — чтобы внутренние TODO не светились на живом сайте.
+- **Важно:** сам вопрос лицензии `cortiz2894/hologram-particles` ещё **НЕ решён** (см. `docs/credits.md` и HTML-комментарий внутри `public/credits.html`). Перед финальным релизом обязательно проверить и зафиксировать оригинальные условия лицензии (синхронизировано также в `cyr3s-teaser`).
+
 ## Merge admin-panel и контактная форма — 2026-11-15
 
 - В main объединена feature/admin-panel (160713b; локальная ссылка origin/admin-panel из-за конфликта старого origin/feature). Разрешены конфликты API, Vite и API_CONTRACT с сохранением ContactWithGlobe, Tailwind/alias, строгой валидации, Company и ответа 503 при ошибке сохранения.

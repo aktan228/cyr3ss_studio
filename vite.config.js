@@ -9,6 +9,9 @@ function adminRoutes() {
       if (/^\/studio-panel-2026(?:\/[^?]*)?(?:\?.*)?$/.test(req.url || '')) {
         const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
         req.url = `/studio-panel-2026.html${query}`
+      } else if (/^\/credits\/?(?:\?.*)?$/.test(req.url || '')) {
+        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
+        req.url = `/credits.html${query}`
       }
       next()
     })
