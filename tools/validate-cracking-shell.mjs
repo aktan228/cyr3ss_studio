@@ -17,7 +17,7 @@ for (const mobile of [false, true]) {
   burst.setProgress(0.56, false)
   const phase = burst.points.material.uniforms.uProgress.value
   assert(burst.group.visible && burst.wave.visible && burst.core.visible && burst.points.visible)
-  assert.equal(burst.points.geometry.attributes.position.count, mobile ? 280 : 540)
+  assert.equal(burst.points.geometry.drawRange.count, mobile ? 187 : 360)
   const diagonal = new THREE.Vector3(Math.cos(WAVE_ANGLE), Math.sin(WAVE_ANGLE), 0)
   const directions = burst.points.geometry.attributes.position
   for (let i = 0; i < directions.count; i++) {

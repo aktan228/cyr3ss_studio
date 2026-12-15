@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 268 38" fill="none">
+<title>CYR3S.com</title>
+<g stroke="#f7f9fc" stroke-width="4.6" stroke-linejoin="round" stroke-linecap="square">
+<path d="M30 8H12C7 8 5 10 5 15V23C5 28 7 30 12 30H30"/>
+<path d="M39 8L52 20L65 8M52 20V30"/>
+<path d="M76 30V8H96C101 8 104 10 104 14C104 18 101 20 96 20H76M91 20L104 30"/>
+<path stroke="#0088ff" d="M115 8H135C139 8 141 10 141 14C141 17 139 19 135 19H121M135 19C139 19 141 21 141 25C141 28 139 30 135 30H115"/>
+<path d="M177 8H156C152 8 150 10 150 14C150 18 152 19 156 19H170C174 19 177 21 177 25C177 28 174 30 170 30H150"/>
+</g>
+<circle cx="187" cy="29" r="1.8" fill="#f7f9fc"/>
+<g stroke="#e6eaf0" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="round">
+<path d="M209 17H199C196 17 195 19 195 22V25C195 28 196 30 199 30H209"/>
+<rect x="215" y="17" width="17" height="13" rx="3"/>
+<path d="M240 30V17H260C263 17 263 19 263 21V30M252 17V30"/>
+</g>
+</svg>

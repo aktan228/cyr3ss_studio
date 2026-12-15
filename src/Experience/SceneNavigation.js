@@ -305,7 +305,11 @@ export default class SceneNavigation {
         value === 0 ? distance : Math.min(distance, Math.abs(p - value)), Infinity)
       if (nearest < 0.015) camera.instance.translateZ(-0.12 * Math.sin(Math.PI * nearest / 0.015) ** 2)
     }
-    if (!reduced) this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
+    if (!reduced) {
+      const push = THREE.MathUtils.smootherstep(fracture, 0, .23) * (1 - THREE.MathUtils.smootherstep(fracture, .25, .53))
+      camera.instance.translateZ(-.18 * push)
+      this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
+    }
     else this.inspectionRejoin.active = false
     const backdropPhase = p / FRACTURE_END
     const dim = reduced ? 0 : THREE.MathUtils.smootherstep(backdropPhase, 0, 0.40)
@@ -340,7 +344,7 @@ export default class SceneNavigation {
     this.burstImpact = kick
     const camera = this.experience.camera.instance
     this.burstCameraOffset.set(Math.sin(phase * 15) * 0.12 * tail,
-      Math.sin(phase * 20) * 0.075 * tail, 0.44 * kick).applyQuaternion(camera.quaternion)
+      Math.sin(phase * 20) * 0.075 * tail, 0.44 * kick).multiplyScalar(.35).applyQuaternion(camera.quaternion)
     camera.position.add(this.burstCameraOffset)
     camera.updateMatrixWorld()
   }

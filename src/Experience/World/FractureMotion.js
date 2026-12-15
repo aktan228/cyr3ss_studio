@@ -6,7 +6,7 @@ export const SHARD_OPEN_DISTANCE = 3.2
 export function fracturePhases(progress) {
   return {
     fissure: THREE.MathUtils.smootherstep(progress, 0, 0.38),
-    separation: THREE.MathUtils.smootherstep(progress, 0.46, 0.55),
+    separation: THREE.MathUtils.smootherstep(progress, 0.405, 0.56),
     burst: THREE.MathUtils.smootherstep(progress, 0.56, 0.753),
     turn: THREE.MathUtils.smootherstep(progress, 0.58, 0.78),
     arrangement: THREE.MathUtils.smoothstep(progress, 0.78, 1),

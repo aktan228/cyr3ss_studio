@@ -212,7 +212,9 @@ export default class Nebula {
   }
 
   setReveal(value) {
-    this.uniforms.uReveal.value = value
+    // Keep the blue galaxy subdued behind the copper day side on HOME.
+    const progress = this.experience.navigation?.progress ?? 0
+    this.uniforms.uReveal.value = value * THREE.MathUtils.lerp(.32, 1, THREE.MathUtils.smoothstep(progress, .02, .38))
     this.group.visible = value > 0
   }
 

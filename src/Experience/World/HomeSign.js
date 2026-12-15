@@ -151,7 +151,7 @@ export function createHomeHologram(homeQuaternion, radius, canvas) {
   return {
     group,
     setState(reveal, fracture) {
-      opacity.value = reveal * (1 - THREE.MathUtils.smoothstep(fracture, 0.12, 0.40))
+      opacity.value = reveal * (1 - THREE.MathUtils.smoothstep(fracture, 0.04, 0.36))
       group.visible = opacity.value > 0
     },
     update(dt, camera, body) {

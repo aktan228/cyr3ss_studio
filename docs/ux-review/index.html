@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYR3S — аудит интерфейса и план изменений</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;font:17px/1.58 "Segoe UI",Arial,sans-serif;color:#142233;background:#f5f6f8}
+header{background:#030812;color:#f5f9ff;padding:28px 0 58px}
+.wrap{width:min(1160px,90%);margin:auto}nav,.line,.buttons{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+nav img{width:148px;display:block}a{color:#045ba1;text-underline-offset:4px}header a{color:#addbff}
+h1,h2,h3{font-weight:600;line-height:1.12;letter-spacing:-.045em;text-wrap:balance}
+h1{font-size:clamp(38px,5.2vw,76px);margin:52px 0 20px;max-width:23ch}h2{font-size:clamp(30px,3.6vw,50px);margin:14px 0 22px}h3{font-size:clamp(25px,2.4vw,34px);margin:14px 0 18px}
+p{margin:0 0 18px;max-width:78ch}.lead{font-size:clamp(17px,1.65vw,22px);color:#c9d8e8;max-width:76ch}
+.tag,code,figcaption,button,.cta{font:600 13px/1.55 Consolas,monospace}.tag{text-transform:uppercase;letter-spacing:.06em;color:#175c95}header .tag{color:#90d2ff}
+.buttons{justify-content:flex-start;margin:28px 0}.cta,button{display:inline-flex;align-items:center;min-height:44px;padding:10px 17px;background:#89d6ff;border:0;border-radius:4px;color:#09090b;cursor:pointer;text-decoration:none}.cta:hover{background:#b9e6ff}
+button{background:#e2eaf2;color:#213854}button[aria-pressed=true],button:hover{background:#102b49;color:white}
+:focus-visible{outline:3px solid #0088ff;outline-offset:3px}
+.pair,.stats,.entry,.plan{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+figure{margin:0;min-width:0}figure img{width:100%;display:block;border-radius:5px}figcaption{margin:8px 0;color:#51657b;font-weight:400}header figcaption{color:#bdd3e9}
+.stats,.plan{grid-template-columns:repeat(3,1fr)}.stats{margin-top:42px}
+.stats b{display:block;font-size:clamp(31px,4vw,53px);font-weight:500;letter-spacing:-.04em;line-height:1.15}.stats span{display:block;margin-top:9px;color:#c8d7e6;font-size:15px}
+section{padding:52px 0;border-bottom:1px solid #afbecd}.plan a{color:inherit;text-decoration:none;padding:16px 0;border-top:3px solid #3582b7}.plan a:hover{text-decoration:underline}.plan strong{display:block;font-size:21px;margin-bottom:8px}
+.entry{grid-template-columns:1.25fr 1fr;gap:5%;padding:38px 0;border-top:1px solid #bdc9d6;align-items:start;scroll-margin-top:10px}
+.entry.noimg{grid-template-columns:1fr}.entry.noimg p{max-width:92ch}
+.entry strong{color:#084d81}.entry .accept{background:#e2edf6;border-left:3px solid #2476ad;padding:14px 18px}
+.gallery{display:flex;align-items:start;justify-content:center;gap:16px;flex-wrap:wrap}
+.gallery figure{width:100%}.gallery .phone{width:min(225px,46%)}.gallery figure:only-child.phone{width:min(268px,90%)}
+code{display:block;font-weight:400;color:#475b72;overflow-wrap:anywhere;max-width:93ch}
+details{margin-bottom:16px}summary{cursor:pointer;font-weight:600;color:#0b568c;padding:8px 0}
+section#list{border:0;padding-bottom:0}.toc{display:flex;gap:7px 18px;flex-wrap:wrap;font-size:15px;margin:16px 0 30px}
+table{border-collapse:collapse;width:100%;font-size:16px}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #c6d2df;padding:10px 10px 10px 0}td:last-child{white-space:nowrap}td code{font-size:15px}
+footer{padding:40px 0 65px;font-size:15px;color:#42556a}
+@media(max-width:820px){.entry,.plan,.pair,.stats{grid-template-columns:1fr;gap:20px}.entry>div{min-width:0}.stats b{font-size:32px}.stats span{margin-top:4px}section{padding:36px 0}header{padding-bottom:30px}body{font-size:16px}td,th,td code{font-size:13px}td,th{padding-right:6px}nav img{width:122px}.buttons{gap:8px}.gallery .phone{width:45%}table{table-layout:fixed}td{overflow-wrap:anywhere}td:last-child,th:last-child{width:24%}}
+@media print{body{background:white;font-size:11pt}header{background:white;color:#142233}header *{color:#142233!important}.buttons,nav,.toc{display:none}article,figure,tr{break-inside:avoid}details>p{display:block!important}.entry{gap:22px}.gallery img{max-height:230px;object-fit:contain}}
+</style>
+<header id="top"><div class="wrap">
+<nav><img src="screens/cyr3s-wordmark.svg" alt="CYR3S"><span class="tag">UI / UX · 14.12.2026</span></nav>
+<h1>Сначала показать работу. Потом предложить полёт.</h1>
+<p class="lead">Сильнейшая работа CYR3S уже на экране — сама интерактивная планета. Я бы превратил её в первый кейс студии и дал посетителю выбор между быстрым просмотром и путешествием в 3D.</p>
+<div class="buttons"><a class="cta" href="prototype.html">Открыть прототип →</a><a href="#list">11 разделов аудита</a><a href="#plan">План внедрения</a></div>
+<div class="pair">
+<figure><a href="screens/desk-home.jpg"><img alt="Текущая сцена без описания услуг" src="screens/desk-home.jpg"></a><figcaption>Сейчас · первый экран после пролёта</figcaption></figure>
+<figure><a href="prototype.html"><img alt="Концепция с заголовком, примером работы и услугами" src="screens/new1280.jpg"></a><figcaption>Концепция · быстрый вход на сайт</figcaption></figure>
+</div>
+<div class="stats"><div><b>15,5 с</b><span>длительность интро после загрузки по коду</span></div><div><b>19,01 МБ</b><span>только модели GLB на мобильном экране даже при reduced motion</span></div><div><b>1211 → 445 px</b><span>верх кнопки отправки от начала окна формы на 390 × 844, сайт и прототип</span></div></div>
+</div></header>
+<main class="wrap">
+<section id="plan">
+<div class="tag">Решение / порядок внедрения</div>
+<h2>Два пути к одной форме</h2>
+<p><strong>Быстрый путь.</strong> Открыть сайт → See our work → Discuss a website. Посетитель с готовым запросом сразу выбирает Contact us. Меню All services ведёт к трём направлениям без запуска WebGL.</p>
+<p><strong>Путь через сцену.</strong> Play intro → C3 → раскол → одна из трёх глав → материал → форма или продолжение полёта. Сохраняем обратимую сборку, осмотр осколков, голограмму Instagram и глобус. Каждая глава ведёт к тому же материалу, что и в обычном меню.</p>
+<p>В <a href="prototype.html">кликабельном варианте</a> реализован быстрый путь со снимками реальной сцены. Попробуйте пройти через кейс, переключить направление и заполнить форму. Отправка и номер заявки демонстрационные. Тексты услуг — редакционное предложение на основе описания в index.html. Их нужно сверить с фактическим предложением студии.</p>
+<div class="plan">
+<a href="#s1"><strong>1. Разблокировать вход</strong>Отделить страницу от 3D, показать предложение и первый кейс. Исправить меню и форму. Сразу поставить измерения.</a>
+<a href="#s9"><strong>2. Связать контент</strong>Проверить материалы, настроить публикацию трёх глав, сохранить старые ссылки. Привести в порядок мобильные заявки.</a>
+<a href="#s7"><strong>3. Довести сцену</strong>Связать финал с формой, проверить жесты на устройстве, оптимизировать загрузку эффектов. Сравнить оба пути.</a>
+</div>
+</section>
+<section id="list">
+<div class="tag">Карта интерфейса</div><h2>Что менять по секциям</h2>
+<p>Предполагаю, что главная цель сайта — получить запрос на проект. P0 блокирует путь или публикацию, P1 помогает понять предложение и обрабатывать обращения, P2 улучшает дополнительные сценарии. У каждого пункта есть проверка результата. Скриншоты открываются в полном размере.</p>
+<div class="buttons" aria-label="Фильтр по приоритету"><button aria-pressed="true" data-p="all">Все</button><button aria-pressed="false" data-p="0">P0</button><button aria-pressed="false" data-p="1">P1</button><button aria-pressed="false" data-p="2">P2</button><button id="tech" aria-pressed="false">Показать реализацию</button></div><div class="toc"><a data-level="0" href="#s1">1. Вход и загрузка</a>
+<a data-level="0" href="#s2">2. HOME и шапка</a>
+<a data-level="0" href="#s3">3. Навигация и жесты</a>
+<a data-level="1" href="#s4">4. Три астероида</a>
+<a data-level="0" href="#s5">5. Explore и прямые ссылки</a>
+<a data-level="0" href="#s6">6. Контактная форма</a>
+<a data-level="1" href="#s7">7. Финал и Instagram</a>
+<a data-level="2" href="#s8">8. Credits и доступность</a>
+<a data-level="0" href="#s9">9. Админка · публикация</a>
+<a data-level="1" href="#s10">10. Админка · вход и заявки</a>
+<a data-level="1" href="#s11">11. Аналитика</a></div>
+<article data-level="0" id="s1" class="entry">
+<div><span class="tag">01 / Вход и загрузка · P0</span>
+<h3>Дать доступ к сайту до запуска 3D</h3>
+<p>После счётчика идёт пролёт длительностью 15,5 с по таймлайну. В обычном режиме счётчик сам по себе растёт до 100% минимум 2,8 с, затем пауза 450 мс. Получается от 18,75 с до HOME без пропуска, даже при быстрой сети. Escape работает во время пролёта, видимой кнопки нет. При отключении WebGL я увидел только Retry.</p>
+<p><strong>Решение.</strong> Сразу отдать HTML с логотипом, заголовком, ссылками на работу, форму и Instagram, а также с постером C3. Пролёт запускать по «Play intro», рядом показывать «Skip intro». При входе по ссылке на кейс сразу показать его текст. При сбое вывести «3D view unavailable. You can still browse our work.» и необязательный Retry.</p>
+<details><summary>Реализация и файлы</summary><p>Вынести оболочку и форму из блока создания Experience. Убрать зависимость открытия формы от ready, останавливать камеру только при её наличии. Загружать FlightScenery по запросу. Разделить три общих камня HOME и шесть моделей только для интро. На них приходится 6,55 МБ. Не ждать их в основном LoadingManager. Для reduced motion не создавать декорации пролёта.</p><code>index.html · src/main.js · src/UI/ArrivalLoader.js · src/Experience/World/{EclipseIntro,FlightPath,FlightScenery}.js</code></details>
+<p class="accept"><strong>Проверка.</strong> Без WebGL и при ошибке одного GLB доступны кейс и отправка. При выключенном JS остаются описание, работа и ссылка на Instagram. До запуска интро нет запросов шести его уникальных GLB.</p>
+</div>
+<div class="gallery"><figure class="wide"><a href="screens/desk-load.jpg"><img src="screens/desk-load.jpg" alt="Обычная загрузка"></a><figcaption>Обычная загрузка</figcaption></figure>
+<figure class="phone"><a href="screens/err-webgl.jpg"><img src="screens/err-webgl.jpg" alt="WebGL отключён"></a><figcaption>WebGL отключён</figcaption></figure></div>
+</article>
+
+<article data-level="0" id="s2" class="entry">
+<div><span class="tag">02 / HOME и шапка · P0</span>
+<h3>Сказать, что можно заказать</h3>
+<p>В первом кадре посетитель видит знак C3, контакт, ромбы и SCROLL. Digital Products и AI есть в метаданных. В видимой части нет объяснения услуг, примера работы или ожидаемого результата прокрутки. Светлая галактика приходится прямо на CONTACT US.</p>
+<p><strong>Решение.</strong> Вариант текста из прототипа — «Digital products. AI tools.» и «We design interactive websites and build software that automates everyday work.» Первое действие See our work открывает собственный проект студии. All services показывает три направления. Сохранить подчёркнутый CONTACT US на тёмном участке шапки.</p>
+<details><summary>Реализация и файлы</summary><p>На широком экране поместить центр C3 на 73% ширины, текст держать в левых 44%. На телефоне поставить планету над заголовком. При входе в полёт плавно вернуть камеру к исходной оси и скрыть вводный текст. Для фонового градиента зарезервировать всю область шапки, включая фокус.</p><code>index.html · src/style.css · src/Experience/World/EclipseIntro.js · src/UI/contact-panel.css</code></details>
+<p class="accept"><strong>Проверка.</strong> В тесте пяти секунд посетитель называет хотя бы одну услугу и показывает вход в работы. На 320×568 видны заголовок и основное действие. Из HOME до формы один клик.</p>
+</div>
+<div class="gallery"><figure class="wide"><a href="screens/desk-home.jpg"><img src="screens/desk-home.jpg" alt="Исходный HOME"></a><figcaption>Исходный HOME</figcaption></figure>
+<figure class="wide"><a href="screens/new1280.jpg"><img src="screens/new1280.jpg" alt="Предложенная композиция"></a><figcaption>Предложенная композиция</figcaption></figure>
+<figure class="phone"><a href="screens/new390.jpg"><img src="screens/new390.jpg" alt="Вариант на телефоне"></a><figcaption>Вариант на телефоне</figcaption></figure></div>
+</article>
+
+<article data-level="0" id="s3" class="entry">
+<div><span class="tag">03 / Навигация и жесты · P0</span>
+<h3>Освободить центр экрана после касания</h3>
+<p>На 390×844 после тапа по второй точке панель увеличилась с 44 до 270 px. В координатах (190, 425) и (210, 440) браузер возвращал кнопку маршрута поверх астероида. На 320×568 нижняя часть меню заходит и на Explore. Риск — непреднамеренный переход при попытке осмотреть объект.</p>
+<p><strong>Решение.</strong> На телефоне заменить раскрывающуюся колонку строкой «01 / 03 · Interactive web» и кнопкой Chapters. Открывать список снизу в dialog, закрывать при выборе. Оставить на сцене кнопку Next с названием следующей главы. Один раз подсказать «Swipe up to travel · Drag sideways to rotate». На компьютере постоянно подписать текущий пункт.</p>
+<details><summary>Реализация и файлы</summary><p>Для быстрого исправления ограничить расширение по hover устройствами с точным указателем. В touch-режиме отключить расширение по focus-within и оставить видимый фокус. Развести область тапов, управление камерой и прокрутку текста. Для мыши сохранить пошаговое колесо и остановки, для клавиатуры — Tab, стрелки и Enter.</p><code>src/style.css · src/Experience/SceneNavigation.js · src/UI/ExplorePanel.js</code></details>
+<p class="accept"><strong>Проверка.</strong> После выбора и закрытия меню середина сцены принадлежит canvas. Обычный тап открывает карточку, горизонтальный жест вращает объект, вертикальный перемещает по маршруту. Проверить 320, 390 и альбомный режим.</p>
+</div>
+<div class="gallery"><figure class="phone"><a href="screens/tap-rock.jpg"><img src="screens/tap-rock.jpg" alt="390 × 844 после тапа"></a><figcaption>390 × 844 после тапа</figcaption></figure>
+<figure class="phone"><a href="screens/tap-small.jpg"><img src="screens/tap-small.jpg" alt="320 × 568 после смены размера"></a><figcaption>320 × 568 после смены размера</figcaption></figure></div>
+</article>
+
+<article data-level="1" id="s4" class="entry">
+<div><span class="tag">04 / Три астероида · P1</span>
+<h3>Сделать из осколков три понятных выбора</h3>
+<p>Planet Fracture, Luminous Core и Orbital Flight последовательно рассказывают о графике. У каждой точки одинаковая команда Explore. Посетителю приходится открыть все три, чтобы узнать содержание.</p>
+<p><strong>Решение.</strong> 01 · Interactive web — реальная работа студии CYR3S in orbit, кнопка View project. 02 · AI tools — пример задачи с поиском по документам, кнопка See example. 03 · Automation — пример маршрутизации запросов, кнопка See workflow. Последние две темы пока обозначать как услуги с примером постановки задачи. Клиентов и показатели публиковать только с подтверждением.</p>
+<details><summary>Реализация и файлы</summary><p>Название направления сделать главным, ASTEROID 01 оставить вторичной меткой. Одна модель данных для названия, краткого описания, типа материала и подписи кнопки. Ширину панели считать по фактическому тексту с ограничением в две строки. Карточке, кнопке и пункту меню дать согласованные доступные имена.</p><code>src/UI/asteroid-projects.js · src/Experience/AsteroidHologram.js · src/style.css</code></details>
+<p class="accept"><strong>Проверка.</strong> Все три назначения понятны до нажатия. На 320 px и при повороте осколка нет перекрытия кнопки, заголовка и управления. В примерах нет вымышленных результатов.</p>
+</div>
+<div class="gallery"><figure class="wide"><a href="screens/desk-rock.jpg"><img src="screens/desk-rock.jpg" alt="01 · Planet Fracture"></a><figcaption>01 · Planet Fracture</figcaption></figure>
+<figure class="wide"><a href="screens/bg-core.jpg"><img src="screens/bg-core.jpg" alt="02 · Luminous Core"></a><figcaption>02 · Luminous Core</figcaption></figure>
+<figure class="wide"><a href="screens/bg-flight.jpg"><img src="screens/bg-flight.jpg" alt="03 · Orbital Flight"></a><figcaption>03 · Orbital Flight</figcaption></figure></div>
+</article>
+
+<article data-level="0" id="s5" class="entry">
+<div><span class="tag">05 / Explore и прямые ссылки · P0</span>
+<h3>Довести интерес к работе до запроса</h3>
+<p>Сейчас в первой и второй карточках посетитель видит Summary и Close. Контактная кнопка скрывается вместе с шапкой. В третьей карточке ссылка уводит в Instagram. Адреса #/projects/… уже есть, но открытие зависит от готовности сцены.</p>
+<p><strong>Решение.</strong> Первый кейс можно выпустить из имеющегося материала. Заголовок CYR3S in orbit. Задача — превратить навигацию студии в исследование пространства. Решение — одна планета раскрывается в три управляемых фрагмента. Доказательство — кадры до и после, переход к живой сцене. Внизу Discuss a website и Next · AI tools. Эффект жидкости оставить на иллюстрации, текст сделать стабильным.</p>
+<details><summary>Реализация и файлы</summary><p>Маршруты #/projects/planet-fracture, luminous-core и orbital-flight сохранить как адреса или алиасы. Открывать контент до загрузки 3D. При переходе к форме запоминать источник и позицию чтения. Сначала завершить закрытие Explore, затем открыть Contact. После возврата восстановить фокус на вызвавшей кнопке. Согласовать Back, Escape и крестик.</p><code>src/UI/ExplorePanel.js · src/UI/explore-panel.css · src/UI/ContactPanel.js</code></details>
+<p class="accept"><strong>Проверка.</strong> Посетитель попадает по прямой ссылке в нужную карточку, открывает форму одним действием и возвращается к тому же месту. Одновременно открыт только один dialog.</p>
+</div>
+<div class="gallery"><figure class="wide"><a href="screens/desk-explore.jpg"><img src="screens/desk-explore.jpg" alt="Explore · компьютер"></a><figcaption>Explore · компьютер</figcaption></figure>
+<figure class="phone"><a href="screens/phone-explore.jpg"><img src="screens/phone-explore.jpg" alt="Explore · телефон"></a><figcaption>Explore · телефон</figcaption></figure></div>
+</article>
+
+<article data-level="0" id="s6" class="entry">
+<div><span class="tag">06 / Контактная форма · P0</span>
+<h3>Показать обязательные поля сразу</h3>
+<p>На 390×844 высота диалога 1399 px. Name начинается на 754 px, Email на 956 px, сообщение на 1057 px, Send message на 1211 px. При высоте окна 800 px на компьютере после тестовой отправки подтверждение начиналось на 808 px. Поля очистились, а видимого ответа в кадре нет.</p>
+<p><strong>Решение.</strong> Один заголовок Start a project. Сразу Email и What are you building? Имя и компанию свернуть в Add name & company (optional). Глобус и Instagram перенести ниже формы на телефоне, оставить слева на широком экране. При переходе из кейса показать тему. Основные поля и кнопку держать в одной колонке.</p>
+<details><summary>Реализация и файлы</summary><p>Поменять порядок в DOM, чтобы Tab шёл по видимым полям. При успехе с ticketId заменить видимую область формы подтверждением и номером, перевести фокус на заголовок. Сохранить существующие aria-live, блокировку повторной отправки, черновик при ошибке и возврат фокуса. Для 429 показывать задержку из ответа при наличии. Для 503 дать Retry без сброса текста.</p><code>src/UI/ContactPanel.js · src/components/ui/contact-with-globe.tsx · src/UI/contact-panel.css · src/services/api.js</code></details>
+<p class="accept"><strong>Проверка.</strong> На 390×844 при закрытой клавиатуре видны Email, сообщение и Send. После ответа 201 виден номер без прокрутки. Проверить 400, 429, 503, таймаут и повторное открытие. Двойной клик создаёт один запрос.</p>
+</div>
+<div class="gallery"><figure class="phone"><a href="screens/phone-contact.jpg"><img src="screens/phone-contact.jpg" alt="Сейчас · до прокрутки"></a><figcaption>Сейчас · до прокрутки</figcaption></figure>
+<figure class="phone"><a href="screens/form390.jpg"><img src="screens/form390.jpg" alt="Прототип · кнопка на 445 px"></a><figcaption>Прототип · кнопка на 445 px</figcaption></figure>
+<figure class="wide"><a href="screens/desk-contact.jpg"><img src="screens/desk-contact.jpg" alt="Сейчас · высота 800 px"></a><figcaption>Сейчас · высота 800 px</figcaption></figure>
+<figure class="wide"><a href="screens/desk-sent.jpg"><img src="screens/desk-sent.jpg" alt="Ответ ниже кадра"></a><figcaption>Ответ ниже кадра</figcaption></figure>
+<figure class="phone"><a href="screens/phone-sent.jpg"><img src="screens/phone-sent.jpg" alt="Видимый ответ после прокрутки"></a><figcaption>Видимый ответ после прокрутки</figcaption></figure></div>
+</article>
+
+<article data-level="1" id="s7" class="entry">
+<div><span class="tag">07 / Финал и Instagram · P1</span>
+<h3>Оставить выбор в конце маршрута</h3>
+<p>Последняя сцена целиком отдана Instagram. Контакт остаётся в шапке, а рядом с голограммой есть только внешний переход. Название Socials обещает несколько каналов.</p>
+<p><strong>Решение.</strong> Сохранить сборку логотипа из частиц и вращение. Дать сцене название Connect. После сборки показать «Have a project in mind?» и Start a project. Ниже оставить @cyr3s_com ↗ и Back to work. На узком экране уменьшить высоту установки, чтобы команды не закрывали её.</p>
+<details><summary>Реализация и файлы</summary><p>Оставить внешнюю ссылку настоящим anchor, обозначить открытие вкладки. Разместить элементы с учётом safe-area-inset-bottom. Пункт Connect ведёт в финал, контакт открывает существующую форму без сброса ракурса.</p><code>index.html · src/style.css · src/Experience/SceneNavigation.js</code></details>
+<p class="accept"><strong>Проверка.</strong> С последней остановки можно написать студии, перейти в Instagram или вернуться к работе одним действием. В reduced motion все действия доступны сразу.</p>
+</div>
+<div class="gallery"><figure class="wide"><a href="screens/desk-social.jpg"><img src="screens/desk-social.jpg" alt="Финал маршрута"></a><figcaption>Финал маршрута</figcaption></figure></div>
+</article>
+
+<article data-level="2" id="s8" class="entry">
+<div><span class="tag">08 / Credits и доступность · P2</span>
+<h3>Сохранить путь назад и масштабирование</h3>
+<p>В Credits уже есть отдельные разделы и ссылки на материалы. В длинном списке нет оглавления. Из сайта страница открывается в новой вкладке, а Back to CYR3S ведёт на корень с интро. В основном index.html стоят maximum-scale=1 и user-scalable=no.</p>
+<p><strong>Решение.</strong> Добавить якоря Models, Effects, Fonts и Software, отдельно оставить материалы с неполными сведениями. Сохранить авторов и notices. Для возврата дать короткий путь к обзору без повторного пролёта. Разрешить увеличение страницы, оставить перехват жестов в пределах 3D.</p>
+<details><summary>Реализация и файлы</summary><p>В viewport оставить width=device-width, initial-scale=1. Проверить pinch-zoom, touch-action и переполнение на увеличенном тексте. В статическом режиме вернуть естественную прокрутку документа. Убрать бесконечный glitch с текста при фокусе, оставить короткий импульс при наведении и статическую обводку.</p><code>public/model-sources.html · index.html · src/style.css · src/UI/contact-panel.css</code></details>
+<p class="accept"><strong>Проверка.</strong> При 200% увеличении до формы и ссылок можно добраться с клавиатуры. Credits доступны из оболочки и формы. Ссылки на разделы открывают правильный заголовок.</p>
+</div>
+<div class="gallery"><figure class="phone"><a href="screens/admin-credits.jpg"><img src="screens/admin-credits.jpg" alt="Credits · 390 × 844"></a><figcaption>Credits · 390 × 844</figcaption></figure></div>
+</article>
+
+<article data-level="0" id="s9" class="entry noimg">
+<div><span class="tag">09 / Админка · публикация · P0</span>
+<h3>Связать редактор с тремя главами</h3>
+<p>У публичной сцены три локальных объекта в asteroid-projects.js. Сервер по умолчанию создаёт четыре других проекта. Админка меняет серверную коллекцию. Значок Published не гарантирует появления работы в сцене. Публичный GET /api/projects возвращает коллекцию без фильтра статуса, поэтому напрямую подставлять её в сцену опасно для черновиков.</p>
+<p><strong>Решение.</strong> До подключения честно пометить список «Каталог не подключён к сцене». Затем разделить каталог работ и три места на маршруте. В редакторе показать тип материала, постоянный slug, назначение 01–03 или «Вне маршрута», предпросмотр и явную команду публикации. Новый материал сохранять как черновик.</p>
+<details><summary>Реализация и файлы</summary><p>Использовать существующий asteroidNumber как необязательный номер 1–3. Запретить два опубликованных материала в одной позиции. В обоих публичных обработчиках выдавать только проверенные опубликованные поля. Админке оставить полный список. Существующие демонстрационные данные отправить на проверку перед подключением. Сохранить старые адреса и рабочий статический вариант при отказе API. Согласовать тесты на четыре записи каталога с тремя позициями сцены.</p><code>src/admin/admin.js · studio-panel-2026.html · src/services/api.js · server/src/index.js · server/src/services/storage.js · server/tests/api.test.js</code></details>
+<p class="accept"><strong>Проверка.</strong> Публикация меняет меню, голограмму и Explore одной главы. Создание записи в начале массива не меняет остальные остановки. Черновик отсутствует в выдаче и недоступен по прямой ссылке. Снятие с публикации убирает материал из резервной версии.</p>
+</div>
+
+</article>
+
+<article data-level="1" id="s10" class="entry">
+<div><span class="tag">10 / Админка · вход и заявки · P1</span>
+<h3>Дать менеджеру прочитать и обработать заявку с телефона</h3>
+<p>При входе по /studio-panel-2026/messages без сессии после тестовой авторизации открылся Studio Projects, в адресе остался /login. На 390 px область под таблицу — 302 px, сама таблица — 801 px, а поле поиска — 38 px. Edit у проекта начинается за экраном на x=540. Escape не закрыл детали заявки. Столбец Budget пуст для заявок из текущей формы.</p>
+<p><strong>Решение.</strong> Запоминать запрошенный раздел из списка допустимых маршрутов. После входа менять адрес и отображаемую вкладку одновременно. На телефоне заменить боковое меню компактной шапкой и сделать поиск во всю строку. Под ним фильтры и карточки с именем, компанией, статусом, временем и первыми двумя строками сообщения. Бюджет показывать при наличии в деталях.</p>
+<details><summary>Реализация и файлы</summary><p>В карточке использовать кнопку открытия. В деталях — dialog с фокусом и Escape. Основное действие Reply by email, рядом Archive с отменой, удаление в отдельном меню. Для поиска задержка 250 мс и отмена устаревшего запроса. Ошибку изменения статуса показывать рядом с действием. В Settings и при входе привести ошибки к языку интерфейса, различать неверный вход и истёкшую сессию.</p><code>src/admin/admin.js · src/admin/admin.css · src/admin/adminApi.js · studio-panel-2026.html</code></details>
+<p class="accept"><strong>Проверка.</strong> На 390 px доступны поиск, статус, Edit и открытие заявки без горизонтальной прокрутки. После закрытия фокус на исходной карточке. При ошибке архивирования карточка остаётся открытой. Прямой путь сохраняется после входа.</p>
+</div>
+<div class="gallery"><figure class="phone"><a href="screens/admin-leads.jpg"><img src="screens/admin-leads.jpg" alt="Заявки · тестовые данные"></a><figcaption>Заявки · тестовые данные</figcaption></figure>
+<figure class="phone"><a href="screens/admin-drawer.jpg"><img src="screens/admin-drawer.jpg" alt="Детали · тестовые данные"></a><figcaption>Детали · тестовые данные</figcaption></figure></div>
+</article>
+
+<article data-level="1" id="s11" class="entry noimg">
+<div><span class="tag">11 / Аналитика · P1</span>
+<h3>Считать путь к заявке за один период</h3>
+<p>Публичный клиент не вызывает /api/analytics/event. Сервис фильтрует события по времени, но берёт общее число заявок. При отсутствии pageview подставляет число всех событий. Для периодов 30 и 90 дней дневной ряд ограничен 14 днями. Уникальные IP не позволяют точно посчитать людей.</p>
+<p><strong>Решение.</strong> Основной показатель — доля сессий с подтверждённой заявкой. Вспомогательные — время до доступности контакта, доля открытий работы, доля заявок из формы, ошибки, пропуски интро. Разделить прямые обращения и путь через работу. Успех фиксировать после сохранения обращения. При отсутствии измерений выводить «Нет данных».</p>
+<details><summary>Реализация и файлы</summary><p>Ввести короткоживущий случайный sessionId, события pageview, contact_ready, intro_skip, project_open, contact_open, contact_error, contact_success. Передавать только тип, время, разрешённый slug и источник. Исключить текст, контакты и полные URL из аналитики. Расширить текущий обработчик, хранить идентификатор сессии вместо IP для подсчёта. Применять единый часовой пояс и диапазон к сессиям, заявкам и графикам.</p><code>src/main.js · src/UI/{ContactPanel,ExplorePanel}.js · server/src/index.js · server/src/services/analytics.js · src/admin/admin.js</code></details>
+<p class="accept"><strong>Проверка.</strong> Тест для 7 дней — 10 сессий, две заявки из одной сессии, одна заявка раньше периода. В отчёте 2 заявки и 10% сессий с заявкой. Повторный клик не увеличивает просмотры. Для нулевого знаменателя показывается прочерк.</p>
+</div>
+
+</article></section>
+<section id="colors">
+<div class="tag">Визуальная система</div><h2>Читаемость на движущемся фоне</h2>
+<p>Сохраняем нейтральный чёрный и голубой акцент. Монохромный вариант теряет связь со светящимся ядром. Близкие синие оттенки подходят для глубины сцены. Оранжевый контрастный акцент и триаду я бы исключил, чтобы сохранить одну главную кнопку. Тёплый цвет остаётся у ошибок.</p>
+<p>Под CONTACT US на кадре HOME без интерфейса я сравнил #D6EAFF с 988 пикселями фона в области x=1156…1231, y=56…68. Медиана <strong>1,80:1</strong>, диапазон 1,03–1,95. Цель для мелкого текста — 4,5:1. Затемнять верхнюю полосу по всей ширине. В рабочей версии под текстом держать постоянную тёмную основу или слой #030812 с непрозрачностью от 80% на всей высоте букв. Проверить и светлый участок при повороте.</p>
+<table><thead><tr><th>Роль</th><th>Передний план / фон</th><th>Контраст</th></tr></thead><tbody>
+<tr><td>Основной текст</td><td><code>#FAFAFA / #09090B</code></td><td>19,06:1</td></tr>
+<tr><td>Подсказка в поле</td><td><code>#A1A1AA / #27272A</code></td><td>5,81:1</td></tr>
+<tr><td>Тон поля и карточки без рамки, модель на сплошном фоне</td><td><code>#27272A / #18181B</code></td><td>1,19:1</td></tr>
+<tr><td>Новая граница поля относительно поля и карточки</td><td><code>#828B99 / #27272A или #18181B</code></td><td>4,33 / 5,15</td></tr>
+<tr><td>Главная кнопка, обычная</td><td><code>#09090B / #89D6FF</code></td><td>12,44:1</td></tr>
+<tr><td>Наведение и нажатие</td><td><code>#09090B / #B9E6FF или #62B9F5</code></td><td>14,99 / 9,26</td></tr>
+<tr><td>Ошибка и успех с текстом</td><td><code>#FFB6A2 или #8BD0FF / #18181B</code></td><td>10,52 / 10,60</td></tr>
+</tbody></table>
+<p>Рамки и маркеры проверять от 3:1. Для focus-visible дать обводку 2–3 px с тёмным зазором. Для ожидания сохранить читаемую подпись Sending… и заблокировать повторный клик. В активной главе оставить номер и заполненный ромб. Целевой размер интерактивных областей — от 44 × 44 px, текста полей — 16 px, подписей — 12–14 px. Контраст на полупрозрачной форме зависит от кадра. Таблица не подтверждает соответствие всего сайта WCAG.</p>
+</section>
+<section><div class="tag">Проверка гипотез</div><h2>Как принять изменения</h2>
+<p><strong>Тест с посетителями.</strong> Показать HOME пяти людям на пять секунд. Спросить, что делает студия. Затем попросить найти пример работы и обсудить похожий сайт без подсказок. Предварительная цель — минимум четверо из пяти справляются с обеими задачами. Отдельно проверить, кто обнаружил полёт. Это план теста, участники пока не привлекались.</p>
+<p><strong>Регрессия.</strong> Проверить ширины 320, 390, 768, 1280 и 1440, альбомный экран, клавиатуру телефона, масштаб 200%, мышь, Tab и Escape. Повторить с отключённым WebGL, медленной сетью, reduced motion и недоступным API. Сохранить правильное поведение Back и черновика. Проверить три остановки в обе стороны существующими валидаторами three-asteroids, journey-flight и hologram после обновления их ожиданий.</p>
+<p><strong>После выпуска.</strong> Сначала исправить измерения, затем сравнить текущий и новый вход на одинаковом трафике с разбиением по устройствам. Помимо подтверждённых заявок отследить время до доступности контакта, запуск полёта и ошибки. Не считать открытие формы заявкой и не обещать рост без данных.</p></section>
+<footer>
+<p><strong>Основание.</strong> Рабочая копия CYR3S на 14 декабря 2026. Изучены HTML, CSS, клиентская логика, API и расчёты админки. Снимки получены из локальной production-сборки в Chromium с программным WebGL. Использованы резервные шрифты без внешней сети. Проверены 1280×800 и эмуляция 390×844, отдельные состояния 320×568. Для навигации и форм включено уменьшение движения. На компьютере начат обычный пролёт и проверен выход по Escape. Ошибка WebGL воспроизведена принудительно. API формы и админки имитирован на тестовых данных.</p>
+<p>Сумма encodedBodySize для 11 GLB в первом просмотре HOME составила 20 138 316 байт на компьютере и 19 010 732 байта на телефоне. МБ здесь десятичные. Сеть, JS, текстуры вне GLB и другие ресурсы в эти суммы не входят. Это измерение объёма моделей. Скорость реального телефона, доставка сообщений, коммерческие показатели и права на материалы не проверялись.</p>
+<div class="line"><a href="#top">↑ В начало</a><a class="cta" href="prototype.html">Открыть прототип →</a></div>
+</footer></main>
+<script>
+const filters=document.querySelectorAll('button[data-p]')
+function filter(p){
+ for(const b of filters)b.setAttribute('aria-pressed',String(b.dataset.p===p))
+ for(const el of document.querySelectorAll('[data-level]'))el.hidden=p!=='all'&&el.dataset.level!==p
+}
+for(const b of filters)b.onclick=()=>filter(b.dataset.p)
+document.querySelectorAll('.plan a').forEach(a=>a.onclick=()=>filter('all'))
+const tech=document.getElementById('tech')
+tech.onclick=()=>{
+ const open=tech.getAttribute('aria-pressed')!=='true'
+ document.querySelectorAll('details').forEach(d=>d.open=open)
+ tech.setAttribute('aria-pressed',String(open))
+ tech.textContent=open?'Свернуть реализацию':'Показать реализацию'
+}
+</script>
+</html>

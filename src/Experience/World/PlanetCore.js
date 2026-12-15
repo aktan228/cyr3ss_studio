@@ -6,6 +6,7 @@ import { Config } from '../Config.js'
 import { applyRockSurface } from './RockSurface.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignBurstExits } from './FractureMotion.js'
 import { createFloatingGlyph, createHomeHologram } from './HomeSign.js'
+import { createRift } from './RiftSurface.js'
 import PlanetBurst from './PlanetBurst.js'
 import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
 import { createPlanetChips } from './PlanetChips.js'
@@ -30,7 +31,8 @@ export default class PlanetCore {
     this.group.add(this.burst.group)
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
-    this.interiorHeat = { value: 0.31 }
+    this.interiorHeat = { value: 0 }
+    this.shardVeins = { value: 0 }
     this.remainderOpacity = { value: 1 }
     this.fractureProgress = 0
     new GLTFLoader(this.experience.loadingManager).load('/models/planet-runtime.glb', gltf => {
@@ -126,12 +128,12 @@ export default class PlanetCore {
     const source = this.body.material
     const crust = source.clone()
     // Share the baked exterior while keeping the original fragment emission.
-    crust.onBeforeCompile = this.crustCompile
-    crust.customProgramCacheKey = this.crustProgramKey
+    crust.onBeforeCompile = this.homeCrustCompile
+    crust.customProgramCacheKey = source.customProgramCacheKey
     applyFractureMotion(crust, this.fractureUniforms)
     const interior = new THREE.MeshStandardMaterial({ color: 0xaaa69f, roughness: 0.96, metalness: 0.05, emissive: 0x000000 })
     interior.userData.revealEmission = 0
-    applyRockSurface(interior, { glow: true, heat: this.interiorHeat })
+    applyRockSurface(interior, { glow: true, heat: this.interiorHeat, veins: this.shardVeins })
     applyFractureMotion(interior, this.fractureUniforms)
     const remainder = source.clone()
     remainder.onBeforeCompile = shader => {
@@ -174,6 +176,9 @@ export default class PlanetCore {
     this.model.add(this.fractureAsset)
     this.chips = createPlanetChips(this.body, this.experience.camera.homeQuaternion,
       this.framingRadius, this.experience.sizes.width < 768)
+    this.rift = createRift(this.body, this.experience.camera.homeQuaternion, this.experience.canvas)
+    this.rift.bindFragments([crust, interior, remainder])
+    this.body.material.visible = false
     this.shardCenters = []
     this.shardAxes = []
     this.shardFrames = []
@@ -268,7 +273,8 @@ export default class PlanetCore {
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
     this.fissureUniforms.uFissureWeb.value = smooth(p, 0.045, 0.37) * cooling
     this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
-    this.interiorHeat.value = 0.31 + heat * 0.96 + 0.69 * smooth(p, 0.69, 0.9)
+    this.interiorHeat.value = .24 * smooth(p, .14, .42) * (1 - smooth(p, .52, .81))
+    this.shardVeins.value = smooth(p, .64, .90)
     this.remainderOpacity.value = 1 - smooth(p, 0.44, 0.54)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
@@ -281,8 +287,8 @@ export default class PlanetCore {
       this.chips.mesh.quaternion.copy(this.body.quaternion)
     }
     if (!this.fracturesReady) return
-    this.body.visible = this.fractureProgress === 0
-    this.fractureAsset.visible = !this.body.visible
+    this.fractureAsset.visible = this.rift.setProgress(p)
+    this.body.visible = p < .82
     this.remainderMesh.visible = this.remainderOpacity.value > 0
     const signOpacity = THREE.MathUtils.smoothstep(this.fractureProgress, 0.75, 0.88)
     for (const sign of this.shardSigns) {
@@ -311,8 +317,9 @@ export default class PlanetCore {
     const { camera, contactPanel, explorePanel } = this.experience
     const hoverCamera = camera.isDragging || contactPanel?.isOpen || explorePanel?.isOpen ? null : camera.instance
     this.homeHologram?.update(dt, hoverCamera, this.body)
-    if (this.fractureProgress === 0) {
-      this.body.rotation.y = (this.body.rotation.y + dt * 0.006) % (Math.PI * 2)
+    if (this.fractureProgress === 0 && !contactPanel?.isOpen && !explorePanel?.isOpen) {
+      this.rift?.update(dt, hoverCamera)
+      this.body.rotation.y = (this.body.rotation.y + dt * 0.002) % (Math.PI * 2)
       this.fractureAsset?.quaternion.copy(this.body.quaternion)
     }
     if (this.fractureAsset?.visible) this.fractureUniforms.uIdleTime.value += dt
@@ -336,6 +343,7 @@ export default class PlanetCore {
 
   destroy() {
     this.destroyed = true
+    this.rift?.dispose()
     this.homeHologram.dispose()
     this.burst.dispose()
     this.disposeModel()

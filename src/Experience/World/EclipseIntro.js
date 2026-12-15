@@ -29,7 +29,7 @@ export default class EclipseIntro {
     const halfFov = THREE.MathUtils.degToRad(Config.camera.fov / 2)
     const desktop = this.experience.sizes.width >= 1024
     camera.distance = Math.max(desktop ? 5.75 : 5.5,
-      this.planet.framingRadius / (Math.tan(halfFov)*Math.min(1,camera.instance.aspect)*(desktop ? 0.47 : 0.62)))
+      this.planet.framingRadius / (Math.tan(halfFov)*Math.min(1,camera.instance.aspect)*(desktop ? 0.635 : 0.71)))
     camera.targetDistance = camera.distance
     if (this.active) this.apply(this.elapsed)
     else camera.updateCameraTransform()

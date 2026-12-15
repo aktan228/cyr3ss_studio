@@ -57,7 +57,7 @@ export function applyPlanetFissure(material, uniforms) {
             float crack = max(bakedCrack.r, max(bakedCrack.g, bakedCrack.b));
             outgoingLight += vec3(0.055, 0.27, 0.9) * crack * spread * uFissureWeb;
           #endif
-          outgoingLight += vec3(0.13, 0.40, 1.0) * lip * uFissureHeat * 0.84;
+          outgoingLight += vec3(.43,.81,1.2) * lip * uFissureHeat * .54;
         }
         #include <opaque_fragment>
       `)

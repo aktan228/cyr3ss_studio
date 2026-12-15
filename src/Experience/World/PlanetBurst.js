@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { fissureField, WAVE_ANGLE, WAVE_HEIGHT } from './PlanetFissure.js'
+import { WAVE_ANGLE, WAVE_HEIGHT } from './PlanetFissure.js'
 
 const smooth = THREE.MathUtils.smootherstep
 const waveX = Math.cos(WAVE_ANGLE)
@@ -29,15 +29,10 @@ const flashFragment = `
   uniform float uFlash, uImpact;
   varying vec2 vField;
   void main() {
-    vec2 p = vField - vec2(0.0, ${2 * WAVE_HEIGHT / wavePlaneSize});
-    vec2 along = vec2(dot(p, vec2(${waveX}, ${waveY})), dot(p, vec2(${-waveY}, ${waveX})));
-    vec2 beam = along * vec2(3.8, 27.0);
-    vec2 haze = along * vec2(3.2, 9.5);
-    float core = exp(-dot(beam, beam));
-    float halo = exp(-dot(haze, haze));
-    float rim = exp(-abs(length(vField) - 0.154) * 82.0);
-    vec3 light = vec3(0.13, 0.36, 1.0) * (core * 0.26 + halo * 0.18 + rim * 0.09) * uFlash;
-    light += vec3(0.40, 0.75, 1.0) * (core * 1.28 + halo * 0.25) * uImpact;
+    float angle = atan(vField.y, vField.x + .00001);
+    float rays = pow(.5 + .5 * cos(angle * 9. + sin(angle * 5.)), 4.);
+    float radial = exp(-dot(vField,vField) * 32.);
+    vec3 light = vec3(.52,.81,1.) * radial * (.16 + .12 * rays) * (uFlash + .08 * uImpact);
     gl_FragColor = vec4(light, 1.0);
   }
 `
@@ -50,12 +45,12 @@ const pressureFragment = `
     float span = abs(vField.x) / mix(0.31, 0.79, uExpansion);
     float along = exp(-span * span * 2.2) * (1.0 - smoothstep(0.58, 1.0, abs(vField.x)));
     float width = mix(0.17, 0.30, uExpansion);
-    float turbulence = 0.66 + 0.22 * sin(vField.x * 78.0 + stream * 44.0) * cos(stream * 127.0);
+
     float front = exp(-abs(stream) * 19.0);
     float wake = exp(-abs(stream) / width) * (1.0 - smoothstep(0.46, 0.85, abs(stream)));
     vec3 light = vec3(0.50, 0.77, 1.0) * front * 0.62;
     light += vec3(0.065, 0.27, 0.84) * wake * 0.49;
-    gl_FragColor = vec4(light * along * turbulence * uShock, 1.0);
+    gl_FragColor = vec4(light * along * uShock * .09, 1.0);
   }
 `
 
@@ -120,26 +115,16 @@ export default class PlanetBurst {
     this.group.add(this.billboard)
 
     this.core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.91, mobile ? 24 : 40, mobile ? 16 : 28), new THREE.ShaderMaterial({
-      uniforms: { uHeat: { value: 0 }, uRadius: { value: radius } },
+      uniforms: { uHeat: { value: 0 } },
       vertexShader: `
-        uniform float uRadius;
-        varying vec3 vCore;
         void main() {
-          vCore = position / uRadius;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
         uniform float uHeat;
-        varying vec3 vCore;
-        ${fissureField}
         void main() {
-          float d = fissureDistance(vCore.xy);
-          float narrow = exp(-d * d * 115.0);
-          float falloff = exp(-d * d * 19.0 - vCore.x * vCore.x * 0.65);
-          float turbulence = 0.78 + 0.22 * sin(vCore.x * 37.0 + sin(vCore.z * 32.0)) * cos(vCore.y * 48.0);
-          float glow = (0.21 * falloff + 0.88 * narrow) * uHeat * turbulence;
-          gl_FragColor = vec4(mix(vec3(0.07, 0.29, 0.92), vec3(0.77, 0.91, 1.0), clamp(glow, 0.0, 1.0)), clamp(glow, 0.0, 1.0));
+          gl_FragColor = vec4(.45, .8, 1., uHeat);
         }
       `,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -166,6 +151,7 @@ export default class PlanetBurst {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(directions, 3))
     geometry.setAttribute('aDebris', new THREE.BufferAttribute(properties, 4))
+    geometry.setDrawRange(0, Math.round(count * 2 / 3))
     this.points = new THREE.Points(geometry, new THREE.ShaderMaterial({
       uniforms: { uProgress: { value: 0 }, uRadius: { value: radius }, uPixelRatio: { value: 1 } },
       vertexShader: debrisVertex, fragmentShader: debrisFragment,
@@ -224,7 +210,8 @@ export default class PlanetBurst {
     this.group.visible = !skip && (this.wave.visible || this.core.visible || this.pressure.visible || this.points.visible)
     if (!this.group.visible) return
     this.wave.material.uniforms.uFlash.value = pose.flash
-    this.core.material.uniforms.uHeat.value = pose.fragmentGlow * 1.35
+    this.core.material.uniforms.uHeat.value = pose.fragmentGlow * .14
+    this.core.scale.setScalar((1.09 - .61 * smooth(progress, .26, .53)) * (1 - smooth(progress, .55, .82)))
     this.pressure.material.uniforms.uShock.value = pose.shock
     this.pressure.material.uniforms.uExpansion.value = pose.expansion
     this.points.material.uniforms.uProgress.value = pose.debris
@@ -235,7 +222,7 @@ export default class PlanetBurst {
       const age = THREE.MathUtils.clamp((pose.debris - rock.delay) / 0.87, 0, 1)
       const along = rock.start + Math.sign(rock.start) * rock.speed * age
       const spread = rock.spread * (0.19 + age * 0.86)
-      const size = rock.size * smooth(age, 0.0, 0.10) * (1 - smooth(age, 0.57, 1))
+      const size = rock.size * 0.5 * smooth(age, 0.0, 0.10) * (1 - smooth(age, 0.57, 1))
       rockPose.position.set(waveX * along - waveY * spread, waveY * along + waveX * spread + WAVE_HEIGHT,
         rock.depth * ((rock.foreground ? 1 : 0.89) + age * 1.7)).multiplyScalar(this.radius)
       rockPose.rotation.set(rock.turn + age * 3, rock.turn * 1.7 - age * 5, rock.start + age * 4)
