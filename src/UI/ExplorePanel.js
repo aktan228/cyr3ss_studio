@@ -40,13 +40,21 @@ export default class ExplorePanel {
     this.description = this.root.querySelector('.explore-description')
     this.fluidHost = this.root.querySelector('.explore-fluid')
     this.preference = matchMedia('(prefers-reduced-motion: reduce)')
+    this.prewarmed = false
+    this.prewarmHandle = null
+    this.prewarmViaIdle = false
+    this.fluidModulePromise = null
+    this.fluidController = null
+    this.fluidMountRaf = 0
     this.events = new AbortController()
     const options = { signal: this.events.signal }
     this.preference.addEventListener('change', () => {
-      if (this.preference.matches) this.stopFluid()
+      if (this.preference.matches) this.stopFluid(true)
       else if (this.isOpen && !this.closing) this.startFluid()
     }, options)
     const { canvas, asteroidHologram } = experience
+    asteroidHologram.explore.addEventListener('pointerenter', () => this.prewarm(), { passive: true, signal: this.events.signal })
+    asteroidHologram.explore.addEventListener('focus', () => this.prewarm(), { passive: true, signal: this.events.signal })
     canvas.addEventListener('pointerdown', event => {
       this.tap = null
       if (event.isPrimary && event.button === 0 && asteroidHologram.hits(event.clientX, event.clientY)) {
@@ -92,6 +100,20 @@ export default class ExplorePanel {
   get isOpen() { return this.root.open }
 
   update() {
+    if (this.experience.ready && !this.prewarmed && this.prewarmHandle === null
+      && this.experience.navigation.progress >= 0.45 && !document.hidden) {
+      const run = () => {
+        this.prewarmHandle = null
+        this.prewarm()
+      }
+      if (typeof window.requestIdleCallback === 'function') {
+        this.prewarmViaIdle = true
+        this.prewarmHandle = window.requestIdleCallback(run, { timeout: 600 })
+      } else {
+        this.prewarmViaIdle = false
+        this.prewarmHandle = setTimeout(run, 200)
+      }
+    }
     if (this.isOpen || this.requested < 0 || !this.experience.ready || document.hidden
       || this.experience.contactPanel?.isOpen) return
 
@@ -143,8 +165,21 @@ export default class ExplorePanel {
     this.root.showModal()
     document.body.dataset.exploreOpen = ''
     this.root.scrollTop = 0
+    if (!this.preference.matches) {
+      this.animation?.cancel()
+      this.animation = this.root.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      )
+    }
     this.startFluid()
-    if (!this.preference.matches) this.animation = this.root.animate([{ opacity: 0 }, { opacity: 1 }], 380)
+  }
+
+  prewarm() {
+    if (this.prewarmed || this.preference.matches || !matchMedia('(any-hover: hover)').matches) return
+    this.prewarmed = true
+    this.experience.postProcessing?.warmExploreWater()
+    this.fluidModulePromise ??= import('./ExploreFluidMount.tsx').catch(() => null)
   }
 
   async startFluid() {
@@ -152,20 +187,39 @@ export default class ExplorePanel {
     const token = Symbol()
     this.fluidToken = token
     this.disposeWater = this.experience.postProcessing?.startExploreWater(this.root)
+    if (this.animation) {
+      await this.animation.finished.catch(() => {})
+      if (this.fluidToken !== token) return
+    }
+    if (this.fluidController) {
+      this.fluidController.refresh()
+      return
+    }
     try {
-      const { mountExploreFluid } = await import('./ExploreFluidMount.tsx')
-      if (this.fluidToken === token) this.disposeFluid = mountExploreFluid(this.fluidHost, this.description)
+      this.fluidModulePromise ??= import('./ExploreFluidMount.tsx')
+      const mod = await this.fluidModulePromise
+      if (!mod || this.fluidToken !== token) return
+      const { mountExploreFluid } = mod
+      this.fluidController = mountExploreFluid(this.fluidHost, this.description)
     } catch (error) {
       console.warn('Explore liquid text unavailable:', error)
     }
   }
 
-  stopFluid() {
+  stopFluid(destroy = false) {
+    if (this.fluidMountRaf) {
+      cancelAnimationFrame(this.fluidMountRaf)
+      this.fluidMountRaf = 0
+    }
     this.fluidToken = null
-    this.disposeFluid?.()
-    this.disposeFluid = null
-    this.disposeWater?.()
+    this.disposeWater?.(destroy)
     this.disposeWater = null
+    if (destroy) {
+      this.fluidController?.unmount()
+      this.fluidController = null
+    } else {
+      this.fluidController?.clear()
+    }
   }
 
   close() {
@@ -185,18 +239,23 @@ export default class ExplorePanel {
   async hide() {
     if (this.closing || !this.isOpen) return
     this.closing = true
+    this.stopFluid(this.preference.matches)
+    delete document.body.dataset.exploreOpen
     const opacity = getComputedStyle(this.root).opacity
     this.animation?.cancel()
     if (!this.preference.matches) {
-      this.animation = this.root.animate([{ opacity }, { opacity: 0 }], { duration: 240, fill: 'forwards' })
+      this.animation = this.root.animate(
+        [{ opacity }, { opacity: 0 }],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+      )
       await this.animation.finished.catch(() => {})
     }
-    this.finishClose()
+    this.finishClose(this.preference.matches)
   }
 
-  finishClose() {
+  finishClose(immediate = false) {
     if (!this.isOpen) return
-    this.stopFluid()
+    this.stopFluid(immediate)
     delete document.body.dataset.exploreOpen
     this.root.close()
     this.animation?.cancel()
@@ -206,9 +265,15 @@ export default class ExplorePanel {
   }
 
   destroy() {
+    if (this.prewarmHandle !== null) {
+      if (this.prewarmViaIdle && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(this.prewarmHandle)
+      else clearTimeout(this.prewarmHandle)
+      this.prewarmHandle = null
+    }
     this.events.abort()
     this.experience.time.off('tick.explore')
-    this.finishClose()
+    this.finishClose(true)
+    this.stopFluid(true)
     this.root.remove()
   }
 }

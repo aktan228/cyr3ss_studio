@@ -7,44 +7,39 @@ globalThis.window=new Events();globalThis.document={hidden:false,querySelector:(
 const preference={matches:false};globalThis.matchMedia=()=>preference
 function fixture(){
  const camera=new THREE.PerspectiveCamera(45,1.6,.1,600);camera.position.z=5;camera.updateMatrixWorld()
- const e={canvas:new Events(),scene:new THREE.Scene(),sizes:{width:1280,height:800},time:{delta:16},ready:true,navigation:{route:{},progress:.90,transitioning:true},camera:{instance:camera},renderer:{instance:{extensions:{has:()=>false}}}}
+ const e={canvas:new Events(),scene:new THREE.Scene(),sizes:{width:1280,height:800},time:{delta:16},ready:true,navigation:{route:{},progress:.65,transitioning:true},camera:{instance:camera},renderer:{instance:{extensions:{has:()=>false}}}}
  const h=new Hologram(e);h.setTarget(new THREE.Vector3(),new THREE.Vector3(0,0,1),new THREE.Vector3(0,1,0));return {e,h}
 }
-const early=fixture();early.e.navigation.progress=.88;early.h.update();assert(!early.h.particles.visible&&!early.h.energy.group.visible,'ball stays hidden before perpendicular alignment');early.h.destroy()
-const {e,h}=fixture();h.update()
-assert(h.energy.group.visible&&h.particles.visible,'brief incoming energy is visible')
-assert.equal(h.uniforms.uMorph.value,0);assert.equal(h.installation.shell.visible,false)
-for(let i=0;i<60;i++)h.update()
-assert.equal(h.assembly,0,'far approach can hold the charge')
-assert(h.group.quaternion.angleTo(h.baseQuaternion)<1e-10,'installation already upright before construction')
-e.navigation.progress=.92
-let sawBuild=false,sawMorph=false
-for(let i=0;i<35;i++) {
- h.update();sawBuild ||= h.installation.shell.visible&&h.assembly<.8
- sawMorph ||= h.uniforms.uMorph.value>.2&&h.uniforms.uMorph.value<.8
- assert(h.group.quaternion.angleTo(h.baseQuaternion)<1e-10,'no installation turn during construction')
- assert(h.model.quaternion.angleTo(new THREE.Quaternion())<1e-10,'statue does not stand itself up')
-}
-assert(sawBuild&&sawMorph);assert.equal(h.reveal,1,'energy becomes the icon within .56 seconds while camera still approaches')
-assert(h.assembly<1,'container retains its own slower construction animation')
-for(let i=0;i<35;i++)h.update();assert.equal(h.assembly,1)
-assert.equal(h.energy.group.visible,false);assert.equal(h.isInteractive(),false)
-e.navigation.progress=1;e.navigation.transitioning=false;h.update();assert(h.isInteractive())
+const prewarm=fixture();prewarm.h.update();assert.equal(prewarm.h.group.visible,false,'hologram stays hidden while scheduling idle prewarm');assert.notEqual(prewarm.h.prewarmHandle,null,'idle prewarm scheduled at Asteroid 2/3');prewarm.h.destroy()
+const {e,h}=fixture();e.navigation.progress=.80;h.update();assert.equal(h.group.visible,false,'zero draw calls at Asteroid 3 before departure')
+e.navigation.progress=.85
+for(let i=0;i<25;i++)h.update()
+assert(h.group.visible&&h.particles.visible,'pre-formed icon materializes smoothly during early approach')
+assert.equal(h.energy,undefined,'blinding EnergyOrb is removed')
+assert.equal(h.uniforms.uMorph.value,1,'icon stays pre-formed without a compressed ball stage')
+assert(h.reveal>0,'scan-in reveal is active during approach')
+e.navigation.progress=.93
+for(let i=0;i<30;i++)h.update()
+assert.equal(h.reveal,1,'hologram is 100% resolved before the crown pass')
+assert.equal(h.assembly,1,'installation finishes assembly before arrival')
+assert.equal(h.isInteractive(),false)
+e.navigation.progress=1;e.navigation.transitioning=false;h.update();assert(h.isInteractive(),'interactive immediately on arrival')
+let computeSteps=0
+h.gpu={compute(){computeSteps++},getCurrentRenderTarget(){return{texture:h.zeroTexture}},dispose(){}}
+h.physics=Object.fromEntries(['uReset','uActive','uDt'].map(k=>[k,{value:0}]))
+for(const k of ['uAxis','uVelocity','uPointer','uPointerFrom'])h.physics[k]={value:new THREE.Vector3()}
+h.update();assert.equal(computeSteps,0,'GPU compute sleeps while idle without pointer movement')
+h.pointerInside=true;h.pointer.set(0,0);h.update()
+assert(computeSteps>0,'GPU compute wakes on pointer hover over icon')
+const wokenSteps=computeSteps
+preference.matches=true;h.update();const reducedSteps=computeSteps;h.update()
+assert.equal(computeSteps,reducedSteps,'GPU compute stops under reduced motion')
+preference.matches=false;e.navigation.progress=.80;e.navigation.transitioning=true
+for(let i=0;i<40;i++)h.update()
+assert.equal(h.group.visible,false,'reverse scroll cleanly hides hologram')
 const time=h.clock;document.hidden=true;h.update();assert.equal(h.clock,time);document.hidden=false
-e.navigation.progress=.90;e.navigation.transitioning=true
-for(let i=0;i<70;i++)h.update()
-assert.equal(h.assembly,0);assert(h.energy.group.visible)
-let freed=0;for(const r of [h.energy.geometry,h.energy.material,h.energy.texture,h.energy.glowMaterial])r.addEventListener('dispose',()=>freed++)
-h.destroy();assert.equal(freed,4);assert.equal(e.scene.children.length,0)
-const reduced=fixture();preference.matches=true;reduced.e.navigation.progress=.92;reduced.h.update();assert.equal(reduced.h.clock,0);assert.equal(reduced.h.assembly,1);assert(!reduced.h.energy.group.visible);reduced.h.destroy();preference.matches=false
-// Real chapter damping: the ball resolves before the crown pass, without waiting for arrival.
-const timed=fixture();let extinguished=null
-for(let frame=0;frame<180;frame++){
- const t=frame*.016;timed.e.navigation.progress=.8+.2*(1-Math.exp(-2.5*t));timed.h.update()
- if(timed.h.reveal===1&&extinguished===null)extinguished=t
-}
-assert(extinguished<.95,'short energy stage completes before crown at roughly .92 s')
-timed.h.destroy()
+assert(wokenSteps>0);h.destroy();assert.equal(e.scene.children.length,0)
+const reduced=fixture();preference.matches=true;reduced.e.navigation.progress=.92;reduced.h.update();assert.equal(reduced.h.clock,0);assert.equal(reduced.h.assembly,1);assert.equal(reduced.h.reveal,1);reduced.h.destroy();preference.matches=false
 for(const aspect of [1.6,390/844,844/390])for(const rolled of [false,true]){
  const camera={instance:new THREE.PerspectiveCamera(45,aspect,.1,600),focus:new THREE.Vector3(),distance:8.5}
  camera.instance.position.set(0,0,8.5);if(rolled){camera.instance.position.applyEuler(new THREE.Euler(.4,1.2,.2));camera.instance.up.set(.2,1,.3).normalize()}

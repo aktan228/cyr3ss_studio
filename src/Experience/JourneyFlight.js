@@ -49,7 +49,7 @@ export default class JourneyFlight {
     // banking before alignment, preserving the perpendicular crown descent.
     const end = index === 4 ? 0.48 : 1
     const u = THREE.MathUtils.clamp(raw / end, 0, 1)
-    const arcStrength = index === 2 || index === 3 ? 0.15 : 1
+    const arcStrength = index >= 1 && index <= 3 ? 0.15 : 1
     const envelope = reduced || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2 * arcStrength
     const wave = Math.sin(Math.PI * 2 * u)
     const sign = index % 2 ? 1 : -1

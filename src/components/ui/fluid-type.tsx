@@ -23,6 +23,8 @@ type Props = {
   className?: string;
   /** Draw over the existing HTML text, following its natural line wrapping. */
   textElement?: HTMLParagraphElement;
+  /** Re-layout / wake or clear the persistent WebGL2 surface. */
+  refreshKey?: number;
 };
 
 const VERT = `#version 300 es
@@ -235,9 +237,11 @@ const hex = (h: string) => {
  * catches a highlight. It shows in full only inside the letters, so it reveals the word where it passes, then thins
  * out and leaves the outline again.
  */
-export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#ff8a1f"], spill = 0.16, linger = 1, swirl = 1, aberration = 50, mark, outline = "rgba(255,255,255,0.2)", className = "", textElement }: Props) {
+export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#ff8a1f"], spill = 0.16, linger = 1, swirl = 1, aberration = 50, mark, outline = "rgba(255,255,255,0.2)", className = "", textElement, refreshKey }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const refreshRef = useRef<(() => void) | null>(null);
+  const clearRef = useRef<(() => void) | null>(null);
   const settings = useRef({ colors, spill, linger, swirl, aberration, outline });
   useEffect(() => {
     settings.current = { colors, spill, linger, swirl, aberration, outline };
@@ -258,32 +262,45 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     const words = text.split("\n");
     const logo = markKey ? (JSON.parse(markKey) as NonNullable<Props["mark"]>) : null;
 
-    const compile = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn("FluidType shader:", gl.getShaderInfoLog(s));
-      return s;
-    };
-    const vs = compile(gl.VERTEX_SHADER, VERT);
+    type ProgramKey = "copy" | "blur" | "paint" | "display";
+    type ProgramEntry = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
+    const parallel = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+    const vs = gl.createShader(gl.VERTEX_SHADER)!;
+    gl.shaderSource(vs, VERT);
+    gl.compileShader(vs);
     const shaders: WebGLShader[] = [vs];
-    const program = (src: string) => {
-      const fs = compile(gl.FRAGMENT_SHADER, src);
+    const startProgram = (src: string): ProgramEntry => {
+      const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+      gl.shaderSource(fs, src);
+      gl.compileShader(fs);
       shaders.push(fs);
       const p = gl.createProgram()!;
       gl.attachShader(p, vs);
       gl.attachShader(p, fs);
       gl.bindAttribLocation(p, 0, "aPos");
       gl.linkProgram(p);
-      const uniforms: Record<string, WebGLUniformLocation | null> = {};
-      const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-      for (let i = 0; i < n; i++) {
-        const name = gl.getActiveUniform(p, i)!.name;
-        uniforms[name] = gl.getUniformLocation(p, name);
-      }
-      return { p, u: uniforms };
+      return { p, u: {} };
     };
-    const P = { copy: program(COPY), blur: program(BLUR), paint: program(PAINT), display: program(DISPLAY) };
+    const finalizeProgram = (entry: ProgramEntry) => {
+      if (!gl.getProgramParameter(entry.p, gl.LINK_STATUS)) {
+        console.warn("FluidType program:", gl.getProgramInfoLog(entry.p));
+        return;
+      }
+      const n = gl.getProgramParameter(entry.p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) {
+        const name = gl.getActiveUniform(entry.p, i)!.name;
+        entry.u[name] = gl.getUniformLocation(entry.p, name);
+      }
+    };
+    const P: Partial<Record<ProgramKey, ProgramEntry>> = {};
+    let programsReady = false;
+    let compileRaf = 0;
+    const programSources: [ProgramKey, string][] = [
+      ["copy", COPY],
+      ["blur", BLUR],
+      ["paint", PAINT],
+      ["display", DISPLAY],
+    ];
 
     // One triangle that covers the screen.
     const vao = gl.createVertexArray();
@@ -448,6 +465,16 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     const to = [0, 0, 0, 0];
     const vel = [0, 0];
 
+    const clearTargets = () => {
+      for (const t of [curr, prevT, low, lowTmp]) {
+        if (!t) continue;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+        gl.viewport(0, 0, t.w, t.h);
+        gl.clearColor(0.5, 0.5, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+    };
+
     const layout = () => {
       W = box.clientWidth;
       H = box.clientHeight;
@@ -455,29 +482,36 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
       el.width = Math.max(1, Math.round(W * dpr));
       el.height = Math.max(1, Math.round(H * dpr));
       if (!still) {
-        freeTargets();
         const pw = Math.max(16, Math.round(W / 4));
         const ph = Math.max(16, Math.round(H / 4));
         const lw = Math.max(8, Math.round(W / 8));
         const lh = Math.max(8, Math.round(H / 8));
-        curr = target(pw, ph);
-        prevT = target(pw, ph);
-        low = target(lw, lh);
-        lowTmp = target(lw, lh);
+        if (curr && prevT && low && lowTmp && curr.w === pw && curr.h === ph && low.w === lw && low.h === lh) {
+          clearTargets();
+        } else {
+          freeTargets();
+          curr = target(pw, ph);
+          prevT = target(pw, ph);
+          low = target(lw, lh);
+          lowTmp = target(lw, lh);
+        }
         vel[0] = vel[1] = 0;
         fresh = true;
       }
-      document.fonts.ready.then(() => {
-        if (disposed) return;
-        paintMask();
-        wake(true);
-      });
+      if (document.fonts.status !== "loaded") {
+        document.fonts.ready.then(() => {
+          if (disposed) return;
+          paintMask();
+          wake(true);
+        });
+      }
       paintMask();
     };
 
     // One step of the paint, ported from the ScreenPaint pass: the brush grows with speed, the trail fades faster once
     // the pointer rests, and a blurred copy steers the next step.
     const step = (dt: number) => {
+      if (!programsReady || !P.copy || !P.blur || !P.paint || !P.display) return;
       if (!curr || !prevT || !low || !lowTmp) return;
       const { linger, swirl } = settings.current;
       const f = dt * 60;
@@ -553,6 +587,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     };
 
     const show = () => {
+      if (!programsReady || !P.display) return;
       const { spill, outline, colors, aberration } = settings.current;
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -682,8 +717,64 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     if (textElement) ro.observe(textElement);
     layout();
 
+    if (parallel) {
+      for (const [key, src] of programSources) P[key] = startProgram(src);
+      const pollCompile = () => {
+        if (disposed) return;
+        const done = programSources.every(([key]) => {
+          const entry = P[key];
+          return entry && gl.getProgramParameter(entry.p, parallel.COMPLETION_STATUS_KHR);
+        });
+        if (!done) {
+          compileRaf = requestAnimationFrame(pollCompile);
+          return;
+        }
+        for (const [key] of programSources) finalizeProgram(P[key]!);
+        programsReady = true;
+        wake(true);
+      };
+      compileRaf = requestAnimationFrame(pollCompile);
+    } else {
+      let stepIndex = 0;
+      const compileNext = () => {
+        if (disposed) return;
+        const [key, src] = programSources[stepIndex++];
+        const entry = startProgram(src);
+        finalizeProgram(entry);
+        P[key] = entry;
+        if (stepIndex < programSources.length) {
+          compileRaf = requestAnimationFrame(compileNext);
+          return;
+        }
+        programsReady = true;
+        wake(true);
+      };
+      compileRaf = requestAnimationFrame(compileNext);
+    }
+
+    refreshRef.current = () => {
+      if (disposed) return;
+      layout();
+      wake(true);
+    };
+    clearRef.current = () => {
+      if (disposed) return;
+      pointing = false;
+      seen = false;
+      busyUntil = 0;
+      cancelAnimationFrame(raf);
+      running = false;
+      if (!still && curr && prevT) {
+        clearTargets();
+        if (programsReady) show();
+      }
+    };
+
     return () => {
       disposed = true;
+      refreshRef.current = null;
+      clearRef.current = null;
+      cancelAnimationFrame(compileRaf);
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       io.disconnect();
@@ -695,11 +786,17 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
       gl.deleteTexture(mask);
       gl.deleteBuffer(vbo);
       gl.deleteVertexArray(vao);
-      Object.values(P).forEach((p) => gl.deleteProgram(p.p));
+      Object.values(P).forEach((p) => { if (p) gl.deleteProgram(p.p); });
       shaders.forEach((s) => gl.deleteShader(s));
       if (textElement) gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
   }, [text, markKey, textElement]);
+
+  useEffect(() => {
+    if (refreshKey === undefined) return;
+    if (refreshKey < 0) clearRef.current?.();
+    else refreshRef.current?.();
+  }, [refreshKey]);
 
   return (
     <div ref={host} className={`relative h-full w-full touch-pan-y ${className}`}>

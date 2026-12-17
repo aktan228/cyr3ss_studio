@@ -54,8 +54,9 @@ export default class SceneNavigation {
       // A physical wheel notch is fresh intent even without a 250ms pause.
       // Firefox reports lines; Chromium reports pixels with a legacy 120-unit
       // wheel delta. Precision trackpad streams still keep their inertia lock.
+      const rawWheelDelta = Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0)
       const notch = event.deltaMode === 1 || (event.deltaMode === 0
-        && Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0) === 120
+        && rawWheelDelta >= 120 && rawWheelDelta % 120 === 0
         && Math.abs(event.deltaY) >= 40)
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
       const gap = now - this.lastWheelTime
@@ -68,7 +69,8 @@ export default class SceneNavigation {
       // Each notch adds a small distance to the running glide. Keep the same
       // response while clicks accumulate, so cadence doesn't re-tune the spring.
       if (notch) {
-        this.advance(Math.sign(pixels) * WHEEL_NOTCH_FRACTION, reversing ? FAST_WHEEL_RATE : WHEEL_NOTCH_RATE)
+        const notches = event.deltaMode === 1 ? 1 : Math.min(3, Math.round(rawWheelDelta / 120))
+        this.advance(Math.sign(pixels) * WHEEL_NOTCH_FRACTION * notches, reversing ? FAST_WHEEL_RATE : WHEEL_NOTCH_RATE)
         return
       }
       const rate = reversing ? FAST_WHEEL_RATE : THREE.MathUtils.lerp(FAST_WHEEL_RATE, SLOW_WHEEL_RATE,
@@ -138,12 +140,13 @@ export default class SceneNavigation {
     this.scrubRate = rate
     const continuing = this.scrubbing && this.transitioning && direction === this.inputDirection
     const base = continuing ? this.targetProgress : this.progress
-    const end = direction > 0 ? VISIT_STOPS.findIndex(stop => stop > this.progress)
-      : VISIT_STOPS.findLastIndex(stop => stop < this.progress)
+    const searchFrom = continuing ? base : this.progress
+    const end = direction > 0 ? VISIT_STOPS.findIndex(stop => stop > searchFrom + 1e-9)
+      : VISIT_STOPS.findLastIndex(stop => stop < searchFrom - 1e-9)
     this.inputDirection = direction
     this.inputStopHeld = false
     if (end < 0) {
-      if (this.transitioning) this.select(this.progress, true, true)
+      if (this.transitioning && !continuing) this.select(this.progress, true, true)
       return
     }
     const boundary = VISIT_STOPS[end]
@@ -168,7 +171,7 @@ export default class SceneNavigation {
       this.experience.world.instagram.setTarget(targets[3], approachDirections[3], up)
     } else {
       const stop = this.transitioning ? -1 : VISIT_STOPS.indexOf(this.progress)
-      if (stop >= 0) {
+      if (stop >= 0 && !this.inspecting) {
         const anchor = stop === 0 ? 0 : stop + 1
         this.route.positions[anchor].copy(camera.instance.position)
         this.route.ups[anchor].copy(camera.instance.up)
@@ -273,7 +276,7 @@ export default class SceneNavigation {
       const decay = Math.exp(-rate * dt)
       const nextOffset = (offset + slope * dt) * decay
       this.scrubVelocity = (this.scrubVelocity - rate * slope * dt) * decay
-      if (offset * nextOffset <= 0 || (Math.abs(nextOffset) < 0.0001 && Math.abs(this.scrubVelocity) < 0.003)) {
+      if (offset * nextOffset <= 0 || (Math.abs(nextOffset) < 0.0003 && Math.abs(this.scrubVelocity) < 0.006)) {
         this.progress = this.targetProgress
         this.scrubVelocity = 0
       } else {

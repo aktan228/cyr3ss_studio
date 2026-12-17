@@ -113,15 +113,15 @@ export function journeyPose(route, progress, position, focus, up) {
     const { curve, from, turn, near, far } = route.arcs[index - 2]
     const u = THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.65)
     curve.getPointAt(u, position)
-    const lead = Math.sin(Math.PI * u)
+    const lead = Math.sin(Math.PI * u) ** 2
     curve.getTangentAt(u + lead * 0.065, tangent)
     gazeTurn.identity().slerp(turn, u)
-    focus.copy(from).applyQuaternion(gazeTurn).lerp(tangent, lead * 0.52).normalize()
+    focus.copy(from).applyQuaternion(gazeTurn).lerp(tangent, lead * 0.18).normalize()
       .multiplyScalar(THREE.MathUtils.lerp(near, far, u)).add(position)
     up.copy(route.ups[index]).lerp(route.ups[index + 1], u).normalize()
     return position
   }
-  const flight = THREE.MathUtils.smootherstep(raw, 0, 1)
+  const flight = index === 1 ? THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.60) : THREE.MathUtils.smootherstep(raw, 0, 1)
   position.copy(route.positions[index]).lerp(route.positions[index + 1], flight)
   if (index === 1) position.addScaledVector(route.side, Math.sin(flight * Math.PI) * 0.12)
   focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], flight)

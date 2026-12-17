@@ -38,12 +38,19 @@ export default class PostProcessing {
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
   }
 
-  startExploreWater(surface) {
+  warmExploreWater() {
     if (!this.renderer.extensions.has('EXT_color_buffer_float')) return
     if (!this.water) {
       this.water = new WaterRipple()
       this.instance.addPass(this.water)
+      this.water.warm(this.renderer)
     }
+  }
+
+  startExploreWater(surface) {
+    this.warmExploreWater()
+    if (!this.water) return () => {}
+    this.water.fadingOut = false
     const events = new AbortController()
     const options = { signal: events.signal, passive: true }
     surface.addEventListener('pointermove', event => {
@@ -52,9 +59,10 @@ export default class PostProcessing {
     surface.addEventListener('pointerleave', () => { this.water.pointing = false }, options)
     const stop = () => this.water.stop()
     document.addEventListener('visibilitychange', stop, options)
-    return () => {
+    return (immediate = false) => {
       events.abort()
-      stop()
+      if (immediate) this.water.stop()
+      else this.water.fadeOut(0.32)
     }
   }
 

@@ -4,7 +4,6 @@ import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
 
 import InstagramInstallation from './InstagramInstallation.js'
-import EnergyOrb from './EnergyOrb.js'
 
 export const INSTAGRAM_ROTATION_SPEED=.48
 
@@ -59,7 +58,8 @@ export default class InstagramHologram {
     this.baseQuaternion=new THREE.Quaternion()
     this.model=new THREE.Group(); this.group.add(this.model); experience.scene.add(this.group)
     this.preference=matchMedia('(prefers-reduced-motion: reduce)')
-    this.assembly=0; this.morph=0; this.clock=0; this.reveal=0; this.drag=null; this.pointerInside=false
+    this.assembly=0; this.morph=1; this.clock=0; this.reveal=0; this.drag=null; this.pointerInside=false
+    this.prewarmHandle=null; this.prewarmViaIdle=false; this.physicsCooldown=0; this.physicsResetPending=false; this.destroyed=false
     this.pointer=new THREE.Vector2(); this.hit=new THREE.Vector3(); this.previous=new THREE.Vector3()
     this.pointerWorld=new THREE.Vector3(); this.worldScale=new THREE.Vector3()
     this.stir=0; this.logoYaw=0; this.targetLogoYaw=0; this.previousLogoYaw=0; this.yawVelocity=0
@@ -113,8 +113,30 @@ export default class InstagramHologram {
     this.group.quaternion.copy(this.baseQuaternion)
   }
 
+  schedulePrewarm() {
+    if (this.initialized || this.prewarmHandle !== null || this.destroyed) return
+    const run = () => {
+      this.prewarmHandle = null
+      if (!this.initialized && !this.destroyed) this.initialize()
+    }
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      this.prewarmViaIdle = true
+      this.prewarmHandle = window.requestIdleCallback(run, { timeout: 600 })
+    } else if (typeof setTimeout === 'function') {
+      this.prewarmViaIdle = false
+      this.prewarmHandle = setTimeout(run, 120)
+    }
+  }
+
   initialize() {
-    const e=this.experience, side=e.sizes.width<768?96:192, count=side*side
+    const e=this.experience
+    const coarse=typeof matchMedia==='function'&&Boolean(matchMedia('(pointer: coarse)')?.matches)
+    const dpr=typeof window!=='undefined'?(window.devicePixelRatio||1):1
+    const cores=typeof navigator!=='undefined'?(navigator.hardwareConcurrency||8):8
+    const mobile=e.sizes.width<768||coarse
+    const side=mobile?80:(e.sizes.width>=1280&&cores>6&&dpr<2?160:128)
+    const size=side===160?.0135:side===128?.0155:.0235
+    const count=side*side
     this.count=count
     const {positions,normals,seeds}=sampleInstagram(count)
     const uvs=new Float32Array(count*2), rest=new Float32Array(count*4), surfaceNormals=new Float32Array(count*4)
@@ -126,7 +148,7 @@ export default class InstagramHologram {
     this.restTexture=new THREE.DataTexture(rest,side,side,THREE.RGBAFormat,THREE.FloatType);this.restTexture.needsUpdate=true
     this.normalTexture=new THREE.DataTexture(surfaceNormals,side,side,THREE.RGBAFormat,THREE.FloatType);this.normalTexture.needsUpdate=true
     this.zeroTexture=new THREE.DataTexture(new Uint8Array(4),1,1);this.zeroTexture.needsUpdate=true
-    this.uniforms={uTime:{value:0},uReveal:{value:0},uMorph:{value:0},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:side===192?.012:.021},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
+    this.uniforms={uTime:{value:0},uReveal:{value:0},uMorph:{value:1},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:size},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
     const sphere=new THREE.IcosahedronGeometry(1,0)
     this.geometry=new THREE.InstancedBufferGeometry()
     this.geometry.index=sphere.index;this.geometry.attributes=sphere.attributes
@@ -152,17 +174,17 @@ export default class InstagramHologram {
       if(error) {this.gpu.dispose();this.gpu=null}
     }
     this.installation=new InstagramInstallation(this.group,this.uniforms)
-    this.energy=new EnergyOrb(this.group,this.uniforms)
     this.initialized=true
   }
 
   update() {
     const e=this.experience,nav=e.navigation
     if(document.hidden){this.onBlur();return}
-    const active=e.ready && nav?.route && (nav.progress>.8 || this.assembly>0)
+    if(e.ready && nav?.route && nav.progress>=.65 && !this.initialized) this.schedulePrewarm()
+    const active=e.ready && nav?.route && (nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
-    if(!active) {this.assembly=0;this.morph=0;this.reveal=0;this.stir=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.onBlur();return}
+    if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
     if(!this.initialized)this.initialize()
     const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
     this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
@@ -170,18 +192,18 @@ export default class InstagramHologram {
     this.uniforms.uPreviousStir.value=this.uniforms.uStir.value
     this.uniforms.uFrameDt.value=dt
     if(!reduced)this.clock+=dt
-    // A brief charge on approach; resolve into the statue before the crown pass.
-    const target=nav.progress>=.904?1:0
+    const targetReveal=THREE.MathUtils.smoothstep(nav.progress,.805,.90)
+    const targetAssembly=THREE.MathUtils.smoothstep(nav.progress,.815,.93)
     const buildDt=Math.min(e.time.delta/1000,.064)
-    this.assembly=reduced?target:THREE.MathUtils.clamp(target,this.assembly-buildDt/1.1,this.assembly+buildDt/1.1)
-    this.morph=reduced?target:THREE.MathUtils.clamp(target,this.morph-buildDt/.55,this.morph+buildDt/.55)
+    this.reveal=reduced?(nav.progress>.805?1:0)
+      :THREE.MathUtils.clamp(targetReveal,this.reveal-buildDt/.38,this.reveal+buildDt/.38)
+    this.assembly=reduced?(nav.progress>.805?1:0)
+      :THREE.MathUtils.clamp(targetAssembly,this.assembly-buildDt/.45,this.assembly+buildDt/.45)
+    this.morph=1
     this.installation.update(this.assembly,this.clock)
-    this.reveal=THREE.MathUtils.smoothstep(this.morph,.05,1)
-    const presence=THREE.MathUtils.smoothstep(nav.progress,.896,.904)
-    this.uniforms.uReveal.value=presence
-    this.uniforms.uMorph.value=this.reveal
-    this.particles.visible=presence>.001
-    this.energy.update(presence,this.reveal,reduced)
+    this.uniforms.uReveal.value=this.reveal
+    this.uniforms.uMorph.value=1
+    this.particles.visible=this.reveal>.001
     this.uniforms.uMotion.value=reduced?0:1
     this.uniforms.uTime.value=this.clock
     if(this.drag) {
@@ -206,36 +228,83 @@ export default class InstagramHologram {
     // upright axis like a display turntable, exposing its sides without rolling.
     this.model.rotation.set(0,this.logoYaw,0)
     this.model.updateWorldMatrix(true,false)
-    if(this.gpu && (!reduced || !this.wasReduced)) {
-      this.physics.uReset.value=this.reveal<.98 || reduced?1:0
-      this.physics.uActive.value=0
-      e.camera.instance.getWorldDirection(this.axis)
-      this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)
-      this.raycaster.setFromCamera(this.pointer,e.camera.instance)
-      this.model.getWorldQuaternion(this.inverse).invert()
-      this.physics.uAxis.value.copy(this.axis).applyQuaternion(this.inverse)
-      if(interactive && this.pointerInside && !reduced && this.raycaster.ray.intersectPlane(this.plane,this.hit)) {
-        // Keep history in world coordinates: rotating the icon under a still
-        // pointer must not manufacture a perpetual cursor velocity.
-        if(!this.pointerReady){this.pointerWorld.copy(this.hit);this.previous.copy(this.hit);this.pointerReady=true}
-        this.pointerWorld.lerp(this.hit,1-Math.exp(-dt*18))
-        this.model.getWorldScale(this.worldScale)
-        this.physics.uVelocity.value.subVectors(this.pointerWorld,this.previous)
-          .applyQuaternion(this.inverse).divide(this.worldScale).divideScalar(Math.max(dt,.001)).clampLength(0,8)
-        this.model.worldToLocal(this.physics.uPointerFrom.value.copy(this.previous))
-        this.model.worldToLocal(this.physics.uPointer.value.copy(this.pointerWorld))
-        this.previous.copy(this.pointerWorld)
-        this.physics.uActive.value=1
-      } else {this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12));this.pointerReady=false}
-      this.physics.uDt.value=dt/2
-      this.gpu.compute();this.gpu.compute()
-      this.uniforms.uOffset.value=this.gpu.getCurrentRenderTarget(this.offset).texture
-      this.uniforms.uParticleVelocity.value=this.gpu.getCurrentRenderTarget(this.velocity).texture
+    if(this.gpu) {
+      let nearIcon=false
+      if(interactive && this.pointerInside && !reduced) {
+        e.camera.instance.getWorldDirection(this.axis)
+        this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)
+        this.raycaster.setFromCamera(this.pointer,e.camera.instance)
+        this.model.getWorldQuaternion(this.inverse).invert()
+        this.physics.uAxis.value.copy(this.axis).applyQuaternion(this.inverse)
+        const hit=this.raycaster.ray.intersectPlane(this.plane,this.hit)
+        nearIcon=Boolean(hit && this.hit.distanceTo(this.center)<2.3)
+        if(nearIcon) {
+          this.physicsCooldown=4.5
+          // Keep history in world coordinates: rotating the icon under a still
+          // pointer must not manufacture a perpetual cursor velocity.
+          if(!this.pointerReady){this.pointerWorld.copy(this.hit);this.previous.copy(this.hit);this.pointerReady=true}
+          this.pointerWorld.lerp(this.hit,1-Math.exp(-dt*18))
+          this.model.getWorldScale(this.worldScale)
+          this.physics.uVelocity.value.subVectors(this.pointerWorld,this.previous)
+            .applyQuaternion(this.inverse).divide(this.worldScale).divideScalar(Math.max(dt,.001)).clampLength(0,8)
+          this.model.worldToLocal(this.physics.uPointerFrom.value.copy(this.previous))
+          this.model.worldToLocal(this.physics.uPointer.value.copy(this.pointerWorld))
+          this.previous.copy(this.pointerWorld)
+          this.physics.uActive.value=1
+        } else {
+          this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
+          this.pointerReady=false
+          this.physics.uActive.value=0
+        }
+      } else {
+        this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
+        this.pointerReady=false
+        this.physics.uActive.value=0
+      }
+      if(reduced) {
+        if(!this.wasReduced || this.physicsResetPending) {
+          this.physics.uReset.value=1
+          this.physics.uActive.value=0
+          this.physics.uDt.value=dt/2
+          this.gpu.compute();this.gpu.compute()
+          this.physicsResetPending=false
+        }
+        this.physicsCooldown=0
+        this.uniforms.uOffset.value=this.zeroTexture
+        this.uniforms.uParticleVelocity.value=this.zeroTexture
+      } else if(this.physicsCooldown>0) {
+        if(!nearIcon) this.physicsCooldown=Math.max(0,this.physicsCooldown-dt)
+        if(this.physicsCooldown===0) {
+          this.physics.uReset.value=1
+          this.physics.uActive.value=0
+          this.physics.uDt.value=dt/2
+          this.gpu.compute();this.gpu.compute()
+          this.physicsResetPending=false
+          this.uniforms.uOffset.value=this.zeroTexture
+          this.uniforms.uParticleVelocity.value=this.zeroTexture
+        } else {
+          this.physics.uReset.value=this.physicsResetPending?1:0
+          this.physicsResetPending=false
+          this.physics.uDt.value=dt/2
+          this.gpu.compute();this.gpu.compute()
+          this.uniforms.uOffset.value=this.gpu.getCurrentRenderTarget(this.offset).texture
+          this.uniforms.uParticleVelocity.value=this.gpu.getCurrentRenderTarget(this.velocity).texture
+        }
+      } else {
+        this.uniforms.uOffset.value=this.zeroTexture
+        this.uniforms.uParticleVelocity.value=this.zeroTexture
+      }
     }
     this.wasReduced=reduced
   }
 
   destroy() {
+    this.destroyed=true
+    if(this.prewarmHandle!==null) {
+      if(this.prewarmViaIdle && typeof window!=='undefined' && typeof window.cancelIdleCallback==='function') window.cancelIdleCallback(this.prewarmHandle)
+      else if(typeof clearTimeout==='function') clearTimeout(this.prewarmHandle)
+      this.prewarmHandle=null
+    }
     const canvas=this.experience.canvas
     canvas.removeEventListener('pointerdown',this.onDown);canvas.removeEventListener('pointerleave',this.onLeave)
     window.removeEventListener('pointermove',this.onMove);window.removeEventListener('pointerup',this.onUp)
@@ -243,7 +312,7 @@ export default class InstagramHologram {
     this.group.removeFromParent()
     this.offset?.material.dispose();this.velocity?.material.dispose()
     this.gpu?.dispose();this.restTexture?.dispose();this.normalTexture?.dispose();this.zeroTexture?.dispose()
-    this.geometry?.dispose();this.material?.dispose();this.installation?.destroy();this.energy?.destroy()
+    this.geometry?.dispose();this.material?.dispose();this.installation?.destroy()
   }
 }
 

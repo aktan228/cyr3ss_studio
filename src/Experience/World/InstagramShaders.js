@@ -138,26 +138,22 @@ varying vec3 vNormal, vMacro, vRest;
 varying float vGlow, vSeed, vSpeed;
 void main() {
   vec3 off=texture2D(uOffset,aUv).xyz;
-  float assemble=smoothstep(aSeed*.18,.78+aSeed*.22,uMorph);
-  float azimuth=aSeed*6.283185+uTime*.45*uMotion;
-  float latitude=aUv.y*2.-1.;
-  float ring=sqrt(max(0.,1.-latitude*latitude));
-  vec3 radial=vec3(cos(azimuth)*ring,latitude,sin(azimuth)*ring);
-  float charge=noise3(radial*5.+uTime*.8*uMotion);
-  vec3 start=radial*(.88+charge*.13+sin(aSeed*71.+uTime*4.*uMotion)*.05);
+  float h=clamp((aRest.y+1.4)/2.8,0.,1.);
+  float scan=smoothstep(h*.72+aSeed*.14,h*.72+aSeed*.14+.18,uReveal*1.06);
   vec3 wobble=livingOffset(aRest,aNormal,aSeed,uTime,uStir,uFlow)*uMotion;
   vec3 previousWobble=livingOffset(aRest,aNormal,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
   vec3 deformationVelocity=(wobble-previousWobble)/max(uFrameDt,.001);
   vec3 velocity=texture2D(uParticleVelocity,aUv).xyz+deformationVelocity;
   vSpeed=smoothstep(.025,.8,length(velocity))*uMotion;
-  vec3 center=mix(start,aRest,assemble)+(off+wobble)*assemble;
+  vec3 center=aRest+vec3(0.,(1.-scan)*.08,0.)+(off+wobble)*scan;
   vNormal=normalize(normalMatrix*normal);
-  vMacro=normalize(normalMatrix*mix(radial,aNormal,assemble));
+  vMacro=normalize(normalMatrix*aNormal);
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
-  vGlow=(1.-assemble)*(.45+.3*sin(aSeed*93.+uTime*6.*uMotion))+min(length(off)*.28,.35)+1.6*assemble*(1.-assemble)+changing*(.18+vSpeed*.45)*vortexMask(aRest,uTime);
+  float scanEdge=scan*(1.-scan)*4.;
+  vGlow=scanEdge*.28+min(length(off)*.24,.30)+changing*(.16+vSpeed*.38)*vortexMask(aRest,uTime);
   vSeed=aSeed;
   vRest=aRest;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*smoothstep(0.,.25,uReveal),1.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*scan,1.);
 }`;
 
 export const particleFragment = /* glsl */`
@@ -175,7 +171,7 @@ void main() {
   color+=vec3(.1,.3,.6)*rim*.2;
   color=mix(color,vec3(.3,.85,1.3),vSpeed*.55);
   color+=vec3(.08,.25,.42)*vSpeed;
-  color+=vec3(.45,1.1,1.65)*clamp(vGlow,0.,.85);
+  color+=vec3(.38,.92,1.45)*clamp(vGlow,0.,.55);
   float sheen=pow(sin(dot(vRest,vec3(.7,1.5,.9))*2.4-uTime*1.56*uMotion)*.5+.5,8.);
   color+=vec3(.12,.25,.38)*sheen;
   color*=.88+vSeed*.24;
