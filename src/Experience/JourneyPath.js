@@ -64,9 +64,9 @@ export function refreshAsteroidArcs(route) {
     return { curve, from, turn, near, far }
   })
   // Express both asteroid legs in seconds at the same nominal world speed.
-  const second = 5 + route.arcs[0].curve.getLength() / 6.5
+  const second = 3.4 + route.arcs[0].curve.getLength() / 6.5
   const third = second + route.arcs[1].curve.getLength() / 6.5
-  route.travelTimes = [0, 5, second, third, third + 1.05, third + 1.95, third + 3]
+  route.travelTimes = [0, 3.4, second, third, third + 1.05, third + 1.95, third + 3]
 }
 
 const gazeTurn = new THREE.Quaternion()
@@ -121,7 +121,7 @@ export function journeyPose(route, progress, position, focus, up) {
     up.copy(route.ups[index]).lerp(route.ups[index + 1], u).normalize()
     return position
   }
-  const flight = index === 1 ? THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.60) : THREE.MathUtils.smootherstep(raw, 0, 1)
+  const flight = index === 1 ? THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.30) : THREE.MathUtils.smootherstep(raw, 0, 1)
   position.copy(route.positions[index]).lerp(route.positions[index + 1], flight)
   if (index === 1) position.addScaledVector(route.side, Math.sin(flight * Math.PI) * 0.12)
   focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], flight)

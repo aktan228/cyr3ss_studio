@@ -177,6 +177,45 @@ export default class InstagramHologram {
     this.initialized=true
   }
 
+  prepareWarm() {
+    if (!this.initialized) this.initialize()
+    this._warmState = {
+      visible: this.group.visible,
+      particlesVisible: this.particles.visible,
+      position: this.group.position.clone(),
+      reveal: this.uniforms.uReveal.value,
+      assembly: this.assembly,
+    }
+    this.group.position.set(0, 0, 0)
+    this.group.visible = true
+    this.particles.visible = true
+    this.uniforms.uReveal.value = 1
+    this.uniforms.uMorph.value = 1
+    this.installation?.update(1, 0)
+    if (this.gpu) {
+      this.physics.uReset.value = 1
+      this.physics.uActive.value = 0
+      this.physics.uDt.value = 0.008
+      this.gpu.compute()
+      this.uniforms.uOffset.value = this.gpu.getCurrentRenderTarget(this.offset).texture
+      this.uniforms.uParticleVelocity.value = this.gpu.getCurrentRenderTarget(this.velocity).texture
+    }
+  }
+
+  finishWarm() {
+    const s = this._warmState
+    if (!s) return
+    this.group.position.copy(s.position)
+    this.group.visible = s.visible
+    this.particles.visible = s.particlesVisible
+    this.uniforms.uReveal.value = s.reveal
+    this.installation?.update(s.assembly, 0)
+    this.uniforms.uOffset.value = this.zeroTexture
+    this.uniforms.uParticleVelocity.value = this.zeroTexture
+    this.physicsResetPending = true
+    this._warmState = null
+  }
+
   update() {
     const e=this.experience,nav=e.navigation
     if(document.hidden){this.onBlur();return}

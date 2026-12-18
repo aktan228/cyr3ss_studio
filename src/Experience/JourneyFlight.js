@@ -5,14 +5,14 @@ import { PATH_STOPS } from './JourneyPath.js'
 // Travel time, rather than progress units: short corridor legs deserve as
 // much screen time as the departure. Small wheel deltas still respond at once.
 const PACING_STOPS = [0, 0.5, 0.7, 0.8, 0.896, 0.98, 1]
-const TIMES = [0, 5, 8.5, 12, 13.05, 13.95, 15]
+const TIMES = [0, 3.4, 6.9, 10.4, 11.45, 12.35, 13.4]
 function remap(value, from, to) {
   let i = 0
   while (i < from.length - 2 && value > from[i + 1]) i++
   return THREE.MathUtils.mapLinear(value, from[i], from[i + 1], to[i], to[i + 1])
 }
 
-export function advanceJourney(progress, target, dt, reduced = false, motion, times = TIMES) {
+export function advanceJourney(progress, target, dt, reduced = false, motion, times = TIMES, speedScale = 1) {
   if (reduced || progress === target) {
     if (motion) motion.velocity = 0
     return target
@@ -20,12 +20,16 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
   const current = remap(progress, PACING_STOPS, times)
   const destination = remap(target, PACING_STOPS, times)
   const delta = destination - current
-  const cruise = THREE.MathUtils.clamp(delta * 5, -1.22, 1.22)
+  const maxCruise = 1.22 * speedScale
+  const gain = speedScale > 1 ? 5 * (1 + (speedScale - 1) * 0.7) : 5
+  const accel = speedScale > 1 ? 8 * (1 + (speedScale - 1) * 0.5) : 8
+  const settleEps = speedScale > 1 ? 0.006 : 0.0007
+  const cruise = THREE.MathUtils.clamp(delta * gain, -maxCruise, maxCruise)
   const initial = motion ? motion.velocity : cruise
-  const decay = Math.exp(-8 * dt)
-  const step = cruise * dt + (initial - cruise) * (1 - decay) / 8
+  const decay = Math.exp(-accel * dt)
+  const step = cruise * dt + (initial - cruise) * (1 - decay) / accel
   if (motion) motion.velocity = cruise + (initial - cruise) * decay
-  if ((delta - step) * delta <= 0 || (Math.abs(delta) < 0.0007 && step * delta >= 0 && dt > 0)) {
+  if ((delta - step) * delta <= 0 || (Math.abs(delta) < settleEps && step * delta >= 0 && dt > 0)) {
     if (motion) motion.velocity = 0
     return target
   }

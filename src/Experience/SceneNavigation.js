@@ -7,11 +7,11 @@ import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
 const FRACTURE_END = 0.38
 const IMPACT_DURATION = 0.25
 const TOUCH_SCRUB_RATE = 32
-const FAST_WHEEL_RATE = 26
-const SLOW_WHEEL_RATE = 10.5
-const WHEEL_NOTCH_RATE = 9
-const WHEEL_GESTURE_GAP_MS = 250
-const WHEEL_NOTCH_FRACTION = 1 / 6
+const MIN_SCROLL_SPEED_SCALE = 1.65
+const MAX_SCROLL_SPEED_SCALE = 3.25
+const FLOW_THROUGH_REMAINING = 0.22
+const TOUCH_SWIPE_THRESHOLD = 24
+const WHEEL_TAIL_GAP_MS = 220
 
 export default class SceneNavigation {
   constructor(experience) {
@@ -24,6 +24,9 @@ export default class SceneNavigation {
     this.manual = false
     this.inputStopHeld = false
     this.lastWheelTime = -Infinity
+    this.lastWheelDelta = 0
+    this.wheelLockedDirection = 0
+    this.flightSpeedScale = 1
     this.scrubbing = false
     this.scrubVelocity = 0
     this.scrubRate = TOUCH_SCRUB_RATE
@@ -50,32 +53,28 @@ export default class SceneNavigation {
     this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? VISIT_STOPS.at(-2))
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
+      if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
       const now = event.timeStamp ?? performance.now()
-      // A physical wheel notch is fresh intent even without a 250ms pause.
-      // Firefox reports lines; Chromium reports pixels with a legacy 120-unit
-      // wheel delta. Precision trackpad streams still keep their inertia lock.
       const rawWheelDelta = Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0)
       const notch = event.deltaMode === 1 || (event.deltaMode === 0
         && rawWheelDelta >= 120 && rawWheelDelta % 120 === 0
         && Math.abs(event.deltaY) >= 40)
-      if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
+      const absDelta = Math.abs(event.deltaY)
+      if (!notch && event.deltaMode === 0 && absDelta < 4) return
+      const direction = Math.sign(event.deltaY)
       const gap = now - this.lastWheelTime
-      if (notch || gap > WHEEL_GESTURE_GAP_MS) {
-        this.inputStopHeld = false
-      }
+      const prevDelta = this.lastWheelDelta
       this.lastWheelTime = now
-      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? experience.sizes.height : 1)
-      const reversing = this.inputDirection !== 0 && Math.sign(pixels) !== this.inputDirection
-      // Each notch adds a small distance to the running glide. Keep the same
-      // response while clicks accumulate, so cadence doesn't re-tune the spring.
-      if (notch) {
-        const notches = event.deltaMode === 1 ? 1 : Math.min(3, Math.round(rawWheelDelta / 120))
-        this.advance(Math.sign(pixels) * WHEEL_NOTCH_FRACTION * notches, reversing ? FAST_WHEEL_RATE : WHEEL_NOTCH_RATE)
+      this.lastWheelDelta = absDelta
+      const measuredSpeed = this.measureWheelSpeed(absDelta, gap, notch, rawWheelDelta, event.deltaMode)
+      const freshIntent = notch || gap > WHEEL_TAIL_GAP_MS || (absDelta > prevDelta * 1.4 && absDelta >= 12)
+      const activeDir = this.transitioning ? Math.sign(this.targetProgress - this.progress) : 0
+      if (activeDir === direction) {
+        this.stepScroll(direction, measuredSpeed, freshIntent)
         return
       }
-      const rate = reversing ? FAST_WHEEL_RATE : THREE.MathUtils.lerp(FAST_WHEEL_RATE, SLOW_WHEEL_RATE,
-        THREE.MathUtils.smoothstep(gap, 45, WHEEL_GESTURE_GAP_MS))
-      this.advance(THREE.MathUtils.clamp(pixels / 500, -0.35, 0.35), rate)
+      if (!this.transitioning && this.wheelLockedDirection === direction && !freshIntent) return
+      this.stepScroll(direction, measuredSpeed, false)
     }
     this.onKey = event => {
       if (!experience.ready || event.target.closest('button,a,input,textarea,select,summary,.scene-credits[open]')) return
@@ -103,7 +102,15 @@ export default class SceneNavigation {
       if (!experience.ready) return
       if (event.pointerType === 'touch') {
         this.inputStopHeld = false
-        this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+        this.touch = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          anchorY: event.clientY,
+          anchorTime: event.timeStamp ?? performance.now(),
+          axis: null,
+          triggeredDirection: 0,
+        }
       }
     }
     this.onTouchMove = event => {
@@ -115,7 +122,27 @@ export default class SceneNavigation {
         this.touch.axis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal'
       }
       if (this.touch.axis === 'vertical') {
-        this.advance(dy / Math.max(360, experience.sizes.height * 0.85))
+        const swipeDy = this.touch.anchorY - event.clientY
+        if (Math.abs(swipeDy) >= TOUCH_SWIPE_THRESHOLD) {
+          const dir = Math.sign(swipeDy)
+          const now = event.timeStamp ?? performance.now()
+          const dt = Math.max((now - this.touch.anchorTime) / 1000, 0.016)
+          const pxPerSec = Math.abs(swipeDy) / dt
+          const swipeSpeed = THREE.MathUtils.lerp(
+            MIN_SCROLL_SPEED_SCALE,
+            MAX_SCROLL_SPEED_SCALE,
+            THREE.MathUtils.smoothstep(pxPerSec, 260, 1600),
+          )
+          if (dir !== this.touch.triggeredDirection) {
+            this.stepScroll(dir, swipeSpeed, true)
+            this.touch.triggeredDirection = dir
+            this.touch.anchorY = event.clientY
+            this.touch.anchorTime = now
+          } else if (Math.sign(dy) === dir) {
+            this.touch.anchorY = event.clientY
+            this.touch.anchorTime = now
+          }
+        }
       } else if (!(this.index === 4 && this.progress === 1) && this.beginInspection()) {
         this.experience.camera.applyOrbitRotation(dx * 0.004, 0)
       }
@@ -132,6 +159,56 @@ export default class SceneNavigation {
     window.addEventListener('pointerup', this.onTouchEnd, { passive: true })
     window.addEventListener('pointercancel', this.onTouchEnd, { passive: true })
     this.updateUI()
+  }
+
+  measureWheelSpeed(absDelta, gap, notch, rawWheelDelta, deltaMode) {
+    let force = 0
+    if (notch) {
+      const notches = deltaMode === 1 ? Math.max(1, Math.round(absDelta / 3)) : Math.max(1, Math.round(rawWheelDelta / 120))
+      const cadence = gap < WHEEL_TAIL_GAP_MS ? THREE.MathUtils.smoothstep(WHEEL_TAIL_GAP_MS - gap, 0, 175) : 0
+      force = THREE.MathUtils.clamp(cadence * 0.8 + (notches - 1) * 0.45, 0, 1)
+    } else {
+      const px = deltaMode === 2 ? absDelta * this.experience.sizes.height : absDelta
+      const deltaBoost = THREE.MathUtils.smoothstep(px, 25, 220)
+      const pxPerSec = px / Math.max(gap, 12) * 1000
+      const velBoost = THREE.MathUtils.smoothstep(pxPerSec, 650, 4200)
+      force = Math.max(deltaBoost, velBoost)
+    }
+    return THREE.MathUtils.lerp(MIN_SCROLL_SPEED_SCALE, MAX_SCROLL_SPEED_SCALE, force)
+  }
+
+  stepScroll(direction, speedScale = MIN_SCROLL_SPEED_SCALE, allowFlowThrough = false) {
+    const dir = Math.sign(direction)
+    if (!dir || !this.experience.ready) return false
+    const speed = THREE.MathUtils.clamp(speedScale, MIN_SCROLL_SPEED_SCALE, MAX_SCROLL_SPEED_SCALE)
+    const activeDir = this.transitioning ? Math.sign(this.targetProgress - this.progress) : 0
+    if (activeDir === dir) {
+      this.flightSpeedScale = Math.max(this.flightSpeedScale, speed)
+      if (allowFlowThrough) {
+        const targetIdx = VISIT_STOPS.indexOf(this.targetProgress)
+        const prevIdx = targetIdx - dir
+        const nextIdx = targetIdx + dir
+        if (targetIdx >= 0 && prevIdx >= 0 && prevIdx < VISIT_STOPS.length && nextIdx >= 0 && nextIdx < VISIT_STOPS.length) {
+          const legSpan = Math.abs(VISIT_STOPS[targetIdx] - VISIT_STOPS[prevIdx])
+          const remaining = Math.abs(this.targetProgress - this.progress)
+          if (legSpan > 0 && remaining / legSpan <= FLOW_THROUGH_REMAINING) {
+            this.inputDirection = dir
+            this.wheelLockedDirection = dir
+            this.select(VISIT_STOPS[nextIdx], false, false, Math.max(this.flightSpeedScale, speed))
+            return true
+          }
+        }
+      }
+      return false
+    }
+    const target = dir > 0
+      ? VISIT_STOPS.find(stop => stop > this.progress + 1e-6)
+      : VISIT_STOPS.findLast(stop => stop < this.progress - 1e-6)
+    if (target === undefined) return false
+    this.inputDirection = dir
+    this.wheelLockedDirection = dir
+    this.select(target, false, false, speed)
+    return true
   }
 
   advance(amount, rate = TOUCH_SCRUB_RATE) {
@@ -156,13 +233,14 @@ export default class SceneNavigation {
     this.select(this.inputStopHeld ? boundary : base + amount * span, true, true)
   }
 
-  select(progress, manual = false, scrub = false) {
+  select(progress, manual = false, scrub = false, speedScale = 1) {
     if (!this.experience.ready) return
     const target = THREE.MathUtils.clamp(progress, 0, 1)
     if (target === this.targetProgress && (!this.transitioning || scrub === this.scrubbing)) {
       if (target === 0 && this.progress === 0) this.resetHome()
       return
     }
+    this.flightSpeedScale = speedScale
     const camera = this.experience.camera
     if (!this.route) {
       this.route = createJourneyPath(camera)
@@ -284,7 +362,7 @@ export default class SceneNavigation {
       }
     } else {
       this.progress = this.manual ? this.targetProgress
-        : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches, this.flight, this.route.travelTimes)
+        : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches, this.flight, this.route.travelTimes, this.flightSpeedScale)
     }
     const p = this.progress, camera = this.experience.camera, world = this.experience.world
     const stop = p === this.targetProgress ? VISIT_STOPS.indexOf(p) : -1

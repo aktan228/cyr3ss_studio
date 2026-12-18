@@ -3,6 +3,7 @@ import { asteroidNumber, asteroidProjects } from './asteroid-projects.js'
 import './explore-panel.css'
 
 const projectPrefix = '#/projects/'
+const EXPLORE_EXIT_MS = 320
 const projectIndex = () => asteroidProjects.findIndex(project => location.hash === projectPrefix + project.slug)
 
 export default class ExplorePanel {
@@ -42,7 +43,7 @@ export default class ExplorePanel {
     this.preference = matchMedia('(prefers-reduced-motion: reduce)')
     this.prewarmed = false
     this.prewarmHandle = null
-    this.prewarmViaIdle = false
+    this.destroyed = false
     this.fluidModulePromise = null
     this.fluidController = null
     this.fluidMountRaf = 0
@@ -95,25 +96,17 @@ export default class ExplorePanel {
     window.addEventListener('popstate', syncLocation, options)
     window.addEventListener('hashchange', syncLocation, options)
     experience.time.on('tick.explore', () => this.update())
+    if (!this.preference.matches && matchMedia('(any-hover: hover)').matches) {
+      this.prewarmHandle = setTimeout(() => {
+        this.prewarmHandle = null
+        if (!this.destroyed) this.prewarm()
+      }, 150)
+    }
   }
 
   get isOpen() { return this.root.open }
 
   update() {
-    if (this.experience.ready && !this.prewarmed && this.prewarmHandle === null
-      && this.experience.navigation.progress >= 0.45 && !document.hidden) {
-      const run = () => {
-        this.prewarmHandle = null
-        this.prewarm()
-      }
-      if (typeof window.requestIdleCallback === 'function') {
-        this.prewarmViaIdle = true
-        this.prewarmHandle = window.requestIdleCallback(run, { timeout: 600 })
-      } else {
-        this.prewarmViaIdle = false
-        this.prewarmHandle = setTimeout(run, 200)
-      }
-    }
     if (this.isOpen || this.requested < 0 || !this.experience.ready || document.hidden
       || this.experience.contactPanel?.isOpen) return
 
@@ -176,10 +169,14 @@ export default class ExplorePanel {
   }
 
   prewarm() {
-    if (this.prewarmed || this.preference.matches || !matchMedia('(any-hover: hover)').matches) return
+    if (this.prewarmed || this.destroyed || this.preference.matches || !matchMedia('(any-hover: hover)').matches) return
     this.prewarmed = true
     this.experience.postProcessing?.warmExploreWater()
     this.fluidModulePromise ??= import('./ExploreFluidMount.tsx').catch(() => null)
+    this.fluidModulePromise.then(mod => {
+      if (!mod || this.destroyed || this.fluidController || this.isOpen || this.preference.matches) return
+      this.fluidController = mod.mountExploreFluid(this.fluidHost, this.description, true)
+    })
   }
 
   async startFluid() {
@@ -198,9 +195,12 @@ export default class ExplorePanel {
     try {
       this.fluidModulePromise ??= import('./ExploreFluidMount.tsx')
       const mod = await this.fluidModulePromise
-      if (!mod || this.fluidToken !== token) return
-      const { mountExploreFluid } = mod
-      this.fluidController = mountExploreFluid(this.fluidHost, this.description)
+      if (!mod || this.fluidToken !== token || this.destroyed) return
+      if (this.fluidController) {
+        this.fluidController.refresh()
+        return
+      }
+      this.fluidController = mod.mountExploreFluid(this.fluidHost, this.description, false)
     } catch (error) {
       console.warn('Explore liquid text unavailable:', error)
     }
@@ -212,7 +212,7 @@ export default class ExplorePanel {
       this.fluidMountRaf = 0
     }
     this.fluidToken = null
-    this.disposeWater?.(destroy)
+    this.disposeWater?.(destroy, EXPLORE_EXIT_MS / 1000)
     this.disposeWater = null
     if (destroy) {
       this.fluidController?.unmount()
@@ -246,7 +246,7 @@ export default class ExplorePanel {
     if (!this.preference.matches) {
       this.animation = this.root.animate(
         [{ opacity }, { opacity: 0 }],
-        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+        { duration: EXPLORE_EXIT_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
       )
       await this.animation.finished.catch(() => {})
     }
@@ -265,9 +265,9 @@ export default class ExplorePanel {
   }
 
   destroy() {
+    this.destroyed = true
     if (this.prewarmHandle !== null) {
-      if (this.prewarmViaIdle && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(this.prewarmHandle)
-      else clearTimeout(this.prewarmHandle)
+      clearTimeout(this.prewarmHandle)
       this.prewarmHandle = null
     }
     this.events.abort()

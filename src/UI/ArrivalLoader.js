@@ -26,11 +26,13 @@ export default class ArrivalLoader {
   }
 
   update() {
-    if (this.failed || document.hidden) return
+    if (this.failed) return
     // Asset counts set the target; 100% requires LoadingManager completion.
     const ceiling = this.reducedMotion ? 100 : Math.min(100, (performance.now() - this.started) / 28)
     const destination = Math.min(this.target, ceiling)
-    this.progress = this.reducedMotion ? destination : Math.min(destination, this.progress + Math.max(0.6, (destination - this.progress) * 0.24))
+    this.progress = (this.reducedMotion || document.hidden)
+      ? destination
+      : Math.min(destination, this.progress + Math.max(0.6, (destination - this.progress) * 0.24))
     const percent = Math.floor(this.progress)
     this.number.textContent = `${percent}%`
     this.number.dataset.value = `${percent}%`
@@ -43,14 +45,24 @@ export default class ArrivalLoader {
     if (this.failed || this.finished) return
     this.finished = true
     clearTimeout(this.timeout)
-    requestAnimationFrame(() => {
+    const nextFrame = fn => {
+      let called = false
+      const run = () => { if (called) return; called = true; fn() }
+      if (document.hidden) {
+        setTimeout(run, 16)
+      } else {
+        requestAnimationFrame(run)
+        setTimeout(run, 120)
+      }
+    }
+    nextFrame(() => {
       if (this.failed) return
       try {
         this.prepareScene?.()
       } catch (error) {
         console.warn('Unable to prepare the first HOME frame:', error)
       }
-      requestAnimationFrame(() => {
+      nextFrame(() => {
         if (!this.failed) this.target = 100
       })
     })

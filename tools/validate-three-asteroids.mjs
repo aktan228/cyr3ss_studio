@@ -56,83 +56,84 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     deltaY, deltaMode, wheelDeltaY, ctrlKey: false, timeStamp: stamp += gap, target: { closest: () => null },
   })
   const arrive = stop => {
-    for (let i = 0; i < 600 && input.transitioning; i++) input.update()
+    let frames = 0
+    for (; frames < 600 && input.transitioning; frames++) input.update()
     assert.equal(input.progress, stop)
     assert.equal(input.transitioning, false)
+    return frames
   }
-  const homeNotch = .5 / 6
-  for (const [gap, minimumTail] of [[80, .7], [256, .45], [400, .20]]) {
-    for (let notch = 0; notch < 3; notch++) {
-      wheel(3, gap, 1)
-      assert(Math.abs(input.targetProgress - (notch + 1) * homeNotch) < 1e-9, 'Each notch covers one sixth of the leg')
-      const velocity = input.scrubVelocity
-      let peak = 0, movement = 0
-      for (let elapsed = 0; elapsed < gap; elapsed += 16) {
-        const previous = input.progress
-        input.update()
-        movement = input.progress - previous
-        if (!elapsed && notch > 0) assert(movement >= velocity * .016 * .95, 'Retargeting preserves the current motion')
-        assert(movement > 0, 'Slow scrolling keeps moving forward between notches')
-        peak = Math.max(peak, movement)
-      }
-      assert(movement > peak * minimumTail, `The glide connects notches ${gap} ms apart`)
-    }
-    for (let elapsed = gap; elapsed + 16 <= 1250 && input.transitioning; elapsed += 16) {
-      const previous = input.progress
-      input.update()
-      assert(input.progress >= previous && input.progress <= input.targetProgress, 'The glide settles without overshoot')
-    }
-    assert.equal(input.progress, input.targetProgress, 'The camera settles within 1.25 seconds of the last notch')
-    assert(!input.transitioning && !input.inspecting && !input.inspectionRejoin.active,
-      'Pausing the wheel parks the camera without starting an inspection')
-    input.select(0,true);input.update()
-  }
-  wheel(3, 256, 1)
-  arrive(homeNotch)
-  const parked=input.experience.camera.instance.position.clone()
-  input.experience.camera.updateCameraTransform()
-  assert(parked.distanceTo(input.experience.camera.instance.position)<1e-8,'inspection handoff preserves the paused view')
-  for(let i=0;i<5;i++) wheel(120,80,0,-120)
-  assert(!input.inspectionRejoin.active, 'Scrolling resumes on the same path after a pause')
+  // 1. Gentle single wheel notch uses minimum scroll speed (1.65) and lands on .5.
+  wheel(3, 300, 1)
+  assert.equal(input.targetProgress, .5, 'Single wheel notch targets Asteroid 1 (.5)')
+  assert.equal(input.flightSpeedScale, 1.65, 'Gentle scroll uses minimum scroll speed floor')
+  // 2. Early mid-flight same-direction scroll boosts speed without skipping .5.
+  wheel(120, 40, 0, -120)
+  wheel(45, 16)
+  assert.equal(input.targetProgress, .5, 'Early mid-flight downward input does not skip Asteroid 1')
+  assert(input.flightSpeedScale > 1.65, 'Fast/strong scroll boosts speed above the 1.65 floor')
+  const fastScrollFrames = arrive(.5)
+
+  // Compare scroll speed against slower rail-button navigation (.5 -> 0).
+  input.select(0)
+  const buttonFrames = arrive(0)
+  assert(fastScrollFrames < buttonFrames, 'Scroll flight is faster than rail-button flight')
+
+  // Verify fast scroll completes in strictly fewer frames than gentle scroll.
+  wheel(3, 300, 1)
+  const gentleScrollFrames = arrive(.5)
+  assert(fastScrollFrames < gentleScrollFrames, 'Stronger scroll completes leg faster than gentle scroll')
+
+  // 3. Decaying trackpad tail after arriving stays parked; fresh notch continues to .7.
+  wheel(10, 16)
+  assert.equal(input.targetProgress, .5, 'Decaying trackpad tail does not advance past stop')
+  wheel(3, 300, 1)
+  assert.equal(input.targetProgress, .7, 'Fresh notch advances from Asteroid 1 to Asteroid 2')
+
+  // Seamless flow-through: a fresh scroll inside the final 22% of (.5 -> .7) continues to .8 without stopping.
+  while (input.progress < .665 && input.transitioning) input.update()
+  assert(input.transitioning && input.progress >= .66, 'Still approaching .7 inside final 22%')
+  wheel(3, 300, 1)
+  assert.equal(input.targetProgress, .8, 'Fresh scroll inside final 22% flows seamlessly into Asteroid 3 (.8)')
+  arrive(.8)
+
+  // Return to .5 for mid-flight reverse test.
+  input.select(.5)
   arrive(.5)
-  for(let i=0;i<6;i++) wheel(3,80,1)
-  input.update()
-  input.update()
-  const forward=input.progress
-  wheel(-12,400)
-  assert(input.targetProgress < forward,'reverse drops queued forward travel')
-  assert.equal(input.scrubRate,26,'reverse responds quickly even after a gap')
-  input.update()
-  assert(input.progress > forward,'reverse briefly coasts before turning')
-  arrive(input.targetProgress)
-  input.select(.5,true);input.update()
-  wheel(12,320)
-  const small=input.targetProgress-.5
-  wheel(24)
-  assert(Math.abs(input.targetProgress-.5-small*3)<1e-9,'precision wheel distance accumulates proportionally')
-  for(let i=0;i<120;i++){wheel(12);input.update()}
-  arrive(.7)
-  wheel(1)
-  assert.equal(input.targetProgress,.7,'trackpad tail stays at the stop')
-  input.onTouchStart({pointerType:'touch',pointerId:1,clientX:0,clientY:300})
-  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:270})
-  const short=input.targetProgress-.7
-  input.onTouchMove({pointerType:'touch',pointerId:1,clientX:0,clientY:210})
-  assert(Math.abs(input.targetProgress-.7-short*3)<1e-9,'swipe distance controls progress')
+  wheel(3, 300, 1)
+
+  // 4. Mid-flight reverse scroll immediately retargets .5 with zero queue/delay.
+  for (let i = 0; i < 10; i++) input.update()
+  const midFlight = input.progress
+  assert(midFlight > .5 && midFlight < .7)
+  wheel(-18, 16)
+  assert.equal(input.targetProgress, .5, 'Reverse scroll immediately drops forward travel and targets .5')
+  arrive(.5)
+
+  // 5. Touch vertical swipe moves stop-to-stop, opposite swipe reverses immediately, horizontal drag orbits.
+  input.onTouchStart({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 300 })
+  input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 260 })
+  assert.equal(input.targetProgress, .7, 'Upward swipe targets next stop (.7)')
+  for (let i = 0; i < 8; i++) input.update()
+  input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 305 })
+  assert.equal(input.targetProgress, .5, 'Opposite swipe reverses immediately without releasing touch')
   input.onTouchEnd()
-  arrive(input.targetProgress)
-  input.onTouchStart({pointerType:'touch',pointerId:2,clientX:0,clientY:100})
-  const paused=input.progress
+  arrive(.5)
+
+  input.onTouchStart({ pointerType: 'touch', pointerId: 2, clientX: 0, clientY: 100 })
+  const paused = input.progress
   let horizontalRotation = 0
   input.experience.camera.applyOrbitRotation = dx => { horizontalRotation += dx }
-  input.onTouchMove({pointerType:'touch',pointerId:2,clientX:28,clientY:101})
+  input.onTouchMove({ pointerType: 'touch', pointerId: 2, clientX: 28, clientY: 101 })
   assert(horizontalRotation < 0, 'horizontal drag rotates the view')
-  assert.equal(input.targetProgress,paused,'horizontal inspection does not scroll')
+  assert.equal(input.targetProgress, paused, 'horizontal inspection does not scroll')
   input.onTouchEnd()
+
+  // 6. Step-by-step reverse scroll from 1 through [.8, .7, .5, 0].
   input.select(1)
   arrive(1)
-  for(const stop of [.8,.7,.5,0]){
-    for(let i=0;i<6;i++) wheel(-3,80,1)
+  for (const stop of [.8, .7, .5, 0]) {
+    wheel(-3, 300, 1)
+    assert.equal(input.targetProgress, stop)
     arrive(stop)
   }
   input.destroy()
