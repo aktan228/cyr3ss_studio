@@ -10,6 +10,8 @@ export default class EclipseIntro {
     this.elapsed = 0
     this.active = false
     this.done = false
+    this.bgTimer = null
+    this.lastWallTime = 0
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     this.position = new THREE.Vector3()
     this.rotation = new THREE.Euler(0,0,0,'YXZ')
@@ -20,6 +22,15 @@ export default class EclipseIntro {
     this.scenery = new FlightScenery(experience)
     this.motionChanged = () => { if (this.active && this.reducedMotion.matches) this.finish() }
     this.onKey = event => { if (this.active && event.key === 'Escape') this.finish() }
+    this.onVisibilityChange = () => {
+      if (!this.active) return
+      if (document.hidden) {
+        this.lastWallTime = performance.now()
+      } else {
+        this.advanceHidden()
+        if (this.experience.time && 'current' in this.experience.time) this.experience.time.current = performance.now()
+      }
+    }
     this.reducedMotion.addEventListener('change', this.motionChanged)
     window.addEventListener('keydown', this.onKey)
   }
@@ -45,6 +56,7 @@ export default class EclipseIntro {
     this.planet.group.visible = true
     world.stars.setReveal(1)
     world.passingStars.group.visible = true
+    world.instagram?.prepareWarm?.()
     try {
       this.planet.setReveal(1)
       for (const time of [BACKDROP_REVEAL_START + 0.1, (LANDING_START + LANDING_LEVEL_START) / 2, FLIGHT_DURATION]) {
@@ -56,7 +68,11 @@ export default class EclipseIntro {
         this.planet.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio)
         postProcessing.update()
       }
+      if (!this.reducedMotion.matches && typeof matchMedia === 'function' && matchMedia('(any-hover: hover)').matches) {
+        postProcessing.warmExploreWater?.()
+      }
     } finally {
+      world.instagram?.finishWarm?.()
       if (this.planet.burst) this.planet.setFracture(0)
       world.nebula.setReveal(0)
       world.milkyWay.update()
@@ -68,6 +84,34 @@ export default class EclipseIntro {
     }
   }
 
+  startBackgroundLoop() {
+    this.lastWallTime = performance.now()
+    document.addEventListener?.('visibilitychange', this.onVisibilityChange)
+    this.bgTimer = setInterval(() => {
+      if (document.hidden) this.advanceHidden()
+    }, 120)
+    this.bgTimer?.unref?.()
+  }
+
+  stopBackgroundLoop() {
+    if (this.bgTimer !== null) {
+      clearInterval(this.bgTimer)
+      this.bgTimer = null
+    }
+    document.removeEventListener?.('visibilitychange', this.onVisibilityChange)
+  }
+
+  advanceHidden() {
+    if (!this.active) return
+    const now = performance.now()
+    const dt = Math.max(0, (now - this.lastWallTime) / 1000)
+    this.lastWallTime = now
+    if (dt <= 0) return
+    this.elapsed += dt
+    if (this.elapsed >= FLIGHT_DURATION) this.finish()
+    else this.apply(this.elapsed)
+  }
+
   start() {
     if (this.active || this.done) return
     this.fitCamera()
@@ -75,6 +119,7 @@ export default class EclipseIntro {
     this.experience.world.stars.points.visible = true
     this.scenery.root.visible = true
     this.apply(0)
+    this.startBackgroundLoop()
     if (this.reducedMotion.matches) this.finish()
   }
 
@@ -121,7 +166,8 @@ export default class EclipseIntro {
   }
 
   update() {
-    if (!this.active || document.hidden) return
+    if (!this.active) return
+    this.lastWallTime = performance.now()
     this.elapsed += Math.min(this.experience.time.delta,64)/1000
     if (this.elapsed>=FLIGHT_DURATION) this.finish()
     else this.apply(this.elapsed)
@@ -131,6 +177,7 @@ export default class EclipseIntro {
     if (this.done) return
     this.done=true
     this.active=false
+    this.stopBackgroundLoop()
     this.apply(FLIGHT_DURATION)
     const camera=this.experience.camera
     camera.focus.set(0,0,0)

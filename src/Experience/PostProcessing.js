@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import Experience from './Experience.js'
 import WaterRipple from '../UI/WaterRipple.js'
 
@@ -27,9 +28,12 @@ export default class PostProcessing {
       0.82   // threshold: only bright highlights glow
     )
 
+    this.outputPass = new OutputPass()
+
     this.instance = new EffectComposer(this.renderer)
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
+    this.instance.addPass(this.outputPass)
   }
 
   resize() {
@@ -42,7 +46,8 @@ export default class PostProcessing {
     if (!this.renderer.extensions.has('EXT_color_buffer_float')) return
     if (!this.water) {
       this.water = new WaterRipple()
-      this.instance.addPass(this.water)
+      const outputIndex = this.instance.passes.indexOf(this.outputPass)
+      this.instance.insertPass(this.water, outputIndex >= 0 ? outputIndex : this.instance.passes.length)
       this.water.warm(this.renderer)
     }
   }
@@ -59,10 +64,10 @@ export default class PostProcessing {
     surface.addEventListener('pointerleave', () => { this.water.pointing = false }, options)
     const stop = () => this.water.stop()
     document.addEventListener('visibilitychange', stop, options)
-    return (immediate = false) => {
+    return (immediate = false, duration = 0.32) => {
       events.abort()
       if (immediate) this.water.stop()
-      else this.water.fadeOut(0.32)
+      else this.water.fadeOut(duration)
     }
   }
 

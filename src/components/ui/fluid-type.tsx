@@ -174,13 +174,13 @@ void main() {
     // The split grows with the trail's thickness, so a thin, slow trail never tears into separate red, green and blue.
     vec2 disp = (refr * uDisp * 4.0 + velocity * uDisp * 2.0 + n.xy * uDisp * 0.04) * mix(0.2, 1.0, body);
     vec3 col = vec3(0.0);
-    for (int i = 0; i < 9; i++) {
-      vec2 q = p + velocity * 2.0 * float(i);
+    for (int i = 0; i < 5; i++) {
+      vec2 q = p + velocity * 3.6 * float(i);
       col.r += scene(q + disp).r;
       col.g += scene(q).g;
       col.b += scene(q - disp).b;
     }
-    col /= 9.0;
+    col /= 5.0;
     // Dark where you look straight through the glass, brighter towards its edges.
     float fres = pow(1.0 - n.z, 1.2);
     col *= 0.42 + fres * 2.2;
@@ -242,6 +242,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
   const canvas = useRef<HTMLCanvasElement>(null);
   const refreshRef = useRef<(() => void) | null>(null);
   const clearRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(false);
   const settings = useRef({ colors, spill, linger, swirl, aberration, outline });
   useEffect(() => {
     settings.current = { colors, spill, linger, swirl, aberration, outline };
@@ -254,6 +255,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     const el = canvas.current!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (textElement && reduced) return;
+    let active = !textElement || refreshKey === undefined || refreshKey >= 0;
     const gl = el.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false });
     if (!gl) return;
     const float = gl.getExtension("EXT_color_buffer_float");
@@ -348,6 +350,12 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     let low: Target | null = null;
     let lowTmp: Target | null = null;
     const mask = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
 
     const draw = (dest: Target | null) => {
       if (dest) {
@@ -367,6 +375,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
 
     // The words as a texture, filled, at the screen's own size. The shader traces the outline from its edge.
     const paintMask = () => {
+      if (textElement && (W < 2 || H < 2)) return;
       const c = document.createElement("canvas");
       c.width = el.width;
       c.height = el.height;
@@ -682,6 +691,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     io.observe(box);
 
     const onMove = (e: PointerEvent) => {
+      if (!active) return;
       if (textElement && (e.pointerType === "touch" || e.buttons || document.hidden || still)) return;
       const b = box.getBoundingClientRect();
       mouse.x = e.clientX - b.left;
@@ -709,6 +719,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     const ro = new ResizeObserver(() => {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
+        if (textElement && !active) return;
         layout();
         wake(true);
       }, 100);
@@ -716,6 +727,20 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
     ro.observe(box);
     if (textElement) ro.observe(textElement);
     layout();
+
+    const warmPrograms = () => {
+      if (disposed || !programsReady) return;
+      if (!still && curr && prevT && low && lowTmp) step(1 / 60);
+      show();
+      clearTargets();
+      vel[0] = vel[1] = 0;
+      fresh = true;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, el.width, el.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (active) wake(true);
+    };
 
     if (parallel) {
       for (const [key, src] of programSources) P[key] = startProgram(src);
@@ -731,7 +756,7 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
         }
         for (const [key] of programSources) finalizeProgram(P[key]!);
         programsReady = true;
-        wake(true);
+        warmPrograms();
       };
       compileRaf = requestAnimationFrame(pollCompile);
     } else {
@@ -747,18 +772,20 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
           return;
         }
         programsReady = true;
-        wake(true);
+        warmPrograms();
       };
       compileRaf = requestAnimationFrame(compileNext);
     }
 
     refreshRef.current = () => {
       if (disposed) return;
+      active = true;
       layout();
-      wake(true);
+      if (programsReady) wake(true);
     };
     clearRef.current = () => {
       if (disposed) return;
+      active = false;
       pointing = false;
       seen = false;
       busyUntil = 0;
@@ -793,6 +820,10 @@ export function FluidType({ lines, colors = ["#0a45ff", "#22d3ee", "#e8321f", "#
   }, [text, markKey, textElement]);
 
   useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
     if (refreshKey === undefined) return;
     if (refreshKey < 0) clearRef.current?.();
     else refreshRef.current?.();

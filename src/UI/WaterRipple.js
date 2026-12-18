@@ -47,7 +47,7 @@ const surfaceShader = `
       texture2D(uHeight, vUv - vec2(uTexel.x, 0.)).r - texture2D(uHeight, vUv + vec2(uTexel.x, 0.)).r,
       texture2D(uHeight, vUv - vec2(0., uTexel.y)).r - texture2D(uHeight, vUv + vec2(0., uTexel.y)).r);
     vec3 normal = normalize(vec3(slope * 50. * uStrength, 1.));
-    vec2 uv = clamp(vUv + normal.xy * .045 * uStrength, .001, .999);
+    vec2 uv = clamp(vUv + normal.xy * .045 * uStrength, 0., 1.);
     float split = (abs(normal.x) + abs(normal.y)) * .009 * uStrength;
     vec3 color = vec3(texture2D(uImage, uv + vec2(split, 0.)).r,
       texture2D(uImage, uv).g, texture2D(uImage, uv - vec2(split, 0.)).b);
@@ -68,7 +68,9 @@ export default class WaterRipple extends Pass {
     this.accumulator = 0
     this.strength = 0
     this.fadingOut = false
-    this.fadeRate = 1 / 0.32
+    this.fadeStart = 0
+    this.fadeDuration = 320
+    this.fadeFrom = 0
     this.remaining = 0
     this.mouse = new THREE.Vector2()
     this.last = new THREE.Vector2()
@@ -137,14 +139,20 @@ export default class WaterRipple extends Pass {
   fadeOut(duration = 0.32) {
     this.pointing = false
     if (!this.enabled) return
-    this.fadingOut = true
-    this.fadeRate = 1 / Math.max(duration, 0.05)
+    if (!this.fadingOut) {
+      this.fadingOut = true
+      this.fadeStart = performance.now()
+      this.fadeDuration = Math.max(duration * 1000, 50)
+      this.fadeFrom = this.strength
+    }
   }
 
   stop() {
     this.enabled = false
     this.pointing = false
     this.fadingOut = false
+    this.fadeFrom = 0
+    this.fadeStart = 0
     this.strength = 0
     this.remaining = 0
     this.display.uniforms.uStrength.value = 0
@@ -181,22 +189,26 @@ export default class WaterRipple extends Pass {
     }
 
     if (this.fadingOut) {
-      this.strength = Math.max(0, this.strength - dt * this.fadeRate)
+      const elapsed = performance.now() - this.fadeStart
+      const p = THREE.MathUtils.clamp(elapsed / this.fadeDuration, 0, 1)
+      const eased = 1 - Math.pow(1 - p, 3)
+      this.strength = this.fadeFrom * (1 - eased)
+      this.display.uniforms.uStrength.value = this.strength
     } else {
       this.remaining -= dt
       this.strength = Math.min(1, this.strength + dt * 5)
       if (this.remaining < 0.55) {
         this.strength = Math.min(this.strength, Math.max(0, this.remaining / 0.55))
       }
+      const s = this.strength
+      this.display.uniforms.uStrength.value = s * s * (3 - 2 * s)
     }
 
-    const s = this.strength
-    this.display.uniforms.uStrength.value = s * s * (3 - 2 * s)
     this.display.uniforms.uImage.value = readBuffer.texture
     this.display.uniforms.uHeight.value = this.targets[this.current].texture
     this.quad.material = this.display
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer)
     this.quad.render(renderer)
-    if ((this.fadingOut && this.strength <= 0.001) || (!this.fadingOut && this.remaining <= 0)) this.stop()
+    if ((this.fadingOut && (performance.now() - this.fadeStart >= this.fadeDuration || this.strength <= 0.001)) || (!this.fadingOut && this.remaining <= 0)) this.stop()
   }
 }

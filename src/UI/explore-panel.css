@@ -17,7 +17,7 @@
 
 .explore-dialog::backdrop { background: transparent; }
 :is(.hud-header, .asteroid-hologram, .world-route, .scroll-hint, .scene-credits) {
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 body[data-explore-open] :is(.hud-header, .asteroid-hologram, .world-route, .scroll-hint, .scene-credits) {
   opacity: 0 !important;

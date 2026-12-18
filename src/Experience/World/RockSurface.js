@@ -39,7 +39,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float rockLightness = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-      outgoingLight = mix(vec3(rockLightness) * vec3(1.02, 1.0, 0.97), outgoingLight, 0.15);
+      outgoingLight = mix(vec3(rockLightness) * vec3(0.96, 0.99, 1.04), outgoingLight, 0.15);
       ${glow ? `
         float hotVeins = 1.0 - smoothstep(0.025, 0.13, abs(rockNoise(vRockPosition * 38.0) - 0.5));
         float heatPockets = smoothstep(0.40, 0.73, rockNoise(vRockPosition * 12.0));

@@ -275,7 +275,7 @@ export default class PlanetCore {
     this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
     this.interiorHeat.value = .24 * smooth(p, .14, .42) * (1 - smooth(p, .52, .81))
     this.shardVeins.value = smooth(p, .64, .90)
-    this.remainderOpacity.value = 1 - smooth(p, 0.44, 0.54)
+    this.remainderOpacity.value = 1 - smooth(p, 0.41, 0.50)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
     this.fractureUniforms.uSpin.value = phases.spin

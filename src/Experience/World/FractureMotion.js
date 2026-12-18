@@ -2,40 +2,38 @@ import * as THREE from 'three'
 
 export const SHARD_OPEN_DISTANCE = 3.2
 
-// Keep the timing tied to scroll so reversing retraces the same flight.
+// Keep the timing tied to scroll so reversing retraces the same continuous flight.
 export function fracturePhases(progress) {
+  const rawFlight = THREE.MathUtils.clamp((progress - 0.38) / 0.62, 0, 1)
+  const launch = THREE.MathUtils.smootherstep(rawFlight, 0, 0.16)
+  const cruise = 1 - Math.pow(1 - rawFlight, 2.1)
+  const burst = THREE.MathUtils.lerp(THREE.MathUtils.smootherstep(rawFlight, 0, 1), cruise, launch * 0.72)
   return {
     fissure: THREE.MathUtils.smootherstep(progress, 0, 0.38),
-    separation: THREE.MathUtils.smootherstep(progress, 0.405, 0.56),
-    burst: THREE.MathUtils.smootherstep(progress, 0.56, 0.753),
-    turn: THREE.MathUtils.smootherstep(progress, 0.58, 0.78),
+    separation: THREE.MathUtils.smootherstep(progress, 0.38, 0.54),
+    burst,
+    turn: THREE.MathUtils.smootherstep(progress, 0.42, 0.88),
     arrangement: THREE.MathUtils.smoothstep(progress, 0.78, 1),
-    spin: THREE.MathUtils.smootherstep(progress, 0.78, 1) * Math.PI * 2,
+    spin: THREE.MathUtils.smootherstep(progress, 0.44, 1) * Math.PI * 2,
   }
 }
 
-// Choose exits that keep the pieces apart through both flight segments.
-// Closest approach of each pair of linear paths is an analytic quadratic minimum.
-function pairClearance(start, end, i, j) {
-  const gap = start[i].clone().sub(start[j])
-  const travel = end[i].clone().sub(end[j]).sub(gap)
-  const t = travel.lengthSq() > 0 ? THREE.MathUtils.clamp(-gap.dot(travel) / travel.lengthSq(), 0, 1) : 0
-  return gap.addScaledVector(travel, t).length()
-}
-
-export function assignBurstExits(centers, exits, stops) {
-  const opened = centers.map(center => center.clone().multiplyScalar(SHARD_OPEN_DISTANCE))
-  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
-  let best = -Infinity, selected = orders[0]
-  for (const order of orders) {
-    const assigned = order.map(index => exits[index])
-    let clearance = Infinity
-    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-      clearance = Math.min(clearance, pairClearance(opened, assigned, i, j), pairClearance(assigned, stops, i, j))
-    }
-    if (clearance > best) { best = clearance; selected = order }
-  }
-  return selected.map(index => exits[index])
+// Compute each shard's natural quadratic Bézier control point P1 along its
+// radial explosion vector plus forward corridor impulse so the pieces fan out
+// smoothly into the scene and settle on their targets without a boomerang kink.
+export function assignBurstExits(centers, _exits, stops) {
+  const origin = centers.reduce((sum, c) => sum.addScaledVector(c, 1 / centers.length), new THREE.Vector3())
+  const corridorForward = stops[0].clone().sub(origin).normalize()
+  const leg = stops[0].distanceTo(origin)
+  const spread = leg * 0.44
+  return centers.map((center, i) => {
+    const radial = center.clone().sub(origin)
+    const perp = radial.clone().addScaledVector(corridorForward, -radial.dot(corridorForward))
+    if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0).cross(corridorForward)
+    perp.normalize()
+    const forwardKick = stops[i].clone().sub(origin).dot(corridorForward) * 0.24
+    return center.clone().addScaledVector(perp, spread).addScaledVector(corridorForward, forwardKick)
+  })
 }
 
 export function createFractureUniforms() {
@@ -120,10 +118,12 @@ export function applyFractureMotion(material, uniforms) {
       if (fractureParams.z > 0.5) target = uShardTargets[1];
       if (fractureParams.z > 1.5) target = uShardTargets[2];
       vec3 openingOffset = fractureCenter - uOpeningOrigin;
-      vec3 fissureCenter = fractureCenter + openingOffset * (0.19 * plateLift());
-      vec3 separatedCenter = mix(fissureCenter, fractureCenter + openingOffset * ${(SHARD_OPEN_DISTANCE - 1).toFixed(1)}, uBreak);
+      vec3 fissureCenter = fractureCenter + openingOffset * (0.24 * smoothstep(0.15, 1.0, uFissure));
+      float arcT = uBurst;
+      float invArc = 1.0 - arcT;
+      vec3 arcCenter = invArc * invArc * fissureCenter + 2.0 * invArc * arcT * burstTarget + arcT * arcT * target;
       vec3 shardOffset = shardRotate(position - fractureCenter);
-      transformed = shardOffset + mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange);
+      transformed = shardOffset + arcCenter;
       float idlePhase = fractureParams.z * 2.1;
       vec3 idleOffset = vec3(
         (sin(uIdleTime * 0.37 + idlePhase) - sin(idlePhase)) * 0.025,

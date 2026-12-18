@@ -159,8 +159,8 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
  assert.equal(intro.scenery.resources.size,0,'GPU resources disposed')
  intro.finish()
 }
-const e=fixture();e.intro.start();document.hidden=true;e.intro.update();assert.equal(e.intro.elapsed,0);document.hidden=false
-for(let i=0;i<300;i++)e.intro.update()
+const bg=fixture();bg.intro.start();document.hidden=true;bg.intro.update();assert(bg.intro.elapsed>0,'intro keeps advancing when tab is hidden');bg.intro.finish();assert(bg.ready && bg.intro.bgTimer===null,'finishing intro marks ready and stops background timer');document.hidden=false
+const e=fixture();e.intro.start();for(let i=0;i<300;i++)e.intro.update()
 e.camera.instance.aspect=.46;e.sizes.width=390;e.intro.fitCamera();assert(Math.abs(e.intro.elapsed-4.8)<1e-9)
 e.intro.onKey({key:'Escape'});assert(e.ready)
 const reduced=fixture();motion.matches=true;reduced.intro.start();assert(reduced.ready&&reduced.intro.done);motion.matches=false
