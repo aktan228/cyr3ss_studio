@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import Navigation from '../src/Experience/SceneNavigation.js'
 import Camera from '../src/Experience/Camera.js'
-import { approachProgress } from '../src/Experience/JourneyInput.js'
+import { approachProgress, ASTEROID_CLEARANCE_MIN } from '../src/Experience/JourneyInput.js'
 import { VISIT_STOPS } from '../src/Experience/JourneyPath.js'
 
 const element=()=>({disabled:false,dataset:{},style:{setProperty(){}},addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){}})
@@ -71,4 +71,44 @@ assert.equal(nav.progress,.5);assert.equal(nav.inspectionRejoin.active,false)
 const before=camera.instance.position.clone();camera.updateCameraTransform()
 assert(before.distanceTo(camera.instance.position)<1e-8,'reverse orbit handoff has no jump')
 nav.destroy()
-console.log('PASS: approach braking forward/reverse, finite reachable stops, inspection at 5 unfinished approaches × 3 aspects, no handoff/resume snap, no autoplay and reversal during rejoin.')
+
+// Extreme-orbit clearance stress test: spinning 180° behind any asteroid never clips through it on scroll.
+for (const stop of [.5, .7, .8]) {
+  for (const yaw of [-Math.PI, -2 * Math.PI / 3, -Math.PI / 3, Math.PI / 3, 2 * Math.PI / 3, Math.PI]) {
+    for (const pitch of [-0.8, 0, 0.8]) {
+      for (const dir of [1, -1]) {
+        const ctx = setup(1.6), n = ctx.navigation, cam = ctx.camera
+        n.select(stop, true); n.update()
+        assert(n.beginInspection())
+        cam.applyOrbitRotation(yaw, pitch); cam.updateCameraTransform()
+        n.stepScroll(dir)
+        const prevPos = cam.instance.position.clone()
+        const prevQuat = cam.instance.quaternion.clone()
+        let prevStep = 0
+        let totalAngle = 0
+        for (let frame = 0; frame < 400 && n.transitioning; frame++) {
+          n.update()
+          const stepDist = cam.instance.position.distanceTo(prevPos)
+          totalAngle += cam.instance.quaternion.angleTo(prevQuat)
+          prevQuat.copy(cam.instance.quaternion)
+          if (frame > 0) {
+            assert(Math.abs(stepDist - prevStep) < 0.85,
+              `Camera snapped wildly at stop ${stop}, yaw ${yaw}, pitch ${pitch}, dir ${dir}: ${prevStep} -> ${stepDist}`)
+          }
+          prevStep = stepDist
+          prevPos.copy(cam.instance.position)
+          if (!n.route) break
+          for (const target of n.route.targets.slice(0, 3)) {
+            assert(cam.instance.position.distanceTo(target) >= ASTEROID_CLEARANCE_MIN - 1e-5,
+              `Camera clipped asteroid at stop ${stop}, yaw ${yaw}, pitch ${pitch}, dir ${dir}`)
+          }
+        }
+        assert(totalAngle <= Math.PI + 0.05,
+          `Camera spun more than half a turn (${totalAngle.toFixed(2)} rad) at stop ${stop}, yaw ${yaw}, pitch ${pitch}, dir ${dir}`)
+        assert.equal(n.transitioning, false)
+        n.destroy()
+      }
+    }
+  }
+}
+console.log('PASS: approach braking forward/reverse, finite reachable stops, inspection at 5 unfinished approaches × 3 aspects, no handoff/resume snap, no autoplay, reversal during rejoin, and extreme-orbit asteroid clearance.')

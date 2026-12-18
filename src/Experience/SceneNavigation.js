@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
-import { InspectionRejoin } from './JourneyInput.js'
+import { InspectionRejoin, enforceAsteroidClearance } from './JourneyInput.js'
 import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
 
 const FRACTURE_END = 0.38
@@ -40,6 +40,11 @@ export default class SceneNavigation {
     this.inspectionRejoin = new InspectionRejoin()
     this.referenceCamera = new THREE.PerspectiveCamera()
     this.referenceFocus = new THREE.Vector3()
+    this.targetCamera = new THREE.PerspectiveCamera()
+    this.targetFocus = new THREE.Vector3()
+    this.midPosition = new THREE.Vector3()
+    this.midFocus = new THREE.Vector3()
+    this.midUp = new THREE.Vector3()
     this.inspecting = false
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     this.rail = document.querySelector('.world-route')
@@ -260,9 +265,19 @@ export default class SceneNavigation {
     if (this.inspecting || reversedRejoin) {
       journeyPose(this.route, this.progress, this.referenceCamera.position, this.referenceFocus, this.referenceCamera.up)
       this.referenceCamera.lookAt(this.referenceFocus)
-      this.flight.apply(this.route, this.progress, this.referenceCamera, this.reducedMotion.matches)
+      this.flight.apply(this.route, this.progress, this.referenceCamera, true)
+      const dir = Math.sign(target - this.progress)
+      const endStop = dir > 0
+        ? (VISIT_STOPS.find(stop => stop > this.progress) ?? target)
+        : (VISIT_STOPS.findLast(stop => stop < this.progress) ?? target)
+      journeyPose(this.route, endStop, this.targetCamera.position, this.targetFocus, this.targetCamera.up)
+      this.targetCamera.lookAt(this.targetFocus)
+      this.flight.apply(this.route, endStop, this.targetCamera, this.reducedMotion.matches)
+      const midProgress = endStop === 0 ? Math.min(this.progress, 0.38) : (this.progress + endStop) * 0.5
+      journeyPose(this.route, midProgress, this.midPosition, this.midFocus, this.midUp)
       this.inspectionRejoin.capture(this.progress, target, camera.instance, this.referenceCamera, this.referenceFocus,
-        this.inspecting ? camera.focus : this.inspectionRejoin.pivot)
+        this.inspecting ? camera.focus : this.inspectionRejoin.pivot, this.targetCamera.position,
+        this.targetCamera.quaternion, this.midPosition, this.route.targets)
       this.inspecting = false
     }
     this.targetProgress = target
@@ -379,17 +394,12 @@ export default class SceneNavigation {
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
-    this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced)
-    // A small reversible dolly just before each stop gives the braking a soft tail.
-    if (!this.manual && !reduced) {
-      const nearest = VISIT_STOPS.reduce((distance, value) =>
-        value === 0 ? distance : Math.min(distance, Math.abs(p - value)), Infinity)
-      if (nearest < 0.015) camera.instance.translateZ(-0.12 * Math.sin(Math.PI * nearest / 0.015) ** 2)
-    }
+    this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced || this.inspectionRejoin.active)
     if (!reduced) {
       const push = THREE.MathUtils.smootherstep(fracture, 0, .23) * (1 - THREE.MathUtils.smootherstep(fracture, .25, .53))
       camera.instance.translateZ(-.18 * push)
       this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)
+      if (p >= FRACTURE_END) enforceAsteroidClearance(camera.instance, this.route.targets, this.route.up)
     }
     else this.inspectionRejoin.active = false
     const backdropPhase = p / FRACTURE_END

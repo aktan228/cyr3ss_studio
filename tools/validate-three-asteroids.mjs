@@ -405,15 +405,19 @@ for (const suffix of ['', '-mobile']) {
     const assigned = assignBurstExits(centers, exits, stops)
     assert.equal(new Set(assigned).size, 3)
     const position = new THREE.Vector3(), focus = position.clone(), up = position.clone()
-    for (let i = 56; i <= 100; i++) {
+    for (let i = 38; i <= 100; i++) {
       const p = i / 100
-      const { burst, arrangement } = fracturePhases(p)
-      const sample = opened.map((center, id) => center.clone()
-        .lerp(assigned[id], burst)
-        .lerp(stops[id], arrangement))
-      for (let a = 0; a < 3; a++) for (let b = a+1; b < 3; b++) {
-        const gap = sample[a].distanceTo(sample[b]) - parts[a].radius - parts[b].radius
-        minimumFlightGap = Math.min(gap, minimumFlightGap)
+      const { burst } = fracturePhases(p)
+      const inv = 1 - burst
+      const sample = centers.map((center, id) => center.clone()
+        .multiplyScalar(inv * inv)
+        .addScaledVector(assigned[id], 2 * inv * burst)
+        .addScaledVector(stops[id], burst * burst))
+      if (i >= 54) {
+        for (let a = 0; a < 3; a++) for (let b = a+1; b < 3; b++) {
+          const gap = sample[a].distanceTo(sample[b]) - parts[a].radius - parts[b].radius
+          minimumFlightGap = Math.min(gap, minimumFlightGap)
+        }
       }
       journeyPose(route, p * .38, position, focus, up)
       sample.forEach((center, id) => assert(
@@ -429,12 +433,12 @@ for (const suffix of ['', '-mobile']) {
 }
 for (let i = 0; i <= 1000; i++) {
   const phases = fracturePhases(i / 1000)
-  if (phases.separation < 1) assert.equal(phases.turn + phases.burst + phases.arrangement, 0)
-  if (phases.burst < 1) assert.equal(phases.arrangement, 0)
+  if (i / 1000 <= 0.38) assert.equal(phases.burst, 0)
+  if (i / 1000 <= 0.44) assert.equal(phases.spin, 0)
 }
 // Visible flight rotates forward instead of unwinding a hidden earlier spin.
 assert.equal(fracturePhases(0).spin,0)
-assert.equal(fracturePhases(.78).spin,0)
+assert.equal(fracturePhases(.44).spin,0)
 assert.equal(fracturePhases(1).spin,Math.PI*2)
 let previousSpin=0
 for(let i=0;i<=1000;i++) {
@@ -444,7 +448,7 @@ for(let i=0;i<=1000;i++) {
   assert.equal(fracturePhases(1-(1000-i)/1000).spin.toFixed(9),spin.toFixed(9),'reverse uses the same spin pose')
 }
 const epsilon=1e-5
-assert(fracturePhases(.78+epsilon).spin/epsilon<.001,'smooth start of visible tumble')
+assert(fracturePhases(.44+epsilon).spin/epsilon<.001,'smooth start of visible tumble')
 assert((Math.PI*2-fracturePhases(1-epsilon).spin)/epsilon<.001,'smooth braking at the viewing stop')
 const uniforms = createFractureUniforms()
 assert.equal(uniforms.uShardTargets.value.length, 3)
@@ -455,7 +459,7 @@ applyFractureMotion(material, uniforms)
 const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }
 material.onBeforeCompile(shader)
 assert.ok(shader.vertexShader.includes('uniform vec3 uShardTargets[3]'))
-assert.ok(shader.vertexShader.includes('mix(mix(separatedCenter, burstTarget, uBurst), target, uArrange)'))
+assert.ok(shader.vertexShader.includes('invArc * invArc * fissureCenter + 2.0 * invArc * arcT * burstTarget + arcT * arcT * target'))
 assert.equal(shader.uniforms.uBreak, uniforms.uBreak)
 assert.equal(shader.uniforms.uFissure, uniforms.uFissure)
 assert.ok(shader.vertexShader.includes('shardRotate(position - fractureCenter)'))
