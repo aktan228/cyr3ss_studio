@@ -44,4 +44,15 @@ export default class World {
     this.asteroidFlybys.update()
     this.passingStars.update()
   }
+
+  destroy() {
+    this.instagram.destroy()
+    this.asteroidFlybys.destroy()
+    this.passingStars.destroy()
+    this.planetCore.destroy()
+    this.stars.dispose()
+    this.nebula.dispose()
+    this.milkyWay.dispose()
+    this.distantGalaxy.dispose()
+  }
 }

@@ -1,11 +1,10 @@
 import * as THREE from 'three'
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js'
-import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
+import { sampleInstagram } from './InstagramParticles.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
-
 import InstagramInstallation from './InstagramInstallation.js'
 
-export const INSTAGRAM_ROTATION_SPEED=.48
+export { sampleInstagram }
 
 // A quiet, fully formed icon between short fluid deformation episodes.
 export function instagramFlowPulse(time) {
@@ -34,78 +33,99 @@ export function instagramSurfaces() {
   return [border,lens,flash]
 }
 
-export function sampleInstagram(count) {
-  const geometries=instagramSurfaces()
-  let seed=1701
-  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-  const samplers=geometries.map(g=>new MeshSurfaceSampler(new THREE.Mesh(g)).setRandomGenerator(random).build())
-  const positions=new Float32Array(count*3), normals=new Float32Array(count*3), seeds=new Float32Array(count)
-  const point=new THREE.Vector3(), normal=new THREE.Vector3()
-  for(let i=0;i<count;i++) {
-    const pick=random(); const index=pick<.67?0:pick<.965?1:2
-    samplers[index].sample(point,normal)
-    point.toArray(positions,i*3); normal.toArray(normals,i*3); seeds[i]=random()
-  }
-  geometries.forEach(g=>g.dispose())
-  return {positions,normals,seeds}
-}
+const { smoothstep, clamp } = THREE.MathUtils
 
 export default class InstagramHologram {
   constructor(experience) {
-    this.experience=experience
-    this.group=new THREE.Group(); this.group.name='Instagram_Hologram'; this.group.visible=false
+    this.experience = experience
+    this.group = new THREE.Group()
+    this.group.name = 'Instagram_Hologram'
+    this.group.visible = false
     this.group.scale.setScalar(.72)
-    this.baseQuaternion=new THREE.Quaternion()
-    this.model=new THREE.Group(); this.group.add(this.model); experience.scene.add(this.group)
-    this.preference=matchMedia('(prefers-reduced-motion: reduce)')
-    this.assembly=0; this.morph=1; this.clock=0; this.reveal=0; this.drag=null; this.pointerInside=false
-    this.prewarmHandle=null; this.prewarmViaIdle=false; this.physicsCooldown=0; this.physicsResetPending=false; this.destroyed=false
-    this.pointer=new THREE.Vector2(); this.hit=new THREE.Vector3(); this.previous=new THREE.Vector3()
-    this.pointerWorld=new THREE.Vector3(); this.worldScale=new THREE.Vector3()
-    this.stir=0; this.logoYaw=0; this.targetLogoYaw=0; this.previousLogoYaw=0; this.yawVelocity=0
-    this.raycaster=new THREE.Raycaster(); this.plane=new THREE.Plane()
-    this.center=new THREE.Vector3(); this.axis=new THREE.Vector3(); this.inverse=new THREE.Quaternion()
-    this.onMove=e=>{
-      this.pointer.set(e.clientX/experience.sizes.width*2-1,1-e.clientY/experience.sizes.height*2)
-      this.pointerInside=e.target===experience.canvas
-      if(this.drag?.id===e.pointerId) {
-        this.yawVelocity=0
-        const dx=e.clientX-this.drag.x
-        const deltaYaw=dx*.0085
-        const now=performance.now()
-        const moveDt=THREE.MathUtils.clamp((now-this.drag.t)/1000,.004,.08)
-        this.targetLogoYaw+=deltaYaw
-        this.drag.vel=THREE.MathUtils.lerp(this.drag.vel,THREE.MathUtils.clamp(deltaYaw/moveDt,-14,14),.32)
-        this.drag.x=e.clientX
-        this.drag.t=now
+    this.baseQuaternion = new THREE.Quaternion()
+    this.model = new THREE.Group()
+    this.group.add(this.model)
+    experience.scene.add(this.group)
+    this.preference = matchMedia('(prefers-reduced-motion: reduce)')
+    this.assembly = this.morph = this.clock = this.reveal = 0
+    this.drag = this.prewarmHandle = null
+    this.prewarmViaIdle = this.destroyed = false
+    this.physicsCooldown = 0
+    this.physicsResetPending = true
+    this.pointerReady = this.pointerInside = this.pointerSampled = false
+    this.stir = this.logoYaw = this.targetLogoYaw = this.yawVelocity = 0
+    this.pointer = new THREE.Vector2()
+    this.previousPointer = new THREE.Vector2()
+    this.hit = new THREE.Vector3()
+    this.previous = new THREE.Vector3()
+    this.worldScale = new THREE.Vector3()
+    this.raycaster = new THREE.Raycaster()
+    this.plane = new THREE.Plane()
+    this.center = new THREE.Vector3()
+    this.axis = new THREE.Vector3()
+    this.inverse = new THREE.Quaternion()
+
+    this.onMove = e => {
+      if (e.isPrimary === false || (this.drag && this.drag.id !== e.pointerId)) return
+      const { width, height } = experience.sizes
+      this.pointer.set(e.clientX / width * 2 - 1, 1 - e.clientY / height * 2)
+      this.pointerInside = e.target === experience.canvas && e.pointerType !== 'touch'
+      const drag = this.drag
+      if (!drag) return
+      if (!drag.horizontal) {
+        const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y)
+        if (Math.max(dx, dy) < (e.pointerType === 'touch' ? 8 : 5)) return
+        if (dy > dx) {
+          this.drag = null
+          return
+        }
+        drag.horizontal = true
       }
+      const now = performance.now()
+      const dt = clamp((now - drag.t) / 1000, .004, .08)
+      const turn = (e.clientX - drag.x) * Math.PI / clamp(Math.min(width, height) * .49, 185, 480)
+      this.targetLogoYaw += turn
+      const speed = clamp(turn / dt, -8, 8)
+      drag.velocity = THREE.MathUtils.damp(drag.velocity, speed, 24, dt)
+      drag.x = e.clientX
+      drag.t = now
     }
-    this.onDown=e=>{
-      if(!this.isInteractive() || e.button!==0) return
-      this.yawVelocity=0
-      this.targetLogoYaw=this.logoYaw
-      this.onMove(e); this.drag={id:e.pointerId,x:e.clientX,t:performance.now(),vel:0}
+    this.onDown = e => {
+      if (!this.isInteractive() || e.button !== 0 || e.isPrimary === false || this.drag) return
+      this.yawVelocity = 0
+      this.targetLogoYaw = this.logoYaw
+      this.onMove(e)
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), velocity: 0, horizontal: false }
     }
-    this.onUp=e=>{
-      if(this.drag?.id===e.pointerId) {
-        this.yawVelocity=!this.preference.matches && (performance.now()-this.drag.t)<100
-          ? THREE.MathUtils.clamp(this.drag.vel*.6,-8,8)
-          : 0
-        this.drag=null
-      }
-      if(e.pointerType==='touch')this.onLeave()
+    this.onUp = e => {
+      if (this.drag?.id !== e.pointerId) return
+      const released = e.type !== 'pointercancel' && !this.preference.matches
+      const age = (performance.now() - this.drag.t) / 1000
+      this.yawVelocity = released ? this.drag.velocity * .48 * Math.exp(-19 * age) : 0
+      this.drag = null
+      if (e.pointerType === 'touch' || !released) this.onLeave()
     }
-    this.onLeave=()=>{this.pointerInside=false;this.pointerReady=false}
-    this.onBlur=()=>{this.onLeave();this.drag=null;this.yawVelocity=0}
-    experience.canvas.addEventListener('pointerdown',this.onDown)
-    window.addEventListener('pointermove',this.onMove,{passive:true})
-    window.addEventListener('pointerup',this.onUp)
-    window.addEventListener('pointercancel',this.onUp)
-    experience.canvas.addEventListener('pointerleave',this.onLeave)
-    window.addEventListener('blur',this.onBlur)
+    this.onLeave = () => {
+      this.pointerInside = this.pointerReady = this.pointerSampled = false
+    }
+    this.onBlur = () => {
+      this.onLeave()
+      this.drag = null
+      this.yawVelocity = 0
+    }
+    experience.canvas.addEventListener('pointerdown', this.onDown)
+    window.addEventListener('pointermove', this.onMove, { passive: true })
+    window.addEventListener('pointerup', this.onUp)
+    window.addEventListener('pointercancel', this.onUp)
+    experience.canvas.addEventListener('pointerleave', this.onLeave)
+    window.addEventListener('blur', this.onBlur)
   }
 
-  isInteractive() { const n=this.experience.navigation; return this.group.visible && this.assembly>=.999 && n?.progress>.999 && !n.transitioning && !this.experience.contactPanel?.isOpen }
+  isInteractive() {
+    const { navigation, contactPanel, explorePanel } = this.experience
+    return this.group.visible && this.morph === 1 && navigation?.progress > .999 &&
+      !navigation.transitioning && !contactPanel?.isOpen && !explorePanel?.isOpen
+  }
 
   setTarget(target,approach,up) {
     this.group.position.copy(target)
@@ -129,52 +149,74 @@ export default class InstagramHologram {
   }
 
   initialize() {
-    const e=this.experience
-    const coarse=typeof matchMedia==='function'&&Boolean(matchMedia('(pointer: coarse)')?.matches)
-    const dpr=typeof window!=='undefined'?(window.devicePixelRatio||1):1
-    const cores=typeof navigator!=='undefined'?(navigator.hardwareConcurrency||8):8
-    const mobile=e.sizes.width<768||coarse
-    const side=mobile?80:(e.sizes.width>=1280&&cores>6&&dpr<2?160:128)
-    const size=side===160?.0135:side===128?.0155:.0235
-    const count=side*side
-    this.count=count
-    const {positions,normals,seeds}=sampleInstagram(count)
-    const uvs=new Float32Array(count*2), rest=new Float32Array(count*4), surfaceNormals=new Float32Array(count*4)
-    for(let i=0;i<count;i++) {
-      uvs[i*2]=(i%side+.5)/side;uvs[i*2+1]=(Math.floor(i/side)+.5)/side
-      rest.set(positions.subarray(i*3,i*3+3),i*4);rest[i*4+3]=seeds[i]
-      surfaceNormals.set(normals.subarray(i*3,i*3+3),i*4)
+    if (this.initialized || this.destroyed) return
+    const { sizes, renderer } = this.experience
+    const touch = matchMedia('(pointer: coarse)').matches
+    const cores = typeof navigator === 'undefined' ? 8 : navigator.hardwareConcurrency || 8
+    const side = (touch && sizes.width < 1024) || sizes.width < 600 ? 128 : cores <= 4 ? 160 : 192
+    this.count = side * side
+    const samples = sampleInstagram(this.count)
+    const uv = new Float32Array(this.count * 2)
+    for (let i = 0; i < this.count; i++) {
+      uv[i * 2] = (i % side + .5) / side
+      uv[i * 2 + 1] = (Math.floor(i / side) + .5) / side
     }
-    this.restTexture=new THREE.DataTexture(rest,side,side,THREE.RGBAFormat,THREE.FloatType);this.restTexture.needsUpdate=true
-    this.normalTexture=new THREE.DataTexture(surfaceNormals,side,side,THREE.RGBAFormat,THREE.FloatType);this.normalTexture.needsUpdate=true
-    this.zeroTexture=new THREE.DataTexture(new Uint8Array(4),1,1);this.zeroTexture.needsUpdate=true
-    this.uniforms={uTime:{value:0},uReveal:{value:0},uMorph:{value:1},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:size},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
-    const sphere=new THREE.IcosahedronGeometry(1,0)
-    this.geometry=new THREE.InstancedBufferGeometry()
-    this.geometry.index=sphere.index;this.geometry.attributes=sphere.attributes
-    this.geometry.setAttribute('aRest',new THREE.InstancedBufferAttribute(positions,3))
-    this.geometry.setAttribute('aNormal',new THREE.InstancedBufferAttribute(normals,3))
-    this.geometry.setAttribute('aSeed',new THREE.InstancedBufferAttribute(seeds,1))
-    this.geometry.setAttribute('aUv',new THREE.InstancedBufferAttribute(uvs,2))
-    this.geometry.instanceCount=count
-    this.material=new THREE.ShaderMaterial({uniforms:this.uniforms,vertexShader:particleVertex,fragmentShader:particleFragment})
-    this.particles=new THREE.Mesh(this.geometry,this.material);this.particles.frustumCulled=false;this.model.add(this.particles)
-    // Floating-point render targets are required only for the live pusher.
-    // Unsupported devices still render the complete icon and its HTML link.
-    if(e.renderer.instance.extensions.has('EXT_color_buffer_float')) {
-      this.gpu=new GPUComputationRenderer(side,side,e.renderer.instance).setDataType(THREE.HalfFloatType)
-      this.offset=this.gpu.addVariable('textureOffset',offsetShader,this.gpu.createTexture())
-      this.velocity=this.gpu.addVariable('textureVelocity',velocityShader,this.gpu.createTexture())
-      this.physics={uRest:{value:this.restTexture},uNormals:{value:this.normalTexture},uTime:this.uniforms.uTime,uStir:this.uniforms.uStir,uFlow:this.uniforms.uFlow,uDt:{value:0},uActive:{value:0},uReset:{value:1},uPointer:{value:new THREE.Vector3()},uPointerFrom:{value:new THREE.Vector3()},uVelocity:{value:new THREE.Vector3()},uAxis:{value:new THREE.Vector3(0,0,1)}}
-      for(const variable of [this.offset,this.velocity]) {
-        this.gpu.setVariableDependencies(variable,[this.offset,this.velocity])
-        Object.assign(variable.material.uniforms,this.physics)
-      }
-      const error=this.gpu.init()
-      if(error) {this.gpu.dispose();this.gpu=null}
+    this.zeroTexture = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+    this.zeroTexture.needsUpdate = true
+    this.uniforms = {
+      uTime: { value: 0 }, uMotion: { value: 1 }, uStir: { value: 0 }, uFlow: { value: 0 },
+      uReveal: { value: 0 }, uGather: { value: 0 }, uMorph: { value: 0 },
+      uSize: { value: .0355 * 192 / side }, uProjection: { value: 1 },
+      uOffset: { value: this.zeroTexture }, uParticleVelocity: { value: this.zeroTexture },
     }
-    this.installation=new InstagramInstallation(this.group,this.uniforms)
-    this.initialized=true
+    this.geometry = new THREE.BufferGeometry()
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(samples.positions, 3))
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(samples.normals, 3))
+    this.geometry.setAttribute('aSeed', new THREE.BufferAttribute(samples.seeds, 1))
+    this.geometry.setAttribute('aOrbit', new THREE.BufferAttribute(samples.orbits, 3))
+    this.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    this.material = new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: particleVertex, fragmentShader: particleFragment,
+      transparent: true, depthWrite: true,
+    })
+    this.particles = new THREE.Points(this.geometry, this.material)
+    this.particles.name = 'Instagram_Orbital_Particles'
+    this.particles.frustumCulled = false
+    this.model.add(this.particles)
+    // Float targets are only needed for the live brush. The entire arrival and
+    // turntable interaction still work without them.
+    const hover = !touch || matchMedia('(any-hover: hover)').matches
+    if (hover && renderer.instance.extensions.has('EXT_color_buffer_float')) this.initBrush(side, samples)
+    this.installation = new InstagramInstallation(this.group, this.uniforms)
+    this.initialized = true
+  }
+
+  initBrush(side, { positions, seeds }) {
+    const rest = new Float32Array(this.count * 4)
+    for (let i = 0; i < this.count; i++) {
+      rest[i * 4] = positions[i * 3]
+      rest[i * 4 + 1] = positions[i * 3 + 1]
+      rest[i * 4 + 2] = positions[i * 3 + 2]
+      rest[i * 4 + 3] = seeds[i]
+    }
+    this.restTexture = new THREE.DataTexture(rest, side, side, THREE.RGBAFormat, THREE.FloatType)
+    this.restTexture.needsUpdate = true
+    this.gpu = new GPUComputationRenderer(side, side, this.experience.renderer.instance).setDataType(THREE.HalfFloatType)
+    this.offset = this.gpu.addVariable('textureOffset', offsetShader, this.gpu.createTexture())
+    this.velocity = this.gpu.addVariable('textureVelocity', velocityShader, this.gpu.createTexture())
+    this.physics = {
+      uRest: { value: this.restTexture }, uDt: { value: 0 }, uActive: { value: 0 }, uReset: { value: 1 },
+      uPointer: { value: new THREE.Vector3() }, uPointerFrom: { value: new THREE.Vector3() },
+      uVelocity: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, 0, 1) },
+    }
+    for (const variable of [this.offset, this.velocity]) {
+      this.gpu.setVariableDependencies(variable, [this.offset, this.velocity])
+      Object.assign(variable.material.uniforms, this.physics)
+    }
+    if (this.gpu.init()) {
+      this.gpu.dispose()
+      this.gpu = null
+    }
   }
 
   prepareWarm() {
@@ -185,6 +227,7 @@ export default class InstagramHologram {
       position: this.group.position.clone(),
       reveal: this.uniforms.uReveal.value,
       assembly: this.assembly,
+      morph: this.morph,
     }
     this.group.position.set(0, 0, 0)
     this.group.visible = true
@@ -209,6 +252,7 @@ export default class InstagramHologram {
     this.group.visible = s.visible
     this.particles.visible = s.particlesVisible
     this.uniforms.uReveal.value = s.reveal
+    this.uniforms.uMorph.value = s.morph
     this.installation?.update(s.assembly, 0)
     this.uniforms.uOffset.value = this.zeroTexture
     this.uniforms.uParticleVelocity.value = this.zeroTexture
@@ -217,127 +261,143 @@ export default class InstagramHologram {
   }
 
   update() {
-    const e=this.experience,nav=e.navigation
-    if(document.hidden){this.onBlur();return}
-    if(e.ready && nav?.route && nav.progress>=.65 && !this.initialized) this.schedulePrewarm()
-    const active=e.ready && nav?.route && (nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
-    this.group.visible=!!active
-    const interactive=!!active && this.isInteractive()
-    if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
-    if(!this.initialized)this.initialize()
-    const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
-    this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
-    this.uniforms.uPreviousFlow.value=this.uniforms.uFlow.value
-    this.uniforms.uPreviousStir.value=this.uniforms.uStir.value
-    this.uniforms.uFrameDt.value=dt
-    if(!reduced)this.clock+=dt
-    const targetReveal=THREE.MathUtils.smoothstep(nav.progress,.805,.90)
-    const targetAssembly=THREE.MathUtils.smoothstep(nav.progress,.815,.93)
-    const buildDt=Math.min(e.time.delta/1000,.064)
-    this.reveal=reduced?(nav.progress>.805?1:0)
-      :THREE.MathUtils.clamp(targetReveal,this.reveal-buildDt/.38,this.reveal+buildDt/.38)
-    this.assembly=reduced?(nav.progress>.805?1:0)
-      :THREE.MathUtils.clamp(targetAssembly,this.assembly-buildDt/.45,this.assembly+buildDt/.45)
-    this.morph=1
-    this.installation.update(this.assembly,this.clock)
-    this.uniforms.uReveal.value=this.reveal
-    this.uniforms.uMorph.value=1
-    this.particles.visible=this.reveal>.001
-    this.uniforms.uMotion.value=reduced?0:1
-    this.uniforms.uTime.value=this.clock
-    if(this.drag) {
-      if((performance.now()-this.drag.t)>45) this.drag.vel*=Math.exp(-dt*14)
-    } else if(!reduced && Math.abs(this.yawVelocity)>.0005) {
-      this.targetLogoYaw+=this.yawVelocity*dt
-      this.yawVelocity*=Math.exp(-dt*2.8)
-      if(Math.abs(this.yawVelocity)<=.0005) this.yawVelocity=0
+    if (this.destroyed) return
+    const { ready, navigation, time, sizes, renderer } = this.experience
+    if (document.hidden) {
+      this.onBlur()
+      return
     }
-    if(reduced) {
-      this.logoYaw=this.targetLogoYaw
-      this.yawVelocity=0
+    const progress = ready && navigation?.route ? navigation.progress : 0
+    const reduced = this.preference.matches
+    if (progress >= .65 && !this.initialized) this.schedulePrewarm()
+    if (progress <= (reduced ? .90 : .802)) {
+      if (!this.group.visible) return
+      this.group.visible = false
+      this.assembly = this.morph = this.reveal = this.stir = this.clock = 0
+      this.targetLogoYaw = this.logoYaw = this.physicsCooldown = 0
+      this.model.rotation.y = 0
+      this.group.scale.setScalar(.72)
+      this.installation.update(0)
+      this.uniforms.uReveal.value = this.uniforms.uGather.value = this.uniforms.uMorph.value = 0
+      this.uniforms.uOffset.value = this.uniforms.uParticleVelocity.value = this.zeroTexture
+      this.physicsResetPending = true
+      this.onBlur()
+      return
+    }
+    if (!this.initialized) this.initialize()
+    this.group.visible = true
+    const dt = clamp(time.delta / 1000, 0, .064)
+    if (!reduced) this.clock += dt
+
+    // The progression is a pure function of camera travel. Scrubbing back
+    // reverses every stage, including a partially folded lens, without a timer.
+    this.reveal = reduced ? 1 : smoothstep(progress, .802, .842)
+    this.assembly = reduced ? 1 : smoothstep(progress, .815, .93)
+    this.morph = reduced ? 1 : clamp((progress - .972) / .027, 0, 1)
+    // A narrow screen has headroom above the glyph. Let the sculpture grow
+    // into it once the camera clears the wide orbital outline.
+    const portrait = 1 - smoothstep(sizes.width / sizes.height, .56, 1.12)
+    this.group.scale.setScalar(.72 + .12 * portrait * smoothstep(this.morph, .52, 1))
+    const uniforms = this.uniforms
+    uniforms.uReveal.value = this.reveal
+    uniforms.uGather.value = reduced ? 1 : smoothstep(progress, .810, .98)
+    uniforms.uMorph.value = this.morph
+    uniforms.uMotion.value = reduced ? 0 : 1
+    uniforms.uTime.value = this.clock
+    uniforms.uFlow.value = reduced ? 0 : instagramFlowPulse(this.clock)
+    uniforms.uProjection.value = .5 * sizes.height * this.group.scale.x *
+      (renderer.instance.getPixelRatio?.() ?? sizes.pixelRatio ?? 1)
+    this.particles.visible = this.reveal > .001
+    this.installation.update(this.assembly)
+    const interactive = this.isInteractive()
+    this.updateTurn(dt, interactive, reduced)
+    if (this.gpu) this.updateBrush(dt, interactive && !this.drag && !reduced)
+  }
+
+  updateTurn(dt, interactive, reduced) {
+    const before = this.logoYaw
+    if (!interactive) {
+      // Return by the shortest turn while the outline releases into the disk.
+      // Wrapping at rest is invisible, and prevents unwinding multiple revolutions.
+      this.drag = null
+      this.yawVelocity = 0
+      if (this.morph === 0) this.logoYaw = 0
+      else if (Math.abs(this.logoYaw) > Math.PI) this.logoYaw = Math.atan2(Math.sin(this.logoYaw), Math.cos(this.logoYaw))
+      this.targetLogoYaw = this.logoYaw
+    } else if (reduced) {
+      this.logoYaw = this.targetLogoYaw
+      this.yawVelocity = 0
     } else {
-      this.logoYaw=THREE.MathUtils.lerp(this.logoYaw,this.targetLogoYaw,1-Math.exp(-dt*(this.drag?6:4.2)))
+      // Exact solution of a damped follower with an exponentially decaying
+      // release velocity. Position and velocity are independent of refresh rate.
+      const follow = 20, friction = 6
+      const dragDecay = Math.exp(-follow * dt), coast = Math.exp(-friction * dt)
+      const lead = this.yawVelocity / friction
+      this.logoYaw += (this.targetLogoYaw + lead - this.logoYaw) * (1 - dragDecay)
+        - lead * follow / (follow - friction) * (coast - dragDecay)
+      this.targetLogoYaw += lead * (1 - coast)
+      this.yawVelocity *= coast
     }
-    const yawSpeed=Math.abs(this.logoYaw-this.previousLogoYaw)/Math.max(dt,.001)
-    this.previousLogoYaw=this.logoYaw
-    this.stir=reduced?0:THREE.MathUtils.lerp(this.stir,Math.min(yawSpeed*.3,1),1-Math.exp(-dt*4.5))
-    this.uniforms.uStir.value=this.stir
-    this.uniforms.uFlow.value=reduced?0:instagramFlowPulse(this.clock)
-    // Keep the arrival front-facing. Drag turns the logo about the installation's
-    // upright axis like a display turntable, exposing its sides without rolling.
-    this.model.rotation.set(0,this.logoYaw,0)
-    this.model.updateWorldMatrix(true,false)
-    if(this.gpu) {
-      let nearIcon=false
-      if(interactive && this.pointerInside && !reduced) {
-        e.camera.instance.getWorldDirection(this.axis)
-        this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)
-        this.raycaster.setFromCamera(this.pointer,e.camera.instance)
+    const speed = interactive ? Math.min(1, Math.abs(this.logoYaw - before) * .24 / Math.max(dt, .001)) : 0
+    this.stir = reduced ? 0 : THREE.MathUtils.damp(this.stir, speed, 6, dt)
+    this.uniforms.uStir.value = this.stir
+    this.model.rotation.y = this.logoYaw * smoothstep(this.morph, .25, 1)
+  }
+
+  updateBrush(dt, enabled) {
+    const { uVelocity, uAxis, uPointerFrom, uPointer, uActive, uDt, uReset } = this.physics
+    uActive.value = 0
+    uVelocity.value.set(0, 0, 0)
+    if (!enabled || !this.pointerInside) this.pointerReady = this.pointerSampled = false
+    else if (!this.pointerSampled || !this.pointer.equals(this.previousPointer)) {
+      this.pointerSampled = true
+      this.previousPointer.copy(this.pointer)
+      const camera = this.experience.camera.instance
+      camera.getWorldDirection(this.axis)
+      this.model.getWorldPosition(this.center)
+      this.plane.setFromNormalAndCoplanarPoint(this.axis, this.center)
+      this.raycaster.setFromCamera(this.pointer, camera)
+      const hit = this.raycaster.ray.intersectPlane(this.plane, this.hit)
+      if (hit && hit.distanceToSquared(this.center) < (2.15 * this.group.scale.x) ** 2) {
         this.model.getWorldQuaternion(this.inverse).invert()
-        this.physics.uAxis.value.copy(this.axis).applyQuaternion(this.inverse)
-        const hit=this.raycaster.ray.intersectPlane(this.plane,this.hit)
-        nearIcon=Boolean(hit && this.hit.distanceTo(this.center)<2.3)
-        if(nearIcon) {
-          this.physicsCooldown=4.5
-          // Keep history in world coordinates: rotating the icon under a still
-          // pointer must not manufacture a perpetual cursor velocity.
-          if(!this.pointerReady){this.pointerWorld.copy(this.hit);this.previous.copy(this.hit);this.pointerReady=true}
-          this.pointerWorld.lerp(this.hit,1-Math.exp(-dt*18))
-          this.model.getWorldScale(this.worldScale)
-          this.physics.uVelocity.value.subVectors(this.pointerWorld,this.previous)
-            .applyQuaternion(this.inverse).divide(this.worldScale).divideScalar(Math.max(dt,.001)).clampLength(0,8)
-          this.model.worldToLocal(this.physics.uPointerFrom.value.copy(this.previous))
-          this.model.worldToLocal(this.physics.uPointer.value.copy(this.pointerWorld))
-          this.previous.copy(this.pointerWorld)
-          this.physics.uActive.value=1
-        } else {
-          this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
-          this.pointerReady=false
-          this.physics.uActive.value=0
-        }
-      } else {
-        this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
-        this.pointerReady=false
-        this.physics.uActive.value=0
-      }
-      if(reduced) {
-        if(!this.wasReduced || this.physicsResetPending) {
-          this.physics.uReset.value=1
-          this.physics.uActive.value=0
-          this.physics.uDt.value=dt/2
-          this.gpu.compute();this.gpu.compute()
-          this.physicsResetPending=false
-        }
-        this.physicsCooldown=0
-        this.uniforms.uOffset.value=this.zeroTexture
-        this.uniforms.uParticleVelocity.value=this.zeroTexture
-      } else if(this.physicsCooldown>0) {
-        if(!nearIcon) this.physicsCooldown=Math.max(0,this.physicsCooldown-dt)
-        if(this.physicsCooldown===0) {
-          this.physics.uReset.value=1
-          this.physics.uActive.value=0
-          this.physics.uDt.value=dt/2
-          this.gpu.compute();this.gpu.compute()
-          this.physicsResetPending=false
-          this.uniforms.uOffset.value=this.zeroTexture
-          this.uniforms.uParticleVelocity.value=this.zeroTexture
-        } else {
-          this.physics.uReset.value=this.physicsResetPending?1:0
-          this.physicsResetPending=false
-          this.physics.uDt.value=dt/2
-          this.gpu.compute();this.gpu.compute()
-          this.uniforms.uOffset.value=this.gpu.getCurrentRenderTarget(this.offset).texture
-          this.uniforms.uParticleVelocity.value=this.gpu.getCurrentRenderTarget(this.velocity).texture
-        }
-      } else {
-        this.uniforms.uOffset.value=this.zeroTexture
-        this.uniforms.uParticleVelocity.value=this.zeroTexture
-      }
+        this.model.getWorldScale(this.worldScale)
+        uAxis.value.copy(this.axis).applyQuaternion(this.inverse)
+        if (!this.pointerReady) this.previous.copy(hit)
+        uPointerFrom.value.subVectors(this.previous, this.center).applyQuaternion(this.inverse).divide(this.worldScale)
+        uPointer.value.subVectors(hit, this.center).applyQuaternion(this.inverse).divide(this.worldScale)
+        uVelocity.value.subVectors(uPointer.value, uPointerFrom.value).divideScalar(Math.max(dt, .001)).clampLength(0, 8)
+        uActive.value = 1
+        this.previous.copy(hit)
+        this.pointerReady = true
+        this.physicsCooldown = uVelocity.value.lengthSq() > .0001 ? 1.24 : Math.max(this.physicsCooldown, dt)
+      } else this.pointerReady = false
     }
-    this.wasReduced=reduced
+    if (this.preference.matches || !this.morph) this.physicsCooldown = 0
+    if (this.physicsCooldown <= 0) {
+      this.uniforms.uOffset.value = this.zeroTexture
+      this.uniforms.uParticleVelocity.value = this.zeroTexture
+      this.physicsResetPending = true
+      uReset.value = 1
+      return
+    }
+    // Reset both variables with one pass before applying a new stroke. Each
+    // pass reads only the current render target, never the previous frame pair.
+    if (this.physicsResetPending) {
+      uReset.value = 1
+      this.gpu.compute()
+      this.physicsResetPending = false
+    }
+    uReset.value = 0
+    const steps = Math.ceil(dt * 60)
+    uDt.value = steps ? dt / steps : 0
+    for (let i = 0; i < steps; i++) this.gpu.compute()
+    this.uniforms.uOffset.value = this.gpu.getCurrentRenderTarget(this.offset).texture
+    this.uniforms.uParticleVelocity.value = this.gpu.getCurrentRenderTarget(this.velocity).texture
+    this.physicsCooldown = Math.max(0, this.physicsCooldown - dt)
   }
 
   destroy() {
+    if (this.destroyed) return
     this.destroyed=true
     if(this.prewarmHandle!==null) {
       if(this.prewarmViaIdle && typeof window!=='undefined' && typeof window.cancelIdleCallback==='function') window.cancelIdleCallback(this.prewarmHandle)
@@ -350,8 +410,7 @@ export default class InstagramHologram {
     window.removeEventListener('pointercancel',this.onUp);window.removeEventListener('blur',this.onBlur)
     this.group.removeFromParent()
     this.offset?.material.dispose();this.velocity?.material.dispose()
-    this.gpu?.dispose();this.restTexture?.dispose();this.normalTexture?.dispose();this.zeroTexture?.dispose()
+    this.gpu?.dispose();this.restTexture?.dispose();this.zeroTexture?.dispose()
     this.geometry?.dispose();this.material?.dispose();this.installation?.destroy()
   }
 }
-

@@ -118,7 +118,7 @@ export default class AsteroidFlybys {
     const e = this.experience
     if (!e.ready || e.intro?.active || this.motion.matches
       || e.navigation.progress > 0.001 || e.navigation.targetProgress > 0.001) {
-      this.reset()
+      if (this.clock || this.root.visible) this.reset()
       return
     }
     if (document.hidden || e.contactPanel?.isOpen || e.explorePanel?.isOpen) return

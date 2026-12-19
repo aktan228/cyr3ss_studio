@@ -12,17 +12,35 @@ function fixture(){
 }
 const prewarm=fixture();prewarm.h.update();assert.equal(prewarm.h.group.visible,false,'hologram stays hidden while scheduling idle prewarm');assert.notEqual(prewarm.h.prewarmHandle,null,'idle prewarm scheduled at Asteroid 2/3');prewarm.h.destroy()
 const {e,h}=fixture();e.navigation.progress=.80;h.update();assert.equal(h.group.visible,false,'zero draw calls at Asteroid 3 before departure')
-e.navigation.progress=.85
+e.navigation.progress=.825
 for(let i=0;i<25;i++)h.update()
-assert(h.group.visible&&h.particles.visible,'pre-formed icon materializes smoothly during early approach')
+assert(h.group.visible&&h.particles.visible,'The incoming spiral is made of the logo particles')
 assert.equal(h.energy,undefined,'blinding EnergyOrb is removed')
-assert.equal(h.uniforms.uMorph.value,1,'icon stays pre-formed without a compressed ball stage')
-assert(h.reveal>0,'scan-in reveal is active during approach')
+assert.equal(h.uniforms.uMorph.value,0,'The overhead view uses the full orbital volume')
+assert(h.reveal>.5 && h.reveal<1,'The spiral catches light during the turn from Asteroid 03')
+e.navigation.progress=.85;h.update()
+assert.equal(h.reveal,1,'All spiral arms are visible during alignment')
+const incoming=h.particles
 e.navigation.progress=.93
 for(let i=0;i<30;i++)h.update()
-assert.equal(h.reveal,1,'hologram is 100% resolved before the crown pass')
+assert.equal(h.reveal,1,'The spiral is fully resolved before the crown pass')
 assert.equal(h.assembly,1,'installation finishes assembly before arrival')
 assert.equal(h.isInteractive(),false)
+const phases=[.93,.955,.97,.98,.985,.99,.995,.999,1]
+const assembly=phases.map(p=>{
+ e.navigation.progress=p;h.update()
+ assert.equal(h.particles,incoming,'No mesh swap while gathering')
+ assert.equal(h.isInteractive(),false,'Input is locked until the camera has arrived')
+ return h.uniforms.uMorph.value
+})
+assert.equal(assembly[2],0)
+assert(assembly[3]>0 && assembly[3]<.4,'Core begins to resolve at the crown')
+for(let i=3;i<8;i++)assert(assembly[i]>assembly[i-1],'One continuous assembly along the turn')
+assert.equal(assembly.at(-1),1,'The contour is locked at arrival')
+for(let i=phases.length-1;i>=0;i--){
+ e.navigation.progress=phases[i];h.update()
+ assert.equal(h.uniforms.uMorph.value,assembly[i],'Backward input exactly reverses the build')
+}
 e.navigation.progress=1;e.navigation.transitioning=false;h.update();assert(h.isInteractive(),'interactive immediately on arrival')
 let computeSteps=0
 h.gpu={compute(){computeSteps++},getCurrentRenderTarget(){return{texture:h.zeroTexture}},dispose(){}}

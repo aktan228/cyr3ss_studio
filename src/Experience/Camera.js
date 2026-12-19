@@ -2,98 +2,138 @@ import * as THREE from 'three'
 import Experience from './Experience.js'
 import { Config } from './Config.js'
 
+const { clamp, smootherstep } = THREE.MathUtils
+const axis = new THREE.Vector3()
+const turn = new THREE.Quaternion()
+const coastRate = 6.6
+
 export default class Camera {
   constructor() {
     this.experience = new Experience()
     this.sizes = this.experience.sizes
     this.scene = this.experience.scene
     this.canvas = this.experience.canvas
-
-    // Orbital Camera State (Spaceship flying around the planet)
     this.focus = new THREE.Vector3()
-    this.distance = 5.5
-    this.targetDistance = 5.5
+    this.distance = this.targetDistance = 5.5
     const home = Config.camera.homeOrbit
     this.homeQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(home.pitch, home.yaw, home.roll, 'YXZ'))
     this.orbitQuaternion = this.homeQuaternion.clone()
     this.isDragging = false
-    this.previousPointer = { x: 0, y: 0 }
+    this.pointer = null
     this.angularVelocity = { x: 0, y: 0 }
-    this.friction = 0.94
-
+    this.recenter = null
+    this.parallax = new THREE.Vector2()
+    this.cursor = new THREE.Vector2()
+    this.viewTime = 0
+    this.basePosition = new THREE.Vector3()
+    this.baseRotation = new THREE.Quaternion()
+    this.baseUp = new THREE.Vector3()
+    this.offset = new THREE.Vector3()
+    this.rotation = new THREE.Euler(0, 0, 0, 'YXZ')
     this.setInstance()
     this.setOrbitControls()
-
   }
 
   setInstance() {
-    this.instance = new THREE.PerspectiveCamera(
-      Config.camera.fov,
-      this.sizes.width / this.sizes.height,
-      Config.camera.near,
-      Config.camera.far
-    )
+    this.instance = new THREE.PerspectiveCamera(Config.camera.fov,
+      this.sizes.width / this.sizes.height, Config.camera.near, Config.camera.far)
     this.updateCameraTransform()
     this.scene.add(this.instance)
   }
 
   setOrbitControls() {
-    window.addEventListener('pointerdown', (e) => {
-      const navigation = this.experience.navigation
-      if (!this.experience.ready || (navigation?.index === 4 && navigation.progress === 1) || e.pointerType === 'touch' || e.target !== this.canvas) return
-      if (navigation && !navigation.beginInspection()) return
-      this.isDragging = true
-      this.previousPointer = { x: e.clientX, y: e.clientY }
-      this.angularVelocity = { x: 0, y: 0 }
-    })
-
-    window.addEventListener('pointermove', (e) => {
-      if (!this.isDragging) return
-
-      const deltaX = e.clientX - this.previousPointer.x
-      const deltaY = e.clientY - this.previousPointer.y
-
-      // Inverse direction so dragging left orbits the camera right
-      this.angularVelocity.x = -deltaX * 0.004
-      this.angularVelocity.y = -deltaY * 0.004
-
-      this.applyOrbitRotation(this.angularVelocity.x, this.angularVelocity.y)
-
-      this.previousPointer = { x: e.clientX, y: e.clientY }
-    })
-
-    const stopDragging = () => {
-      this.isDragging = false
+    this.events = new AbortController()
+    const options = { signal: this.events.signal, passive: true }
+    this.canvas.addEventListener('pointerdown', e => {
+      const { ready, navigation } = this.experience
+      if (!ready || navigation?.progress === 1 || e.pointerType === 'touch' || e.isPrimary === false || e.button !== 0) return
+      this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp }
+      this.angularVelocity.x = this.angularVelocity.y = 0
+    }, options)
+    window.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch' || e.isPrimary === false) return
+      this.cursor.set(e.clientX / this.sizes.width * 2 - 1, 1 - 2 * e.clientY / this.sizes.height)
+      const last = this.pointer
+      if (!last || e.pointerId !== last.id) return
+      const dx = e.clientX - last.x, dy = e.clientY - last.y
+      if (!this.isDragging) {
+        // Share the project panel's six-pixel click tolerance.
+        if (dx * dx + dy * dy < 36) return
+        if (!this.experience.navigation.beginInspection()) return
+        this.canvas.setPointerCapture?.(e.pointerId)
+        this.canvas.classList.add('is-orbiting')
+        this.isDragging = true
+      }
+      this.dragBy(-dx, -dy, e.timeStamp - last.time)
+      last.x = e.clientX
+      last.y = e.clientY
+      last.time = e.timeStamp
+    }, options)
+    const end = e => {
+      if (this.pointer?.id !== e.pointerId) return
+      this.endDrag(e.type === 'pointercancel' || e.timeStamp - this.pointer.time > 64)
     }
+    window.addEventListener('pointerup', end, options)
+    window.addEventListener('pointercancel', end, options)
+    this.canvas.addEventListener('lostpointercapture', end, options)
+    document.addEventListener('pointerleave', () => this.cursor.set(0, 0), options)
+    window.addEventListener('blur', () => {
+      this.endDrag(true)
+      this.cursor.set(0, 0)
+    }, options)
+  }
 
-    window.addEventListener('pointerup', stopDragging)
-    window.addEventListener('pointerleave', stopDragging)
+  dragBy(dx, dy, milliseconds, touch = false) {
+    const gain = touch ? .0062 : clamp(3.05 / this.sizes.height, .0027, .0048)
+    const dt = clamp(milliseconds / 1000 || 1 / 60, .004, .065)
+    const follow = 1 - Math.exp(-dt * 29)
+    const speed = this.angularVelocity
+    speed.x += (clamp(dx * gain / dt, -2.4, 2.4) - speed.x) * follow
+    speed.y += (clamp(dy * gain / dt, -2.4, 2.4) - speed.y) * follow
+    this.applyOrbitRotation(dx * gain, dy * gain)
+  }
+
+  endDrag(stop = false) {
+    if (this.pointer && this.canvas?.hasPointerCapture?.(this.pointer.id)) {
+      this.canvas.releasePointerCapture(this.pointer.id)
+    }
+    this.canvas?.classList.remove('is-orbiting')
+    this.isDragging = false
+    this.pointer = null
+    if (stop || this.experience.navigation?.reducedMotion.matches) {
+      this.angularVelocity.x = this.angularVelocity.y = 0
+    }
   }
 
   applyOrbitRotation(deltaX, deltaY) {
-    // Screen-space axes relative to current camera view
-    const axisY = new THREE.Vector3(0, 1, 0).applyQuaternion(this.instance.quaternion)
-    const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(this.instance.quaternion)
+    this.recenter = null
+    const angle = Math.hypot(deltaX, deltaY)
+    if (angle < 1e-10) return
+    // A single local rotation keeps the release axis invariant across
+    // framerates and never relies on a world-up pole.
+    axis.set(deltaY / angle, deltaX / angle, 0)
+    this.orbitQuaternion.multiply(turn.setFromAxisAngle(axis, angle)).normalize()
+  }
 
-    const qY = new THREE.Quaternion().setFromAxisAngle(axisY, deltaX)
-    const qX = new THREE.Quaternion().setFromAxisAngle(axisX, deltaY)
-
-    this.orbitQuaternion.premultiply(qY)
-    this.orbitQuaternion.premultiply(qX)
+  returnTo(quaternion, immediate = false) {
+    this.endDrag(true)
+    const angle = this.orbitQuaternion.angleTo(quaternion)
+    if (immediate || angle < .001) {
+      this.orbitQuaternion.copy(quaternion)
+      this.recenter = null
+      this.updateCameraTransform()
+      return
+    }
+    this.recenter = { from: this.orbitQuaternion.clone(), to: quaternion.clone(),
+      elapsed: 0, duration: .45 + .88 * angle / Math.PI }
   }
 
   updateCameraTransform() {
-    // Position camera on sphere of radius `distance` around (0, 0, 0)
-    const offset = new THREE.Vector3(0, 0, this.distance)
-    offset.applyQuaternion(this.orbitQuaternion)
-
-    this.instance.position.copy(offset).add(this.focus)
-
-    // Calculate camera up-vector from quaternion so it never locks
-    const upVector = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orbitQuaternion)
-    this.instance.up.copy(upVector)
-
-    this.instance.lookAt(this.focus)
+    const { instance, orbitQuaternion } = this
+    instance.position.set(0, 0, this.distance).applyQuaternion(orbitQuaternion).add(this.focus)
+    instance.up.set(0, 1, 0).applyQuaternion(orbitQuaternion)
+    instance.quaternion.copy(orbitQuaternion)
+    instance.updateMatrixWorld()
   }
 
   resize() {
@@ -102,18 +142,77 @@ export default class Camera {
   }
 
   update() {
-    // Inertial gliding when released
-    if (!this.isDragging) {
-      if (Math.abs(this.angularVelocity.x) > 0.00005 || Math.abs(this.angularVelocity.y) > 0.00005) {
-        this.applyOrbitRotation(this.angularVelocity.x, this.angularVelocity.y)
-        this.angularVelocity.x *= this.friction
-        this.angularVelocity.y *= this.friction
-      }
+    const { time, navigation, contactPanel, explorePanel } = this.experience
+    if (contactPanel?.isOpen || explorePanel?.isOpen) return
+    const dt = clamp(time.delta / 1000, 0, .064)
+    const reduced = navigation?.reducedMotion.matches
+    if (this.recenter) {
+      const reset = this.recenter
+      reset.elapsed += dt
+      const u = reduced ? 1 : smootherstep(reset.elapsed, 0, reset.duration)
+      this.orbitQuaternion.slerpQuaternions(reset.from, reset.to, u)
+      if (u >= 1) this.recenter = null
+    } else if (!this.isDragging) {
+      const speed = this.angularVelocity
+      if (!reduced && Math.abs(speed.x) + Math.abs(speed.y) > .0002) {
+        const decay = Math.exp(-coastRate * dt)
+        const area = (1 - decay) / coastRate
+        this.applyOrbitRotation(speed.x * area, speed.y * area)
+        speed.x *= decay
+        speed.y *= decay
+      } else speed.x = speed.y = 0
     }
-
-    // Smooth distance zoom damping
-    this.distance += (this.targetDistance - this.distance) * 0.08
-
+    this.distance += (this.targetDistance - this.distance) * (1 - Math.exp(-dt * 8))
     this.updateCameraTransform()
+  }
+
+  // Parallax belongs to the rendered view only. The flight, drag and
+  // raycasting code share a stable base pose even on the first frame of input.
+  applyViewOffset() {
+    const { ready, navigation, time, contactPanel, explorePanel } = this.experience
+    if (!ready || navigation.reducedMotion.matches) {
+      this.parallax.set(0, 0)
+      return
+    }
+    const dt = clamp(time.delta / 1000, 0, .064)
+    if (!contactPanel?.isOpen && !explorePanel?.isOpen) {
+      this.viewTime += dt
+      const rest = !navigation.transitioning && !this.isDragging
+      const amount = rest ? (navigation.index === 4 ? .32 : 1) : 0
+      const follow = 1 - Math.exp(-dt * (rest ? 4.4 : 9.5))
+      const x = this.cursor.x * .029 + .0036 * Math.sin(this.viewTime * .43)
+      const y = this.cursor.y * .019 + .0026 * Math.sin(this.viewTime * .61)
+      this.parallax.x += (x * amount - this.parallax.x) * follow
+      this.parallax.y += (y * amount - this.parallax.y) * follow
+    }
+    if (this.parallax.lengthSq() < 1e-10) return
+    this.offsetActive = true
+    const view = this.instance
+    this.baseRotation.copy(view.quaternion)
+    this.basePosition.copy(view.position)
+    this.baseUp.copy(view.up)
+    const { x, y } = this.parallax
+    const radius = Math.min(this.distance, 9)
+    this.offset.set(x * radius, y * radius, 0).applyQuaternion(view.quaternion)
+    view.position.add(this.offset)
+    this.rotation.set(-y * .81, x * .81, 0)
+    view.quaternion.multiply(turn.setFromEuler(this.rotation))
+    view.up.set(0, 1, 0).applyQuaternion(view.quaternion)
+    view.updateMatrixWorld()
+  }
+
+  restoreView() {
+    if (!this.offsetActive) return
+    this.instance.quaternion.copy(this.baseRotation)
+    this.instance.position.copy(this.basePosition)
+    this.instance.up.copy(this.baseUp)
+    this.instance.updateMatrixWorld()
+    this.offsetActive = false
+  }
+
+  destroy() {
+    this.endDrag(true)
+    this.events.abort()
+    this.instance.removeFromParent()
   }
 }

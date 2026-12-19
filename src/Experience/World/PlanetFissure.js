@@ -4,25 +4,21 @@ export const WAVE_SLOPE = -0.36
 export const WAVE_HEIGHT = 0.29
 export const WAVE_ANGLE = Math.atan(WAVE_SLOPE)
 
-// Coordinates are normalized to the planet radius and oriented to the home view.
-export const fissureField = `
-  float fissureDistance(vec2 p) {
-    float segment = p.x * 4.4 + 0.7;
-    float bend = mix(sin(floor(segment) * 5.7), sin((floor(segment) + 1.0) * 5.7), fract(segment));
-    return abs(p.y - (p.x * ${WAVE_SLOPE} + ${WAVE_HEIGHT}) - bend * 0.085);
-  }
-`
-
 export function createFissureUniforms(radius, homeQuaternion) {
+  const axis = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(homeQuaternion).divideScalar(radius)
   return {
-    uFissureUp: { value: new THREE.Vector3(0, 1, 0).applyQuaternion(homeQuaternion).divideScalar(radius) },
-    uFissureRight: { value: new THREE.Vector3(1, 0, 0).applyQuaternion(homeQuaternion).divideScalar(radius) },
+    uFissureUp: { value: axis(0, 1, 0) },
+    uFissureRight: { value: axis(1, 0, 0) },
+    uFissureFront: { value: axis(0, 0, 1) },
     uFissureOpen: { value: 0 },
     uFissureHeat: { value: 0 },
     uFissureWeb: { value: 0 },
+    uFissureTouch: { value: new THREE.Vector4(0, 0, 1, 0) },
   }
 }
 
+// The two vertex channels describe actual large and small joints. A pressure
+// front travels through those joints in rest space, even on reverse scroll.
 export function applyPlanetFissure(material, uniforms) {
   const previous = material.onBeforeCompile
   const key = material.customProgramCacheKey()
@@ -31,36 +27,45 @@ export function applyPlanetFissure(material, uniforms) {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 uFissureUp, uFissureRight;
-        varying vec2 vFissure;
+        attribute vec2 fault;
+        uniform vec3 uFissureUp, uFissureRight, uFissureFront;
+        varying vec3 vFissure;
+        varying vec2 vJoints;
       `)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 rest = (modelMatrix * vec4(position, 1.0)).xyz;
-        vFissure = vec2(dot(rest, uFissureRight), dot(rest, uFissureUp));
+        vFissure = vec3(dot(rest, uFissureRight), dot(rest, uFissureUp), dot(rest, uFissureFront));
+        vJoints = fault;
       `)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uFissureOpen, uFissureHeat, uFissureWeb;
-        varying vec2 vFissure;
-        ${fissureField}
+        uniform vec4 uFissureTouch;
+        varying vec3 vFissure;
+        varying vec2 vJoints;
       `)
       .replace('#include <opaque_fragment>', `
-        if (uFissureWeb > 0.0) {
-          float seam = fissureDistance(vFissure);
-          float opening = uFissureOpen * (0.061 + 0.035 * sin(vFissure.x * 5.6 + 0.5));
-          if (seam < opening) discard;
-          float lip = 1.0 - smoothstep(0.001, 0.055, seam - opening);
-          float spread = 1.0 - smoothstep(0.09, mix(0.14, 1.28, uFissureWeb), seam);
-          outgoingLight *= 1.0 - uFissureWeb * 0.24;
+        float hover = (1. - smoothstep(.01, .46, distance(uFissureTouch.xyz, vFissure))) *
+          uFissureTouch.w * (1. - uFissureWeb);
+        if (uFissureHeat > 0. || hover > 0.) {
+          float reach = distance(vFissure, vec3(-.54, .41, .73));
+          float pulse = uFissureWeb * 2.65 - reach + .16 * sin(dot(vFissure, vec3(14., -7., 8.)));
+          float arrival = smoothstep(-.17, .31, pulse);
+          float fracture = arrival * uFissureHeat;
+          float branch = smoothstep(.63, .97, vJoints.y) * (.27 + .43 * uFissureOpen);
+          float seam = max(smoothstep(.63, .98, vJoints.x), branch);
+          float halo = max(vJoints.x * .22, vJoints.y * .09);
+          float flicker = .55 + .25 * sin(dot(vFissure, vec3(28., 17., 41.)));
+          outgoingLight *= 1. + hover * .58 - uFissureOpen * .28;
+          outgoingLight += vec3(.13, .59, 1.39) * (seam + halo) * (fracture + hover * .37) * flicker;
           #ifdef USE_EMISSIVEMAP
-            vec3 bakedCrack = texture2D(emissiveMap, vEmissiveMapUv).rgb;
-            float crack = max(bakedCrack.r, max(bakedCrack.g, bakedCrack.b));
-            outgoingLight += vec3(0.055, 0.27, 0.9) * crack * spread * uFissureWeb;
+            vec3 trace = texture2D(emissiveMap, vEmissiveMapUv).rgb;
+            float baked = max(trace.r, max(trace.g, trace.b));
+            outgoingLight += vec3(.055, .29, .80) * baked * (fracture + hover * .74);
           #endif
-          outgoingLight += vec3(.43,.81,1.2) * lip * uFissureHeat * .54;
         }
         #include <opaque_fragment>
       `)
   }
-  material.customProgramCacheKey = () => `${key}-planet-diagonal-fissure-v2`
+  material.customProgramCacheKey = () => `${key}-fault-propagation-v3`
 }

@@ -1,6 +1,26 @@
 import * as THREE from 'three'
 import { ConvexHull } from 'three/addons/math/ConvexHull.js'
 
+// Fracture pivots represent mass. The camera needs the visual centre of each
+// asymmetric fragment instead. Measure the arrival silhouette once, in its
+// final local frame, and translate the physical pivot by the inverse offset.
+export function frameShardCenters(core, route) {
+  const centers = route.targets.slice(0, 3)
+  if (!core.shardOutlines) return centers
+  const point = new THREE.Vector3()
+  const scale = core.fractureAsset.getWorldScale(point).x
+  return centers.map((target, i) => {
+    const bounds = new THREE.Box3()
+    for (const offset of core.shardOutlines[i].offsets) {
+      point.copy(offset).applyQuaternion(core.shardFrames[i]).multiplyScalar(scale)
+      bounds.expandByPoint(point)
+    }
+    bounds.getCenter(point)
+    return target.clone().addScaledVector(route.turnSides[i], -point.x)
+      .addScaledVector(route.up, -point.y)
+  })
+}
+
 // Build small proxies once, while the fragment assets are loading.
 export function buildShardOutlines(surfaces, centers) {
   const vertices = centers.map(() => new Map())

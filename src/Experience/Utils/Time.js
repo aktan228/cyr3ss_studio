@@ -10,17 +10,29 @@ export default class Time extends EventEmitter {
     this.delta = 16
 
     this.tick = this.tick.bind(this)
-    window.requestAnimationFrame(this.tick)
+    this.onVisibility = () => {
+      window.cancelAnimationFrame(this.frame)
+      this.current = performance.now()
+      if (!document.hidden) this.frame = window.requestAnimationFrame(this.tick)
+    }
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.onVisibility()
   }
 
   tick() {
     const currentTime = performance.now()
-    this.delta = currentTime - this.current
+    this.delta = Math.min(64, currentTime - this.current)
     this.current = currentTime
-    this.elapsed = this.current - this.start
+    this.elapsed += this.delta
 
     this.trigger('tick')
 
-    window.requestAnimationFrame(this.tick)
+    this.frame = window.requestAnimationFrame(this.tick)
+  }
+
+  destroy() {
+    window.cancelAnimationFrame(this.frame)
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.off('tick')
   }
 }

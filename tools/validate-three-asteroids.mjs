@@ -150,7 +150,8 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   scrubTo(0.18)
   const routePosition = impactCamera.instance.position.clone()
   impact.applyBurstCamera()
-  assert(impact.burstImpact > 0 && impactCamera.instance.position.distanceTo(routePosition) > 0.1)
+  const kick = impactCamera.instance.position.distanceTo(routePosition)
+  assert(impact.burstImpact > 0 && kick > 0 && kick < .035, 'impact starts progressively without a first-frame jump')
   impact.restoreBurstCamera()
   assert(impactCamera.instance.position.distanceTo(routePosition) < 1e-9, 'the impulse leaves the route pose intact')
   for (let i = 0; i < 16; i++) {
@@ -184,7 +185,8 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3()
     journeyPose(route, start + (end - start) * 0.12, position, focus, new THREE.Vector3())
     if (index === 4) {
-      assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'The final approach aligns before the dive')
+      assert.ok(position.distanceTo(route.positions[index]) > 1, 'The final approach leaves 03 without a stationary pan')
+      assert.ok(position.distanceTo(route.targets[2]) > 3, 'The crane shot clears the third asteroid')
       continue
     }
     assert.ok(position.distanceTo(route.positions[index]) > 0.5, 'The camera is already moving during the turn')
@@ -205,12 +207,15 @@ for (const aspect of [1440 / 900, 390 / 844]) {
       assert.ok(Math.abs(position.distanceTo(focus) - arrivalDistance(camera, index - 1)) < 1e-8)
     }
   }
-  for (const progress of [0, 0.08, 0.16, 0.24, 0.26]) {
+  for (const progress of [0, 0.08, 0.16, 0.18, 0.193]) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3()
     journeyPose(route, progress, position, focus, new THREE.Vector3())
     assert.ok(position.distanceTo(route.start) < 1e-8, 'Camera waits for the explosion to clear the screen')
     assert.ok(focus.length() < 1e-8)
   }
+  const chasePosition = new THREE.Vector3()
+  journeyPose(route, .26, chasePosition, new THREE.Vector3(), new THREE.Vector3())
+  assert(chasePosition.distanceTo(route.start) > 4, 'the dolly starts following the first shard as the dust clears')
   camera.instance.updateMatrixWorld(true)
   for (const target of route.burstTargets) {
     const ndc = target.clone().project(camera.instance)
@@ -468,13 +473,13 @@ assert.ok(!shader.fragmentShader.includes('uShardVisibility'))
 assert.ok(shader.vertexShader.includes('smoothstep(fractureParams.z * 0.10, 1.0, progress)'))
 assert.equal(shader.uniforms.uSpin,uniforms.uSpin)
 assert.ok(shader.vertexShader.includes('shardPhase(uSpin / 6.28318530718)'))
-assert.ok(shader.vertexShader.includes('? 1.0 : (fractureParams.z < 1.5 ? -1.0 : 2.0)'))
+assert.ok(shader.vertexShader.includes('uShardIdle[int(fractureParams.z)].w * uArrange'), 'idle motion is weighted by separation')
 assert.ok(shader.fragmentShader.includes('float rockLightness'))
 assert.ok(shader.fragmentShader.includes('rockNoise(vRockPosition * 110.0)'))
 assert.equal(material.emissive.getHex(),0)
 console.log('Three asteroid assets, scroll states, reversal, touch-size framing and shader bindings passed.')
 
-assert.ok(shader.vertexShader.includes('float spinAngle = spinProgress * 6.28318530718 * turns'))
+assert.ok(shader.vertexShader.includes('sin(spinProgress * 3.14159265) * arc'), 'each rock turns back to its final bearing')
 assert.equal(shader.uniforms.uBurst, uniforms.uBurst)
 assert.equal(shader.uniforms.uBurstTargets, uniforms.uBurstTargets)
 console.log('Explosion leaves desktop/mobile viewport; spinning fragments, reverse scroll and reduced motion passed.')

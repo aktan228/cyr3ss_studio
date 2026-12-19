@@ -2,6 +2,26 @@ import * as THREE from 'three'
 
 export const SHARD_OPEN_DISTANCE = 3.2
 
+// The silhouette, the hit test and the material must agree, even after a
+// long pause at another stop. Keep the inscription facing the arrival lens.
+const AMPLITUDE = [0.293, -0.235, 0.262]
+const FREQUENCY = [0.192, 0.224, 0.171]
+export function shardIdle(index, time, offset) {
+  const phase = time * FREQUENCY[index]
+  offset.set(
+    Math.sin(phase * 1.4) * 0.011,
+    Math.sin(phase * 1.92) * 0.018,
+    Math.sin(phase * 0.88) * 0.008
+  )
+  return AMPLITUDE[index] * Math.sin(phase)
+}
+
+export function advanceShardIdle(uniforms, dt) {
+  const time = uniforms.uIdleTime.value += dt
+  const idle = uniforms.uShardIdle.value
+  for (let i = 0; i < idle.length; i++) idle[i].w = shardIdle(i, time, idle[i])
+}
+
 // Keep the timing tied to scroll so reversing retraces the same continuous flight.
 export function fracturePhases(progress) {
   const rawFlight = THREE.MathUtils.clamp((progress - 0.38) / 0.62, 0, 1)
@@ -25,6 +45,8 @@ export function assignBurstExits(centers, _exits, stops) {
   const origin = centers.reduce((sum, c) => sum.addScaledVector(c, 1 / centers.length), new THREE.Vector3())
   const corridorForward = stops[0].clone().sub(origin).normalize()
   const leg = stops[0].distanceTo(origin)
+  // Keep the first rock inside the lens as the two lighter silhouettes
+  // clear either side. The camera can pick up its trail without a cut.
   const spread = leg * 0.44
   return centers.map((center, i) => {
     const radial = center.clone().sub(origin)
@@ -32,7 +54,8 @@ export function assignBurstExits(centers, _exits, stops) {
     if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0).cross(corridorForward)
     perp.normalize()
     const forwardKick = stops[i].clone().sub(origin).dot(corridorForward) * 0.24
-    return center.clone().addScaledVector(perp, spread).addScaledVector(corridorForward, forwardKick)
+    return center.clone().addScaledVector(perp, spread * (i === 0 ? .38 : 1))
+      .addScaledVector(corridorForward, forwardKick)
   })
 }
 
@@ -44,6 +67,7 @@ export function createFractureUniforms() {
     uBurst: { value: 0 },
     uSpin: { value: 0 },
     uIdleTime: { value: 0 },
+    uShardIdle: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uBurstTargets: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTurn: { value: 0 },
     uArrange: { value: 0 },
@@ -68,7 +92,7 @@ export function applyFractureMotion(material, uniforms) {
       uniform float uBreak;
       uniform float uBurst;
       uniform float uSpin;
-      uniform float uIdleTime;
+      uniform vec4 uShardIdle[3];
       uniform vec3 uBurstTargets[3];
       uniform float uTurn;
       uniform float uArrange;
@@ -89,17 +113,14 @@ export function applyFractureMotion(material, uniforms) {
         float c = cos(angle), s = sin(angle);
         vec3 aligned = v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
         vec3 spinAxis = normalize(fractureAxis);
-        // Accumulate full revolutions during the visible flight. Integer turns
-        // leave the viewing pose unchanged and reverse scroll retraces them.
+        // Each blade rotates through its own limited arc before aligning
+        // with the authored arrival frame. The end tangent is zero.
         float spinProgress = shardPhase(uSpin / 6.28318530718);
-        float turns = fractureParams.z < 0.5 ? 1.0 : (fractureParams.z < 1.5 ? -1.0 : 2.0);
-        float spinAngle = spinProgress * 6.28318530718 * turns + 0.09 * plateLift() * sign(turns);
+        float arc = fractureParams.z < .5 ? .84 : (fractureParams.z < 1.5 ? -1.44 : 1.16);
+        float spinAngle = sin(spinProgress * 3.14159265) * arc + .046 * plateLift() * sign(arc);
+        spinAngle += uShardIdle[int(fractureParams.z)].w * uArrange;
         float sc = cos(spinAngle), ss = sin(spinAngle);
-        vec3 spun = aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
-        float idleSpeed = fractureParams.z < 0.5 ? 0.12 : (fractureParams.z < 1.5 ? -0.085 : 0.105);
-        float idleAngle = uIdleTime * idleSpeed * uArrange;
-        float ic = cos(idleAngle), is = sin(idleAngle);
-        return spun * ic + cross(spinAxis, spun) * is + spinAxis * dot(spinAxis, spun) * (1.0 - ic);
+        return aligned * sc + cross(spinAxis, aligned) * ss + spinAxis * dot(spinAxis, aligned) * (1.0 - sc);
       }
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
@@ -118,20 +139,17 @@ export function applyFractureMotion(material, uniforms) {
       if (fractureParams.z > 0.5) target = uShardTargets[1];
       if (fractureParams.z > 1.5) target = uShardTargets[2];
       vec3 openingOffset = fractureCenter - uOpeningOrigin;
-      vec3 fissureCenter = fractureCenter + openingOffset * (0.24 * smoothstep(0.15, 1.0, uFissure));
+      float pressure = smoothstep(.16 + .11 * fractureParams.z, 1., uFissure);
+      vec3 fissureCenter = fractureCenter + openingOffset * (.119 * pressure);
       float arcT = uBurst;
       float invArc = 1.0 - arcT;
       vec3 arcCenter = invArc * invArc * fissureCenter + 2.0 * invArc * arcT * burstTarget + arcT * arcT * target;
       vec3 shardOffset = shardRotate(position - fractureCenter);
       transformed = shardOffset + arcCenter;
-      float idlePhase = fractureParams.z * 2.1;
-      vec3 idleOffset = vec3(
-        (sin(uIdleTime * 0.37 + idlePhase) - sin(idlePhase)) * 0.025,
-        (sin(uIdleTime * 0.51 + idlePhase) - sin(idlePhase)) * 0.035,
-        (cos(uIdleTime * 0.29 + idlePhase) - cos(idlePhase)) * 0.018);
+      vec3 idleOffset = uShardIdle[int(fractureParams.z)].xyz;
       transformed += idleOffset * uArrange;
     `)
   }
-  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v2`
+  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v3`
   material.needsUpdate = true
 }

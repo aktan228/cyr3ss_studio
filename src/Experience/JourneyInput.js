@@ -65,6 +65,9 @@ export class InspectionRejoin {
     this.p1 = new THREE.Vector3()
     this.p2 = new THREE.Vector3()
     this.pivot = new THREE.Vector3()
+    this.rotationDelta = new THREE.Quaternion()
+    this.rotation = new THREE.Quaternion()
+    this.translationDelta = new THREE.Vector3()
     this.active = false
   }
   capture(progress, target, actual, reference, focus, orbitFocus, targetPosition, targetQuaternion, midPosition, obstacles) {
@@ -76,6 +79,14 @@ export class InspectionRejoin {
     this.span = Math.max(.0001, Math.abs((stop ?? target) - progress))
     this.pivot.copy(orbitFocus)
     this.p0.copy(actual.position)
+    this.rotationDelta.copy(reference.quaternion).invert().premultiply(actual.quaternion).normalize()
+    this.translationDelta.subVectors(actual.position, reference.position)
+    this.local = actual.quaternion.angleTo(reference.quaternion) < (progress >= .8 ? .58 : 1.12)
+      && this.translationDelta.lengthSq() < 72
+    this.active = true
+    // Small manual changes should preserve the designed camera path and the
+    // overhead pass. Only large orbits need a separate obstacle-cleared arc.
+    if (this.local) return
     this.p2.copy(targetPosition ?? reference.position)
     if (midPosition) this.p1.copy(midPosition)
     else this.p1.copy(this.p0).lerp(this.p2, 0.5)
@@ -127,11 +138,19 @@ export class InspectionRejoin {
     if (this.startQuat.dot(this.targetQuat) < 0) {
       this.targetQuat.set(-this.targetQuat.x, -this.targetQuat.y, -this.targetQuat.z, -this.targetQuat.w)
     }
-    this.active = true
   }
   apply(progress, camera, focus) {
     if (!this.active) return
-    const u = THREE.MathUtils.clamp(Math.abs(progress - this.start) / this.span, 0, 1)
+    const u = THREE.MathUtils.clamp(this.direction * (progress - this.start) / this.span, 0, 1)
+    if (this.local) {
+      const weight = 1 - THREE.MathUtils.smootherstep(u, 0, .48)
+      camera.position.addScaledVector(this.translationDelta, weight)
+      camera.quaternion.premultiply(this.rotation.identity().slerp(this.rotationDelta, weight))
+      camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+      camera.updateMatrixWorld()
+      if (weight === 0) this.active = false
+      return
+    }
     const s = THREE.MathUtils.smootherstep(u, 0, 1)
     const inv = 1 - s
     camera.position.set(

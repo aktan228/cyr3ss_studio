@@ -53,7 +53,7 @@ export default class Experience {
     this.camera.resize()
     this.world.environment.alignToGalaxy()
     this.renderer.resize()
-    if (this.intro?.active || (this.ready && this.navigation.progress === 0)) this.intro.fitCamera()
+    if (this.intro?.active || (this.ready && !this.navigation.route)) this.intro.fitCamera()
     else if (this.ready) this.navigation.resize()
     if (this.postProcessing) {
       this.postProcessing.resize()
@@ -61,9 +61,13 @@ export default class Experience {
   }
 
   update() {
+    // EclipseIntro owns the renderer during GPU warm-up. Do not render the
+    // half-loaded scene between warm-up passes, or advance its simulation.
+    if (!this.ready && !this.intro.active) return
     this.intro.update()
     this.navigation.update()
     if (!this.intro.active && !this.navigation.transitioning) this.camera.update()
+    this.camera.applyViewOffset()
     this.navigation.applyBurstCamera()
     this.world.update()
     this.asteroidHologram.update()
@@ -75,6 +79,25 @@ export default class Experience {
       this.renderer.update()
     }
     this.navigation.restoreBurstCamera()
+    this.camera.restoreView()
+  }
+
+  destroy() {
+    if (this !== instance) return
+    this.time.destroy()
+    this.sizes.destroy()
+    this.explorePanel?.destroy()
+    this.contactPanel?.destroy()
+    this.asteroidHologram.destroy()
+    this.navigation.destroy()
+    this.camera.destroy()
+    this.intro.destroy()
+    this.world.destroy()
+    this.postProcessing.destroy()
+    this.renderer.instance.dispose()
+    this.scene.clear()
+    if (window.experience === this) delete window.experience
+    instance = null
   }
 }
 

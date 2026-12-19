@@ -34,12 +34,37 @@ export default class PostProcessing {
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
     this.instance.addPass(this.outputPass)
+    this.bloomScale = 1
+    this.sampleCount = this.sampleDuration = this.fastWindows = 0
   }
 
   resize() {
     this.instance.setSize(this.sizes.width, this.sizes.height)
     this.instance.setPixelRatio(this.sizes.pixelRatio)
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
+    this.setBloomScale(1)
+  }
+
+  setBloomScale(scale) {
+    const { width, height, pixelRatio } = this.sizes
+    this.bloomScale = scale
+    this.bloomPass.setSize(Math.round(width * pixelRatio * scale), Math.round(height * pixelRatio * scale))
+    this.sampleCount = this.sampleDuration = this.fastWindows = 0
+  }
+
+  adaptBloom() {
+    // Resize only the glow buffers, between shots. Keep stars, lettering,
+    // material detail and the canvas at their original resolution.
+    const { ready, navigation, contactPanel, explorePanel, time, camera } = this.experience
+    if (!ready || contactPanel?.isOpen || explorePanel?.isOpen || document.hidden) return
+    this.sampleDuration += time.delta
+    this.sampleCount++
+    if (this.sampleCount < 90 || navigation.transitioning || camera.isDragging) return
+    const mean = this.sampleDuration / this.sampleCount
+    this.sampleCount = this.sampleDuration = 0
+    this.fastWindows = mean < 17.6 ? this.fastWindows + 1 : 0
+    if (mean > 23 && this.bloomScale > .7) this.setBloomScale(.7)
+    else if (this.fastWindows >= 5 && this.bloomScale < 1) this.setBloomScale(1)
   }
 
   warmExploreWater() {
@@ -72,6 +97,12 @@ export default class PostProcessing {
   }
 
   update() {
+    this.adaptBloom()
     this.instance.render()
+  }
+
+  destroy() {
+    for (const pass of this.instance.passes) pass.dispose?.()
+    this.instance.dispose()
   }
 }

@@ -3,65 +3,168 @@ import * as THREE from 'three'
 const { smoothstep, lerp } = THREE.MathUtils
 const TAU = Math.PI * 2
 
-// Split the original triangles, keeping the baked UV islands and normals.
-export function buildPlates(source, frame) {
+// Weld for topology only. The original UV islands and split normals survive.
+// Sixteen bits per axis give a unique key for the physical vertices of the GLB.
+function seamTopology(geometry, regions) {
+  const { position } = geometry.attributes
+  const index = geometry.index.array
+  const welded = new Uint32Array(position.count)
+  const keys = new Map(), open = new Map()
+  const stride = position.count
+  for (let i = 0; i < stride; i++) {
+    const key = Math.round(position.getX(i) * 32768) * 4294967296 +
+      Math.round(position.getY(i) * 32768) * 65536 + Math.round(position.getZ(i) * 32768)
+    if (!keys.has(key)) keys.set(key, i)
+    welded[i] = keys.get(key)
+  }
+  const mainEdges = new Uint8Array(stride), minorEdges = new Uint8Array(stride)
+  const pairs = []
+  for (let i = 0; i < index.length; i++) {
+    const next = i % 3 === 2 ? i - 2 : i + 1
+    const a = welded[index[i]], b = welded[index[next]]
+    const key = Math.min(a, b) * stride + Math.max(a, b)
+    const other = open.get(key)
+    if (other === undefined) open.set(key, i)
+    else {
+      open.delete(key)
+      if (regions && regions[Math.floor(i / 3)] !== regions[Math.floor(other / 3)]) {
+        minorEdges[a] = minorEdges[b] = 255
+        pairs.push(i, other)
+      }
+    }
+  }
+  for (const i of open.values()) {
+    const next = i % 3 === 2 ? i - 2 : i + 1
+    mainEdges[welded[index[i]]] = mainEdges[welded[index[next]]] = 255
+    pairs.push(i)
+  }
+  return { welded, mainEdges, minorEdges, pairs }
+}
+
+// All three large fragments are present from the very first frame. Their
+// unpaired edges are exactly the joints to the crumbling part of the shell.
+export function markFractureEdges(geometry) {
+  const ids = geometry.attributes.fractureParams, index = geometry.index.array
+  const regions = new Uint8Array(index.length / 3)
+  for (let i = 0; i < regions.length; i++) regions[i] = ids.getZ(index[i * 3])
+  const { welded, mainEdges, minorEdges } = seamTopology(geometry, regions)
+  const faults = new Uint8Array(welded.length * 2)
+  for (let i = 0; i < welded.length; i++) {
+    const k = welded[i]
+    faults[i * 2] = mainEdges[k] || minorEdges[k]
+  }
+  geometry.setAttribute('fault', new THREE.Uint8BufferAttribute(faults, 2, true))
+}
+
+// Perturb matching cut and shell vertices in rest space with the same field.
+// Keep the displacement shallow near the middle, where the sign is inlaid.
+export function sculptCrust(geometry, radius, home) {
+  const position = geometry.attributes.position
+  const p = new THREE.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).divideScalar(radius).applyQuaternion(home)
+    const { x, y, z } = p
+    const relief = Math.sin(11 * x + 3 * y + 13 * z) * Math.cos(8 * y - 9 * z)
+      + 0.54 * Math.sin(25 * y + 22 * x) * Math.cos(20 * z + 9 * y)
+      + 0.21 * Math.cos(42 * x - 61 * z + 23 * y)
+    const amount = 0.011 * relief * smoothstep(p.lengthSq(), 0.6, 0.98) * (1 - 0.8 * smoothstep(z, 0.72, 0.95))
+    position.setXYZ(i, position.getX(i) * (1 + amount), position.getY(i) * (1 + amount), position.getZ(i) * (1 + amount))
+  }
+  geometry.computeBoundingSphere()
+}
+
+// Split only the surface outside the three main solids. Vary site spacing
+// slightly to get unequal plate areas, then seal exposed edges with skirts.
+export function buildPlates(source, frame, compact = false) {
   const centers = []
   for (let band = 0; band < 18; band++) {
     const latitude = ((band + .5) / 18 - .5) * Math.PI
     const count = Math.max(5, Math.round(21 * Math.cos(latitude)))
     for (let i = 0; i < count; i++) {
-      const lon = TAU * (i + .38 * (band % 2) + .12 * Math.sin(i * 23 + band)) / count
-      const lat = latitude + Math.cos(latitude) * .065 * Math.sin(lon * 3 - latitude * 2)
+      const lon = TAU * (i + .38 * (band % 2) + .21 * Math.sin(i * 23 + band)) / count
+      const lat = latitude + Math.cos(latitude) * .096 * Math.sin(lon * 3 - latitude * 2)
       centers.push(new THREE.Vector3(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)))
     }
   }
-  const points = [], normals = [], texcoords = [], ids = [], sides = [], faces = []
   const { position, normal, uv } = source.attributes
-  const index = source.index
-  const home = frame.clone().invert()
+  const index = source.index.array, home = frame.clone().invert()
+  const regions = new Uint8Array(index.length / 3), area = new Uint16Array(centers.length)
   const dir = new THREE.Vector3(), tmp = new THREE.Vector3()
-  const edges = new Map()
-  // UV seams have duplicate vertices with the same physical coordinates.
-  const keys = Array.from({length: position.count}, (_, i) => tmp.fromBufferAttribute(position,i).toArray().join(','))
-  function vertex(i, id, layer) {
-    points.push(position.getX(i),position.getY(i),position.getZ(i))
-    normals.push(normal.getX(i),normal.getY(i),normal.getZ(i))
-    texcoords.push(uv.getX(i),uv.getY(i))
-    ids.push(id)
-    sides.push(layer)
-    return ids.length - 1
-  }
-  for (let i = 0; i < index.count; i += 3) {
-    const tri = [index.getX(i),index.getX(i+1),index.getX(i+2)]
-    dir.set(0,0,0)
-    for (const j of tri) dir.add(tmp.fromBufferAttribute(position,j))
-    dir.normalize().applyQuaternion(home)
+  for (let i = 0; i < index.length; i += 3) {
+    dir.fromBufferAttribute(position, index[i])
+      .add(tmp.fromBufferAttribute(position, index[i + 1]))
+      .add(tmp.fromBufferAttribute(position, index[i + 2])).normalize().applyQuaternion(home)
     let id = 0, best = -Infinity
     for (let k = 0; k < centers.length; k++) {
       const score = centers[k].dot(dir)
       if (score > best) { id = k; best = score }
     }
-    for (let k = 0; k < 3; k++) {
-      const a = tri[k], b = tri[(k+1)%3]
-      faces.push(vertex(a,id,0))
-      const key = id + ':' + [keys[a],keys[b]].sort().join('|')
-      if (!edges.delete(key)) edges.set(key, [a,b,id])
-    }
+    regions[i / 3] = id
+    area[id]++
   }
-  for (const [a,b,id] of edges.values()) {
-    const top = vertex(a,id,1)
-    vertex(a,id,2)
-    vertex(b,id,1)
-    vertex(b,id,2)
-    faces.push(top,top+1,top+2,top+1,top+3,top+2)
+
+  const { welded, pairs, mainEdges, minorEdges } = seamTopology(source, regions)
+  const count = index.length + pairs.length * 4 + (compact ? index.length : 0)
+  const points = new Float32Array(count * 3), normals = new Float32Array(count * 3)
+  const texcoords = new Float32Array(count * 2), faults = new Uint8Array(count * 2)
+  const ids = new Uint8Array(count), sides = new Uint8Array(count), masses = new Uint8Array(count)
+  const faces = new Uint32Array(index.length * (compact ? 2 : 1) + pairs.length * 6)
+  const mass = area.map(n => Math.min(255, Math.round(255 * Math.sqrt(n / 220))))
+  let cursor = 0
+  const cache = new Map()
+  function vertex(i, id, layer) {
+    const key = (id * position.count + i) * 4 + layer
+    if (compact && cache.has(key)) return cache.get(key)
+    const v = cursor++
+    if (compact) cache.set(key, v)
+    points[3 * v] = position.getX(i)
+    points[3 * v + 1] = position.getY(i)
+    points[3 * v + 2] = position.getZ(i)
+    normals[3 * v] = normal.getX(i)
+    normals[3 * v + 1] = normal.getY(i)
+    normals[3 * v + 2] = normal.getZ(i)
+    texcoords[2 * v] = uv.getX(i)
+    texcoords[2 * v + 1] = uv.getY(i)
+    ids[v] = id
+    sides[v] = layer
+    masses[v] = mass[id]
+    faults[2 * v] = mainEdges[welded[i]]
+    faults[2 * v + 1] = minorEdges[welded[i]]
+    return v
+  }
+  for (let i = 0; i < index.length; i++) faces[i] = vertex(index[i], regions[Math.floor(i / 3)], 0)
+  let face = index.length
+  for (const i of pairs) {
+    const id = regions[Math.floor(i / 3)], a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1]
+    const topA = vertex(a, id, 1), topB = vertex(b, id, 1)
+    const backA = vertex(a, id, 2), backB = vertex(b, id, 2)
+    faces[face++] = topA
+    faces[face++] = backA
+    faces[face++] = topB
+    faces[face++] = backA
+    faces[face++] = backB
+    faces[face++] = topB
+  }
+  const crustIndices = face
+  // The release geometry has a matching reverse-wound underside. It
+  // remains closed seen from behind, even as individual pieces tumble.
+  if (compact) for (let i = 0; i < index.length; i += 3) {
+    const id = regions[i / 3]
+    faces[face++] = vertex(index[i + 2], id, 2)
+    faces[face++] = vertex(index[i + 1], id, 2)
+    faces[face++] = vertex(index[i], id, 2)
   }
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(texcoords, 2))
-  geometry.setAttribute('plateId', new THREE.Uint16BufferAttribute(ids, 1))
-  geometry.setAttribute('layer', new THREE.Uint8BufferAttribute(sides, 1))
-  geometry.setIndex(faces)
+  geometry.setAttribute('position', new THREE.BufferAttribute(points.slice(0, cursor * 3), 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals.slice(0, cursor * 3), 3))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(texcoords.slice(0, cursor * 2), 2))
+  geometry.setAttribute('plateId', new THREE.BufferAttribute(ids.slice(0, cursor * 1), 1))
+  geometry.setAttribute('layer', new THREE.BufferAttribute(sides.slice(0, cursor * 1), 1))
+  geometry.setAttribute('mass', new THREE.BufferAttribute(masses.slice(0, cursor * 1), 1, true))
+  geometry.setAttribute('fault', new THREE.BufferAttribute(faults.slice(0, cursor * 2), 2, true))
+  geometry.setIndex(new THREE.BufferAttribute(cursor < 65536 ? new Uint16Array(faces) : faces, 1))
+  geometry.setDrawRange(0, crustIndices)
+  geometry.userData.crustIndices = crustIndices
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), source.boundingSphere.radius * 1.35)
   return { geometry, centers }
 }
@@ -105,6 +208,7 @@ export function createLift(centers, canvas) {
   const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster()
   const sphere = new THREE.Sphere(new THREE.Vector3(), 1), local = new THREE.Vector3()
   const inverse = new THREE.Matrix4()
+  const touchPoint = new THREE.Vector4(0, 0, 1, 0)
   let active = false, time = 0, tapUntil = 0, touch = null
   const events = new AbortController()
   const options = { passive: true, signal: events.signal }
@@ -133,7 +237,7 @@ export function createLift(centers, canvas) {
     canvas.addEventListener(name, () => { active = false; touch = null }, options)
   }
   return {
-    texture,
+    texture, touchPoint,
     update(dt, camera, shell) {
       let hit = null
       if ((active || time < tapUntil) && camera) {
@@ -143,15 +247,24 @@ export function createLift(centers, canvas) {
         raycaster.ray.applyMatrix4(inverse.copy(shell.matrixWorld).invert())
         hit = raycaster.ray.intersectSphere(sphere, local)
       }
+      const response = 1 - Math.exp(-dt * (hit ? 11 : 5))
+      if (hit) {
+        const follow = touchPoint.w < 0.01 ? 1 : response
+        touchPoint.x = lerp(touchPoint.x, hit.x, follow)
+        touchPoint.y = lerp(touchPoint.y, hit.y, follow)
+        touchPoint.z = lerp(touchPoint.z, hit.z, follow)
+      }
+      touchPoint.w = lerp(touchPoint.w, hit ? 1 : 0, response)
       time += dt
-      centers.forEach((center, i) => {
+      for (let i = 0; i < centers.length; i++) {
+        const center = centers[i]
         const target = plateTarget(center, i, time, hit)
         const slot = i * 4 + 3
         const rate = (target > data[slot] ? 5.7 : 3.6) + .65 * Math.sin(i * 7)
         const ease = 1 - Math.exp(-dt * rate)
         inertia[i] = lerp(inertia[i], target, ease)
         data[slot] = lerp(data[slot], inertia[i], ease)
-      })
+      }
       texture.needsUpdate = true
     },
     dispose() { events.abort(); texture.dispose() },

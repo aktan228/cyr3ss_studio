@@ -26,20 +26,12 @@ try {
 }
 
 
-// Keep the header action independent of the canvas drag controls.
-document.querySelector('#home-brand').addEventListener('click', () => {
-  if (!experience?.ready) return
-  if (experience.navigation.targetProgress > 0 || experience.navigation.progress > 0) {
-    experience.navigation.select(0)
-    return
-  }
-  if (experience.navigation.transitioning) return
-  const camera = experience.camera
-  camera.isDragging = false
-  camera.angularVelocity = { x: 0, y: 0 }
-  camera.orbitQuaternion.copy(camera.homeQuaternion)
-  experience.intro.fitCamera()
-})
+const brand = document.querySelector('#home-brand')
+const returnHome = () => experience?.navigation.select(0)
+brand.addEventListener('click', returnHome)
 
-if (import.meta.hot) import.meta.hot.dispose(() => experience?.explorePanel?.destroy())
-if (import.meta.hot) import.meta.hot.dispose(() => experience?.contactPanel?.destroy())
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  brand.removeEventListener('click', returnHome)
+  arrival.destroy()
+  experience?.destroy()
+})

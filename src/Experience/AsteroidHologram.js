@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { shardIdle } from './World/FractureMotion.js'
 import { VISIT_STOPS } from './JourneyPath.js'
 import { asteroidNumber, asteroidProjects } from '../UI/asteroid-projects.js'
 
@@ -13,62 +14,43 @@ export function hitsOutline(x, y, { projected, triangles }) {
 }
 
 export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
-  const gap = 18, margin = 24
-  const titleWidth = Math.min(width < 680 ? 196 : 220, width - margin * 2)
-  const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2
-  const overlaps = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
-    * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
-  const asteroid = { x: minX - 4, y: minY - 4, width: maxX - minX + 8, height: maxY - minY + 8 }
-  const place = (panelWidth, panelHeight, title, occupied) => {
-    const right = maxX + gap, left = minX - gap - panelWidth
-    const above = minY - gap - panelHeight, below = maxY + gap
-    const top = height < 650 ? 96 : 116
-    const bottom = Math.max(top, height - panelHeight - 64)
-    const alignedX = title ? maxX - panelWidth * .62 : minX - panelWidth * .38
-    const sideY = centerY - panelHeight / 2 + (title ? -34 : 34)
-    const choices = title
-      ? [[alignedX, above], [right, sideY], [left, sideY], [centerX, below]]
-      : [[alignedX, below], [left, sideY], [right, sideY], [centerX - panelWidth, above]]
-    let best, bestOverlap = Infinity
-    for (const [x, y] of choices) {
-      const rect = {
-        x: THREE.MathUtils.clamp(x, margin, width - panelWidth - margin),
-        y: THREE.MathUtils.clamp(y, top, bottom),
-        width: panelWidth, height: panelHeight,
-      }
-      const overlap = overlaps(rect, asteroid) + (occupied ? 2 * overlaps(rect, occupied) : 0)
-      if (overlap < bestOverlap) { best = rect; bestOverlap = overlap }
-      if (overlap === 0) break
-    }
-    return best
+  // Pick the layout by viewport, never by a rotating face crossing a pixel
+  // threshold. Only the leader endpoints follow the silhouette exactly.
+  const compact = height <= 540
+  const stacked = width / height < 1.22 || width < 710 && !compact
+  const margin = width < 600 ? 20 : 32
+  const titleWidth = Math.min(compact ? 157 : 215, width - 2 * margin)
+  const buttonWidth = compact ? 117 : 142
+  const cx = (minX + maxX) * .5
+  const cy = (minY + maxY) * .5
+  const top = compact ? 68 : 96
+  const gap = Math.min(54, height * .058)
+  const reserve = stacked ? (height < 620 ? 79 : 110) : 58
+  const fit = THREE.MathUtils.clamp
+  const tx = stacked ? cx + width * .23 - titleWidth / 2 : Math.max(maxX + gap, width * .686)
+  const ty = stacked ? minY - gap - 54 : cy - height * .19 - 27
+  const bx = stacked ? cx - width * .23 - buttonWidth / 2 : Math.min(minX - gap - buttonWidth, width * .31 - buttonWidth)
+  const by = stacked || cx < width * .34 ? maxY + gap : cy + height * .19 - 23
+  return {
+    x: fit(tx, margin, width - titleWidth - margin),
+    y: fit(ty, top, height * .5 - 56),
+    width: titleWidth, height: 54,
+    explore: {
+      x: fit(bx, compact ? 54 : margin, width - buttonWidth - margin),
+      y: fit(by, height * .5 + 8, height - reserve - 46),
+      width: buttonWidth, height: 46,
+    },
   }
-  const title = place(titleWidth, 54, true)
-  return { ...title, explore: place(144, 50, false, title) }
 }
 
-const idleSpeeds = [0.12, -0.085, 0.105]
-
-function panelAnchor(panel, top, x, y, tilt, anchor) {
-  const halfWidth = panel.width / 2, halfHeight = panel.height / 2
-  const cx = panel.x + halfWidth, cy = top + halfHeight
+function panelAnchor(panel, x, y, anchor) {
+  const cx = panel.x + panel.width / 2, cy = panel.y + panel.height / 2
   const dx = x - cx, dy = y - cy
-  const scale = Math.max(Math.abs(dx) / halfWidth, Math.abs(dy) / halfHeight)
+  const scale = Math.max(Math.abs(dx) * 2 / panel.width, Math.abs(dy) * 2 / panel.height)
   if (scale <= 1) return false
-  const px = dx / scale, py = dy / scale
-  // Match the clipped corners and the same transforms applied to the panel.
-  const cutTopRight = Math.max(0, px - py - halfWidth - halfHeight + 10) / 2
-  const cutBottomLeft = Math.max(0, py - px - halfWidth - halfHeight + 8) / 2
-  const localX = px - cutTopRight + cutBottomLeft
-  const localY = py + cutTopRight - cutBottomLeft
-  const c = Math.cos(tilt.roll), s = Math.sin(tilt.roll)
-  const turnedX = localX * c - localY * s
-  const perspective = 900 / (900 + turnedX * Math.sin(tilt.yaw))
-  anchor.set(cx + perspective * turnedX * Math.cos(tilt.yaw), cy + perspective * (localX * s + localY * c))
+  anchor.set(cx + dx / scale, cy + dy / scale)
   return true
 }
-
-const titleTilt = { yaw: THREE.MathUtils.degToRad(-7), roll: THREE.MathUtils.degToRad(-0.7) }
-const exploreTilt = { yaw: -titleTilt.yaw, roll: -titleTilt.roll }
 
 // Find the last intersection with a projected edge on the way to the panel.
 export function hologramConnector(x, y, anchor, outline) {
@@ -130,12 +112,31 @@ export default class AsteroidHologram {
     return this.canExplore() && this.outline && hitsOutline(x, y, this.outline)
   }
 
+  place(node, rect, follow) {
+    const previous = node === this.panel ? this.previousName : this.previousButton
+    if (previous && follow < 1) {
+      rect.x = THREE.MathUtils.lerp(previous.x, rect.x, follow)
+      rect.y = THREE.MathUtils.lerp(previous.y, rect.y, follow)
+    }
+    if (node === this.panel) this.previousName = rect
+    else this.previousButton = rect
+    const transform = 'translate3d(' + Math.round(rect.x) + 'px,' + Math.round(rect.y) + 'px,0)'
+    if (node.style.transform !== transform) node.style.transform = transform
+    if (!previous || previous.width !== rect.width || previous.height !== rect.height) {
+      node.style.width = rect.width + 'px'
+      node.style.height = rect.height + 'px'
+    }
+  }
+
   update() {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
     if (!e.ready || !nav.route || document.hidden) { this.root.hidden = true; return }
     let index = 0
     for (let i = 1; i < 3; i++) if (Math.abs(nav.progress - VISIT_STOPS[i + 1]) < Math.abs(nav.progress - VISIT_STOPS[index + 1])) index = i
-    const opacity = THREE.MathUtils.smoothstep(1 - Math.abs(nav.progress - VISIT_STOPS[index + 1]) / 0.045, 0, 1)
+    const stop = VISIT_STOPS[index + 1]
+    const span = Math.abs(stop - VISIT_STOPS[index + (nav.progress < stop ? 0 : 2)])
+    const remaining = Math.abs(nav.progress - stop) / span
+    const opacity = 1 - THREE.MathUtils.smoothstep(remaining, .005, nav.targetProgress === stop ? .155 : .08)
     if (opacity < 0.01 || !core.fractureAsset?.visible) { this.root.hidden = true; return }
     const target = nav.route.targets[index], camera = e.camera.instance
     const asset = core.fractureAsset
@@ -147,10 +148,7 @@ export default class AsteroidHologram {
       if (d < distance) { distance = d; label = i }
     }
     // Track the actual bobbing center used by the asteroid vertex shader.
-    const t = core.fractureUniforms.uIdleTime.value, phase = label * 2.1
-    this.center.set((Math.sin(t * 0.37 + phase) - Math.sin(phase)) * 0.025,
-      (Math.sin(t * 0.51 + phase) - Math.sin(phase)) * 0.035,
-      (Math.cos(t * 0.29 + phase) - Math.cos(phase)) * 0.018)
+    const angle = shardIdle(label, core.fractureUniforms.uIdleTime.value, this.center)
     this.center.add(targets[label])
     camera.updateMatrixWorld(true)
     this.point.copy(this.center).applyMatrix4(asset.matrixWorld).project(camera)
@@ -162,7 +160,7 @@ export default class AsteroidHologram {
     this.outline = outline
     const turn = core.fractureUniforms.uShardTurns.value[label]
     this.turn.setFromAxisAngle(this.axis.set(turn.x, turn.y, turn.z), turn.w)
-    this.idle.setFromAxisAngle(core.shardAxes[label], t * idleSpeeds[label]).multiply(this.turn)
+    this.idle.setFromAxisAngle(core.shardAxes[label], angle).multiply(this.turn)
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
     for (let i = 0; i < outline.offsets.length; i++) {
       this.base.copy(outline.offsets[i]).applyQuaternion(this.idle).add(this.center).applyMatrix4(asset.matrixWorld).project(camera)
@@ -174,20 +172,19 @@ export default class AsteroidHologram {
       maxY = Math.max(maxY, py)
     }
     const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
-    const top = layout.y
-    this.panel.style.transform = `translate3d(${layout.x}px,${top}px,0) perspective(900px) rotateY(-7deg) rotateZ(-0.7deg)`
-    this.panel.style.width = `${layout.width}px`
-    this.panel.style.height = `${layout.height}px`
     const lower = layout.explore
-    const lowerTop = lower.y
-    this.explore.style.transform = `translate3d(${lower.x}px,${lowerTop}px,0) perspective(900px) rotateY(7deg) rotateZ(0.7deg)`
-    this.explore.style.width = `${lower.width}px`
-    this.explore.style.height = `${lower.height}px`
+    const snap = this.root.hidden || this.index !== index || this.width !== width || this.height !== height
+    const follow = snap || nav.reducedMotion?.matches ? 1 : 1 - Math.exp(-.012 * (e.time?.delta ?? 16))
+    this.width = width
+    this.height = height
+    this.place(this.panel, layout, follow)
+    const pinned = !snap && (this.explore.matches?.(':hover, :focus-visible') || e.camera.isDragging)
+    this.place(this.explore, lower, pinned ? 0 : follow)
     this.explore.disabled = nav.transitioning || nav.progress !== VISIT_STOPS[index + 1]
     this.explore.tabIndex = this.explore.disabled ? -1 : 0
-    this.exploreTrace.setAttribute('points', panelAnchor(lower, lowerTop, x, y, exploreTilt, this.anchor)
+    this.exploreTrace.setAttribute('points', panelAnchor(lower, x, y, this.anchor)
       ? hologramConnector(x, y, this.anchor, outline) : '')
-    this.trace.setAttribute('points', panelAnchor(layout, top, x, y, titleTilt, this.anchor)
+    this.trace.setAttribute('points', panelAnchor(layout, x, y, this.anchor)
       ? hologramConnector(x, y, this.anchor, outline) : '')
     if (this.index !== index) {
       this.index = index
@@ -200,7 +197,10 @@ export default class AsteroidHologram {
       this.explore.setAttribute('aria-label', `Explore asteroid ${number}: ${project}`)
       this.root.setAttribute('aria-label', `Asteroid ${number} linked holographic panel`)
     }
-    this.root.style.opacity = opacity
+    if (this.opacity !== opacity) {
+      this.root.style.opacity = opacity
+      this.opacity = opacity
+    }
     this.root.hidden = false
   }
 }

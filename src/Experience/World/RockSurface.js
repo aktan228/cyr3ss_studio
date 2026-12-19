@@ -1,3 +1,5 @@
+import * as THREE from 'three'
+
 export const rockNoiseGLSL = `
       float rockHash(vec3 p) {
         p = fract(p * 0.1031);
@@ -14,49 +16,146 @@ export const rockNoiseGLSL = `
       }
 `
 
-// Mineral grain and optional blue heat in the exposed fracture surfaces.
-export function applyRockSurface(material, { glow = false, glowStrength = 1, heat, veins } = {}) {
+// A small mipmapped density field is sampled in material space. Crevices
+// stay attached during the tumble and minify along with the fragment.
+export function mineralField() {
+  const n = 32, pixels = new Uint8Array(n * n * n)
+  let seed = 0x0177641b
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    pixels[i] = seed >>> 24
+  }
+  const field = new THREE.Data3DTexture(pixels, n, n, n)
+  field.name = 'Basalt inclusions'
+  field.format = THREE.RedFormat
+  field.wrapR = field.wrapS = field.wrapT = THREE.RepeatWrapping
+  field.minFilter = THREE.LinearMipmapLinearFilter
+  field.magFilter = THREE.LinearFilter
+  field.generateMipmaps = true
+  field.needsUpdate = true
+  return field
+}
+
+const sampledNoise = `
+  uniform highp sampler3D uMinerals;
+  float rockNoise(vec3 p) {
+    return texture(uMinerals, (p + 0.5) / 32.0).r;
+  }
+`
+
+// Preserve the source normal, albedo and crack maps. Remove the violet cast
+// from the baked emission and give the shadow hemisphere a soft falloff.
+export function applyCrustSurface(material, field) {
+  material.defines = { ...material.defines, CRUST_BASALT: 1 }
+  material.normalScale.setScalar(0.78)
+  material.roughness = 0.88
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uMinerals = { value: field }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStonePoint;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStonePoint = position;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStonePoint;\n' + sampledNoise)
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float crustGrain = rockNoise(vStonePoint * 265.0);
+        float dust = rockNoise(vStonePoint * 24.0);
+        float albedo = dot(diffuseColor.rgb, vec3(.23, .69, .08));
+        vec3 basalt = mix(vec3(.62, .70, .83), vec3(.99, .98, .96), smoothstep(.14, .54, albedo));
+        diffuseColor.rgb = basalt * albedo * (.53 + .37 * crustGrain + .20 * dust);
+      `)
+      .replace('#include <emissivemap_fragment>', `
+        #ifdef USE_EMISSIVEMAP
+          vec3 crack = texture2D(emissiveMap, vEmissiveMapUv).rgb;
+          totalEmissiveRadiance *= max(crack.r, max(crack.g, crack.b)) * 0.145;
+        #endif
+      `)
+      .replace('#include <lights_fragment_end>', `
+        #include <lights_fragment_end>
+        vec3 eye = normalize(vViewPosition);
+        float incidence = dot(eye, nonPerturbedNormal);
+        float horizon = pow(1.0 - clamp(incidence, 0., 1.), 3.0);
+        float facing = smoothstep(-0.60, 0.89, dot(nonPerturbedNormal, vec3(.60, .71, .23)));
+        float flecks = max(0., dot(normal, vec3(.52, .78, .35)));
+        reflectedLight.indirectDiffuse *= mix(vec3(.16, .19, .27), vec3(1.1), facing);
+        reflectedLight.directDiffuse *= .88;
+        reflectedLight.directSpecular *= .72 + .28 * dust;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * (.03 + .24 * flecks) * facing;
+        reflectedLight.indirectSpecular += vec3(.16, .34, .60) * horizon *
+          (.11 + .50 * facing) * (.36 + flecks + .35 * crustGrain);
+      `)
+  }
+  material.customProgramCacheKey = () => 'persistent-planet-basalt-v1'
+}
+
+// Off-axis cleavage planes, fractured quartz and fine grain follow the
+// original cut surfaces. No animated UVs or world-space projections.
+export function applyRockSurface(material, { glow = false, glowStrength = 1, heat, veins, field } = {}) {
   const strength = Number.isFinite(glowStrength) ? Math.min(1, Math.max(0, glowStrength)) : 1
   material.defines = { ...material.defines, ROCK_SURFACE: 1 }
   material.onBeforeCompile = shader => {
     if (heat) shader.uniforms.uRockHeat = heat
     if (veins) shader.uniforms.uShardVeins = veins
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRockPosition;')
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvRockPosition = position;')
+    if (field) shader.uniforms.uMinerals = { value: field }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockPosition;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRockPosition = position;')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
       varying vec3 vRockPosition;
       ${heat ? 'uniform float uRockHeat;' : ''}
       ${veins ? 'uniform float uShardVeins;' : ''}
-      ${rockNoiseGLSL}
+      ${field ? sampledNoise : rockNoiseGLSL}
+      float inclusion(float along, float thickness) {
+        float aa = max(fwidth(along) * .6, .0008);
+        return (1. - smoothstep(thickness - aa, thickness + aa, abs(along))) * min(1., thickness / aa);
+      }
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      float mineral = rockNoise(vRockPosition * 16.0);
+      float strata = rockNoise(vRockPosition * vec3(7., 4., 6.));
+      float quartz = rockNoise(vRockPosition * 19.);
+      float grain = rockNoise(vRockPosition * 52.);
       float grit = rockNoise(vRockPosition * 110.0);
-      float veins = 1.0 - smoothstep(0.015, 0.07, abs(rockNoise(vRockPosition * 29.0) - 0.5));
-      diffuseColor.rgb *= 0.66 + mineral * 0.43 + grit * 0.14 - veins * 0.12;
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float rockLightness = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-      outgoingLight = mix(vec3(rockLightness) * vec3(0.96, 0.99, 1.04), outgoingLight, 0.15);
-      ${glow ? `
-        float hotVeins = 1.0 - smoothstep(0.025, 0.13, abs(rockNoise(vRockPosition * 38.0) - 0.5));
-        float heatPockets = smoothstep(0.40, 0.73, rockNoise(vRockPosition * 12.0));
-        float blueHeat = 0.10 + hotVeins * (0.65 + heatPockets * 1.35);
-        ${heat ? 'outgoingLight += vec3(.38,.84,1.55) * uRockHeat * (.48 + mineral * .55);' : ''}
-        outgoingLight += vec3(0.0, 0.246, 1.0) * blueHeat * 2.0 * ${veins ? 'uShardVeins' : strength.toFixed(3)};
-      ` : ''}
-      #include <opaque_fragment>
+      float powder = rockNoise(vRockPosition * 310.);
+      float band = dot(vRockPosition, vec3(-.38, .78, .46)) + (strata - .5) * .071 + (grain - .5) * .017;
+      float beds = rockNoise(vec3(band * 84., vRockPosition.xz * 5.));
+      float drift = (quartz - .5) * .023 + (grit - .5) * .007;
+      float axial = band + drift;
+      float shear = dot(vRockPosition, vec3(.63, .15, -.79)) + (quartz - .5) * .068 + (grain - .5) * .026;
+      float shelf = inclusion(axial + .043, .0037) + inclusion(axial + .261, .0018)
+        + inclusion(axial - .185, .0028) + inclusion(axial - .203, .0016);
+      float cut = inclusion(shear + .107, .0023) + inclusion(shear - .213, .0033);
+      float seams = (shelf + cut) * smoothstep(.23, .63, grain) * (.52 + .61 * quartz);
+      float fleck = smoothstep(.62, .87, grit) * smoothstep(.42, .67, quartz);
+      float hostDensity = clamp(.65 * beds + .54 * grit + .57 * quartz + .66 * powder - .82, .08, 1.65);
+      vec3 host = mix(vec3(.079, .093, .128), vec3(.35, .36, .365), strata);
+      diffuseColor.rgb = host * hostDensity + vec3(.13, .19, .27) * (seams + fleck);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
-      float rockHeight = rockNoise(vRockPosition * 64.0) * 0.008;
+      float rockHeight = (beds * .0058 + grain * .006 + grit * .0023 + powder * .0014 - seams * .0016);
       vec3 rockDx = dFdx(-vViewPosition), rockDy = dFdy(-vViewPosition);
       vec3 rockR1 = cross(rockDy, normal), rockR2 = cross(normal, rockDx);
       float rockDet = dot(rockDx, rockR1);
-      normal = normalize(max(abs(rockDet), 0.000000001) * normal - sign(rockDet) * (dFdx(rockHeight) * rockR1 + dFdy(rockHeight) * rockR2));
+      normal = normalize(max(abs(rockDet), 0.000000001) * normal -
+        sign(rockDet) * (dFdx(rockHeight) * rockR1 + dFdy(rockHeight) * rockR2));
+    `)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float rockLightness = dot(outgoingLight, vec3(.2126, .7152, .0722));
+      float facing = max(0., dot(normal, vec3(.55, .75, .35)));
+      float rim = pow(1. - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0., 1.), 3.);
+      outgoingLight = mix(vec3(rockLightness) * vec3(.81, .91, 1.05), outgoingLight, .65);
+      outgoingLight = outgoingLight / (1. + .94 * rockLightness);
+      outgoingLight += diffuseColor.rgb * (.035 + facing * .30) + vec3(.035, .102, .21) * rim * hostDensity;
+      ${glow ? `
+        float hotVeins = seams * (.40 + 1.05 * fleck + .6 * powder);
+        float blueHeat = hotVeins + fleck * .14;
+        ${heat ? 'outgoingLight += vec3(.10,.43,.85) * uRockHeat * (hostDensity * .47 + blueHeat);' : ''}
+        outgoingLight += vec3(.04, .43, 1.12) * blueHeat * ${veins ? 'uShardVeins' : strength.toFixed(3)};
+      ` : ''}
+      #include <opaque_fragment>
     `)
   }
-  material.customProgramCacheKey = () => glow ? `blue-hot-rock-interior-v4-${strength}-${!!heat}-${!!veins}` : 'neutral-rock-interior-v1'
+  material.customProgramCacheKey = () => `cut-basalt-${glow}-${strength}-${!!heat}-${!!veins}-${!!field}`
 }

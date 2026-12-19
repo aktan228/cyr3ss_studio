@@ -9,12 +9,18 @@ export default class Sizes extends EventEmitter {
     this.height = window.innerHeight
     this.pixelRatio = Math.min(window.devicePixelRatio, Config.performance.maxPixelRatio)
 
-    window.addEventListener('resize', () => {
-      this.width = window.innerWidth
-      this.height = window.innerHeight
+    this.onResize = () => {
+      this.width = Math.max(window.innerWidth, 1)
+      this.height = Math.max(window.innerHeight, 1)
       this.pixelRatio = Math.min(window.devicePixelRatio, Config.performance.maxPixelRatio)
 
       this.trigger('resize')
-    })
+    }
+    window.addEventListener('resize', this.onResize)
+  }
+
+  destroy() {
+    window.removeEventListener('resize', this.onResize)
+    this.off('resize')
   }
 }

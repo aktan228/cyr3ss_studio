@@ -2,9 +2,7 @@ import * as THREE from 'three'
 import { WAVE_ANGLE, WAVE_HEIGHT } from './PlanetFissure.js'
 
 const smooth = THREE.MathUtils.smootherstep
-const waveX = Math.cos(WAVE_ANGLE)
-const waveY = Math.sin(WAVE_ANGLE)
-const wavePlaneSize = 13
+const wavePlaneSize = 7
 export const BURST_IMPACT_PHASE = 0.46
 
 export function burstPose(progress) {
@@ -29,10 +27,10 @@ const flashFragment = `
   uniform float uFlash, uImpact;
   varying vec2 vField;
   void main() {
-    float angle = atan(vField.y, vField.x + .00001);
-    float rays = pow(.5 + .5 * cos(angle * 9. + sin(angle * 5.)), 4.);
-    float radial = exp(-dot(vField,vField) * 32.);
-    vec3 light = vec3(.52,.81,1.) * radial * (.16 + .12 * rays) * (uFlash + .08 * uImpact);
+    float across = dot(vField, vec2(.339, .941));
+    float radial = exp(-dot(vField, vField) * 10.);
+    float glint = exp(-abs(across) * 87. - abs(vField.x) * 5.);
+    vec3 light = vec3(.23, .62, 1.) * (.17 * radial + .22 * glint) * (uFlash + .08 * uImpact);
     gl_FragColor = vec4(light, 1.0);
   }
 `
@@ -44,13 +42,13 @@ const pressureFragment = `
     float stream = vField.y + sin(vField.x * 49.0) * 0.013 + sin(vField.x * 173.0) * 0.004;
     float span = abs(vField.x) / mix(0.31, 0.79, uExpansion);
     float along = exp(-span * span * 2.2) * (1.0 - smoothstep(0.58, 1.0, abs(vField.x)));
-    float width = mix(0.17, 0.30, uExpansion);
+    float width = mix(0.27, 0.56, uExpansion);
 
     float front = exp(-abs(stream) * 19.0);
     float wake = exp(-abs(stream) / width) * (1.0 - smoothstep(0.46, 0.85, abs(stream)));
     vec3 light = vec3(0.50, 0.77, 1.0) * front * 0.62;
     light += vec3(0.065, 0.27, 0.84) * wake * 0.49;
-    gl_FragColor = vec4(light * along * uShock * .09, 1.0);
+    gl_FragColor = vec4(light * along * uShock * .12, 1.0);
   }
 `
 
@@ -61,14 +59,15 @@ const debrisVertex = `
   void main() {
     float lifetime = aDebris.z;
     float age = clamp((uProgress - aDebris.y) / lifetime, 0.0, 1.0);
-    float travel = 1.0 - pow(1.0 - age, 1.65);
+    float travel = age * (1.47 - age * .47);
     vec3 center = (position * (0.52 + travel * aDebris.x) + vec3(0.0, ${WAVE_HEIGHT}, 0.0)) * uRadius;
+    center.z = min(center.z, uRadius * 1.34);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     vDust = aDebris.w;
     vSeed = aDebris.x;
     vLight = smoothstep(0.0, 0.09, age) * (1.0 - smoothstep(0.33, 1.0, age));
-    float diameter = mix(4.0 + vSeed * 5.5, 31.0 + 20.0 * age, vDust) * uRadius / max(2.0, -view.z);
-    gl_PointSize = clamp(diameter, 1.2, mix(8.0, 11.0, vDust)) * uPixelRatio;
+    float diameter = mix(2.0 + vSeed * 1.1, 22.0 + 31.0 * age, vDust) * uRadius / max(2.0, -view.z);
+    gl_PointSize = clamp(diameter, 1.1, mix(4.5, 21.0, vDust)) * uPixelRatio;
     gl_Position = projectionMatrix * view;
   }
 `
@@ -81,7 +80,7 @@ const debrisFragment = `
     float a = atan(p.y, p.x);
     float edge = 0.68 + 0.12 * sin(a * 3.0 + vSeed) + 0.07 * cos(a * 5.0);
     float chip = (1.0 - smoothstep(edge - 0.17, edge, r)) * (0.68 + 0.25 * p.y);
-    float dust = exp(-r * r * 3.8) * (1.0 - smoothstep(0.66, 1.0, r)) * 0.32;
+    float dust = exp(-r * r * 3.8) * (1.0 - smoothstep(0.66, 1.0, r)) * 0.039;
     vec3 color = mix(vec3(0.31, 0.58, 0.94), vec3(0.25, 0.48, 0.84), vDust);
     gl_FragColor = vec4(color, mix(chip, dust, vDust) * vLight);
   }
@@ -93,6 +92,7 @@ export default class PlanetBurst {
     this.group = new THREE.Group()
     this.group.name = 'C3 core, shockwave and ejecta'
     this.group.visible = false
+    this.group.quaternion.copy(homeQuaternion)
     this.wave = new THREE.Mesh(new THREE.PlaneGeometry(radius * wavePlaneSize, radius * wavePlaneSize), new THREE.ShaderMaterial({
       uniforms: { uFlash: { value: 0 }, uImpact: { value: 0 } },
       vertexShader: burstPlaneVertex, fragmentShader: flashFragment,
@@ -101,36 +101,34 @@ export default class PlanetBurst {
     this.pressure = new THREE.Mesh(this.wave.geometry, new THREE.ShaderMaterial({
       uniforms: { uShock: { value: 0 }, uExpansion: { value: 0 } },
       vertexShader: burstPlaneVertex, fragmentShader: pressureFragment,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending,
     }))
     // A nearly edge-on plane passes through the planet with both near and far ejecta.
     this.pressure.rotation.set(1.29, 0, WAVE_ANGLE, 'ZYX')
     this.pressure.position.y = radius * WAVE_HEIGHT
-    this.pressure.quaternion.premultiply(homeQuaternion)
-    this.pressure.position.applyQuaternion(homeQuaternion)
     this.group.add(this.pressure)
     this.wave.position.z = -radius * 0.32
     this.billboard = new THREE.Group()
     this.billboard.add(this.wave)
     this.group.add(this.billboard)
 
-    this.core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.91, mobile ? 24 : 40, mobile ? 16 : 28), new THREE.ShaderMaterial({
+    // Tight forward scatter shares the optical axis of the softer flash.
+    // The disc is fully feathered, leaving the plate silhouettes intact.
+    this.core = new THREE.Mesh(new THREE.PlaneGeometry(radius * 3.6, radius * 3.6), new THREE.ShaderMaterial({
       uniforms: { uHeat: { value: 0 } },
-      vertexShader: `
-        void main() {
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
+      vertexShader: burstPlaneVertex,
       fragmentShader: `
         uniform float uHeat;
+        varying vec2 vField;
         void main() {
-          gl_FragColor = vec4(.45, .8, 1., uHeat);
+          float r = dot(vField, vField) + .84 * pow(abs(vField.y + .36 * vField.x), 2.);
+          vec3 light = vec3(.22, .54, 1.) * exp(-r * 12.) + vec3(.54, .86, 1.) * exp(-r * 51.);
+          gl_FragColor = vec4(light, uHeat);
         }
       `,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }))
-    this.core.quaternion.copy(homeQuaternion)
-    this.group.add(this.core)
+    this.billboard.add(this.core)
 
     const count = mobile ? 280 : 540
     const directions = new Float32Array(count * 3)
@@ -158,7 +156,6 @@ export default class PlanetBurst {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }))
     this.points.frustumCulled = false
-    this.points.quaternion.copy(homeQuaternion)
     this.points.renderOrder = 1
     this.group.add(this.points)
 
@@ -175,28 +172,47 @@ export default class PlanetBurst {
       color: 0x49576a, roughness: 0.93, emissive: 0x111a28, emissiveIntensity: 0.6,
     }), rockCount)
     this.rubble.frustumCulled = false
-    this.rubble.quaternion.copy(homeQuaternion)
-    this.rubble.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.rockPose = new THREE.Object3D()
-    this.rocks = Array.from({ length: rockCount }, () => ({
-      start: (random() * 2 - 1) * 0.95,
-      depth: (random() * 2 - 1) * 0.98,
-      spread: (random() * 2 - 1) * 0.46,
-      speed: 0.45 + random() * 2.7,
-      size: 0.014 + Math.pow(random(), 2.6) * 0.061,
-      turn: random() * Math.PI * 2,
-      delay: random() * 0.13,
-    }))
-    // A handful of larger chips lift from the near face of the diagonal cut.
-    this.rocks.slice(0, mobile ? 10 : 16).forEach((rock, index) => {
-      rock.start = (index % 2 ? -1 : 1) * (0.20 + random() * 0.56)
-      rock.depth = Math.sqrt(1 - rock.start * rock.start) + 0.07
-      rock.spread *= 0.42
-      rock.speed = 0.8 + random() * 0.8
-      rock.size = 0.095 + random() * 0.075
-      rock.delay = 0.19 + random() * 0.055
-      rock.foreground = true
-    })
+    // The seed attributes are immutable. The GPU reconstructs the same
+    // ballistic trajectory at every scroll position in either direction.
+    const launch = new Float32Array(rockCount * 4), seedData = new Float32Array(rockCount * 4)
+    for (let i = 0; i < rockCount; i++) {
+      const heading = (i % 2) * Math.PI + WAVE_ANGLE + (random() - .5) * (i % 3 === 0 ? 3.1 : 1.1)
+      const scale = .005 + Math.pow(random(), 3) * .029
+      const speed = (1.3 + 2.8 * random()) * (1. - scale * 12)
+      launch.set([Math.cos(heading), Math.sin(heading), random() * 1.62 - .81, speed], i * 4)
+      seedData.set([scale * radius, .24 * random(), .47 + random() * .27, random() * Math.PI * 2], i * 4)
+    }
+    rockGeometry.setAttribute('aEjecta', new THREE.InstancedBufferAttribute(launch, 4))
+    rockGeometry.setAttribute('aTiming', new THREE.InstancedBufferAttribute(seedData, 4))
+    this.rubble.material.onBeforeCompile = shader => {
+      shader.uniforms.uProgress = this.points.material.uniforms.uProgress
+      shader.uniforms.uRadius = this.points.material.uniforms.uRadius
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `
+          #include <common>
+          uniform float uProgress, uRadius;
+          attribute vec4 aEjecta, aTiming;
+          vec3 tumble(vec3 v, vec3 axis, float a) {
+            return v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1. - cos(a));
+          }
+        `)
+        .replace('#include <beginnormal_vertex>', `
+          #include <beginnormal_vertex>
+          float age = clamp((uProgress - aTiming.y) / aTiming.z, 0., 1.);
+          vec3 axis = normalize(vec3(aEjecta.y, -aEjecta.x, aEjecta.z));
+          float spin = aTiming.w + age * (2.2 + aEjecta.w * 1.6);
+          objectNormal = tumble(objectNormal, axis, spin);
+        `)
+        .replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          float travel = age * (1.55 - age * .55);
+          float scale = aTiming.x * smoothstep(0., .12, age) * (1. - smoothstep(.55, 1., age));
+          vec3 center = vec3(aEjecta.xy * (.33 + travel * aEjecta.w), aEjecta.z * (.76 + travel));
+          center.y += ${WAVE_HEIGHT};
+          transformed = tumble(position, axis, spin) * scale + center * uRadius;
+        `)
+    }
+    this.rubble.material.customProgramCacheKey = () => 'ballistic-basalt-chips'
     this.group.add(this.rubble)
   }
 
@@ -210,32 +226,16 @@ export default class PlanetBurst {
     this.group.visible = !skip && (this.wave.visible || this.core.visible || this.pressure.visible || this.points.visible)
     if (!this.group.visible) return
     this.wave.material.uniforms.uFlash.value = pose.flash
-    this.core.material.uniforms.uHeat.value = pose.fragmentGlow * .14
-    this.core.scale.setScalar((1.09 - .61 * smooth(progress, .26, .53)) * (1 - smooth(progress, .55, .82)))
+    this.core.material.uniforms.uHeat.value = pose.fragmentGlow * .37
+    this.core.scale.setScalar(.74 + .47 * pose.expansion)
     this.pressure.material.uniforms.uShock.value = pose.shock
     this.pressure.material.uniforms.uExpansion.value = pose.expansion
     this.points.material.uniforms.uProgress.value = pose.debris
-    if (!this.rubble.visible || this.rubbleProgress === pose.debris) return
-    this.rubbleProgress = pose.debris
-    const rockPose = this.rockPose
-    for (const [i, rock] of this.rocks.entries()) {
-      const age = THREE.MathUtils.clamp((pose.debris - rock.delay) / 0.87, 0, 1)
-      const along = rock.start + Math.sign(rock.start) * rock.speed * age
-      const spread = rock.spread * (0.19 + age * 0.86)
-      const size = rock.size * 0.5 * smooth(age, 0.0, 0.10) * (1 - smooth(age, 0.57, 1))
-      rockPose.position.set(waveX * along - waveY * spread, waveY * along + waveX * spread + WAVE_HEIGHT,
-        rock.depth * ((rock.foreground ? 1 : 0.89) + age * 1.7)).multiplyScalar(this.radius)
-      rockPose.rotation.set(rock.turn + age * 3, rock.turn * 1.7 - age * 5, rock.start + age * 4)
-      rockPose.scale.set(size * 1.45, size * 0.83, size).multiplyScalar(this.radius)
-      rockPose.updateMatrix()
-      this.rubble.setMatrixAt(i, rockPose.matrix)
-    }
-    this.rubble.instanceMatrix.needsUpdate = true
   }
 
   faceView(camera, pixelRatio, impact = 0) {
     if (!this.group.visible) return
-    this.billboard.quaternion.copy(camera.quaternion)
+    this.billboard.quaternion.copy(this.group.quaternion).invert().multiply(camera.quaternion)
     this.points.material.uniforms.uPixelRatio.value = pixelRatio
     this.wave.material.uniforms.uImpact.value = impact
   }

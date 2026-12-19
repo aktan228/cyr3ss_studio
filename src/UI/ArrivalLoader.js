@@ -6,8 +6,9 @@ export default class ArrivalLoader {
     this.status = this.root.querySelector('.arrival-status')
     this.number = this.root.querySelector('.arrival-number')
     this.meter = this.root.querySelector('.arrival-meter')
-    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.started = performance.now()
+    this.retry = this.root.querySelector('.arrival-retry')
+    this.motion = matchMedia('(prefers-reduced-motion: reduce)')
+    this.lastTick = performance.now()
     this.progress = 0
     this.target = 0
     this.finished = false
@@ -16,56 +17,50 @@ export default class ArrivalLoader {
     this.prepareScene = prepareScene
     this.manager = new LoadingManager()
     this.manager.onProgress = (_url, loaded, total) => {
-      this.target = Math.max(this.target, Math.min(94, loaded / total * 94))
+      this.target = Math.max(this.target, Math.min(90, loaded / total * 90))
     }
     this.manager.onLoad = () => this.complete()
     this.manager.onError = () => this.fail('SIGNAL LOST — PLEASE RETRY')
-    this.root.querySelector('button').addEventListener('click', () => location.reload())
-    this.tick = setInterval(() => this.update(), 50)
+    this.onRetry = () => location.reload()
+    this.retry.addEventListener('click', this.onRetry)
+    this.tick = setInterval(() => this.update(), 32)
     this.timeout = setTimeout(() => this.fail('CONNECTION TIMED OUT — PLEASE RETRY'), 30000)
   }
 
   update() {
     if (this.failed) return
-    // Asset counts set the target; 100% requires LoadingManager completion.
-    const ceiling = this.reducedMotion ? 100 : Math.min(100, (performance.now() - this.started) / 28)
-    const destination = Math.min(this.target, ceiling)
-    this.progress = (this.reducedMotion || document.hidden)
-      ? destination
-      : Math.min(destination, this.progress + Math.max(0.6, (destination - this.progress) * 0.24))
+    const now = performance.now()
+    const dt = Math.min(120, now - this.lastTick)
+    this.lastTick = now
+    const delta = this.target - this.progress
+    if (delta <= 0) return
+    this.progress += (this.motion.matches || document.hidden || delta < .4)
+      ? delta : delta * (1 - Math.exp(-dt / (this.finished ? 62 : 130)))
     const percent = Math.floor(this.progress)
-    this.number.textContent = `${percent}%`
-    this.number.dataset.value = `${percent}%`
-    this.meter.style.setProperty('--progress', percent / 100)
-    this.meter.setAttribute('aria-valuenow', percent)
+    if (percent !== this.lastPercent) {
+      this.number.textContent = percent + '%'
+      this.meter.setAttribute('aria-valuenow', percent)
+      this.lastPercent = percent
+    }
+    this.meter.style.setProperty('--progress', this.progress / 100)
     if (this.finished && percent === 100) this.reveal()
   }
 
-  complete() {
-    if (this.failed || this.finished) return
-    this.finished = true
+  async complete() {
+    if (this.failed || this.preparing || this.finished) return
+    this.preparing = true
     clearTimeout(this.timeout)
-    const nextFrame = fn => {
-      let called = false
-      const run = () => { if (called) return; called = true; fn() }
-      if (document.hidden) {
-        setTimeout(run, 16)
-      } else {
-        requestAnimationFrame(run)
-        setTimeout(run, 120)
-      }
-    }
-    nextFrame(() => {
+    this.target = 94
+    try {
+      await this.prepareScene?.()
       if (this.failed) return
-      try {
-        this.prepareScene?.()
-      } catch (error) {
-        console.warn('Unable to prepare the first HOME frame:', error)
-      }
-      nextFrame(() => {
-        if (!this.failed) this.target = 100
-      })
-    })
+      this.target = 100
+      this.finished = true
+      this.update()
+    } catch (error) {
+      console.error('Unable to prepare the opening frame', error)
+      this.fail()
+    }
   }
 
   reveal() {
@@ -75,22 +70,32 @@ export default class ArrivalLoader {
     this.revealTimer = setTimeout(() => {
       if (this.failed) return
       this.root.classList.add('is-leaving')
-      // EclipseIntro owns the planet reveal, unchanged.
       this.onReady()
-      this.removeTimer = setTimeout(() => this.root.remove(), this.reducedMotion ? 0 : 200)
-    }, this.reducedMotion ? 0 : 450)
+      this.removeTimer = setTimeout(() => this.root.remove(), this.motion.matches ? 0 : 480)
+    }, this.motion.matches ? 0 : 90)
+  }
+
+  clearTimers() {
+    clearInterval(this.tick)
+    clearTimeout(this.timeout)
+    clearTimeout(this.revealTimer)
+    clearTimeout(this.removeTimer)
   }
 
   fail(message = 'UNABLE TO START — PLEASE RETRY') {
     if (this.failed) return
     this.failed = true
-    clearInterval(this.tick)
-    clearTimeout(this.timeout)
-    clearTimeout(this.revealTimer)
-    clearTimeout(this.removeTimer)
+    this.clearTimers()
     this.status.textContent = message
     this.root.classList.remove('is-leaving')
     this.root.classList.add('is-error')
-    this.root.querySelector('button').hidden = false
+    this.retry.hidden = false
+  }
+
+  destroy() {
+    this.failed = true
+    this.clearTimers()
+    this.retry.removeEventListener('click', this.onRetry)
+    this.manager.onLoad = this.manager.onProgress = this.manager.onError = undefined
   }
 }

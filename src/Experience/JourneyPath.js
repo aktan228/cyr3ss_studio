@@ -1,16 +1,23 @@
 import * as THREE from 'three'
 import { Config } from './Config.js'
 
-export const smooth = (p, a, b) => THREE.MathUtils.smoothstep(p, a, b)
+const { smoothstep, smootherstep, clamp, lerp, degToRad } = THREE.MathUtils
+export const smooth = smoothstep
 export const VISIT_STOPS = [0, 0.5, 0.7, 0.8, 1]
-export const PATH_STOPS = [0, 0.26, 0.5, 0.7, 0.8, 1]
+export const PATH_STOPS = [0, 0.193, 0.5, 0.7, 0.8, 1]
+const halfFov = Math.tan(degToRad(Config.camera.fov * .5))
 
 export function arrivalDistance(camera, targetIndex = 3) {
-  const framingRadius = targetIndex < 3 ? 1.68 : 1.65
-  return Math.max(4.4, framingRadius / (Math.tan(THREE.MathUtils.degToRad(Config.camera.fov / 2)) * Math.min(1, camera.instance.aspect) * 0.68))
+  const aspect = camera.instance.aspect
+  // Frame the widest silhouette against the short edge. Reserve space above
+  // and below for the two projected labels in short landscape viewports.
+  if (targetIndex === 3) return Math.max(6.8, 6.45 / aspect)
+  const narrow = 1 - smoothstep(aspect, .58, 1.18)
+  const occupancy = lerp(.67, .76, narrow) - .04 * smoothstep(aspect, 1.95, 2.65)
+  return Math.max(5.25, [1.60, 1.65, 1.62][targetIndex] / (halfFov * Math.min(1, aspect) * occupancy))
 }
 
-export function arrivalDirection(index,approach,up) {
+export function arrivalDirection(index, approach) {
   return approach.clone()
 }
 
@@ -20,86 +27,110 @@ export function createJourneyPath(camera) {
   const side = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.instance.quaternion)
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.instance.quaternion)
   const forward = direction.clone().negate()
-  // The corridor has two real bends: right by 55 degrees, then left by 90.
-  const headings = [forward,
-    forward.clone().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(55))).addScaledVector(side, Math.sin(THREE.MathUtils.degToRad(55))),
-    forward.clone().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(35))).addScaledVector(side, -Math.sin(THREE.MathUtils.degToRad(35))),
-  ]
-  headings.push(forward.clone())
+  // The last heading is parallel to HOME. Keep the next rock in reach of
+  // the vertical 45° lens even when the field of view is narrow horizontally.
+  const headings = [0, 34, -14, 0].map(degrees => forward.clone()
+    .multiplyScalar(Math.cos(degToRad(degrees))).addScaledVector(side, Math.sin(degToRad(degrees))))
   const targets = [forward.clone().multiplyScalar(30)]
-  targets.push(targets[0].clone().addScaledVector(headings[1], 20).addScaledVector(up, 0.45))
-  targets.push(targets[1].clone().addScaledVector(headings[2], 24).addScaledVector(up, -0.35))
-  // Place SOCIALS below the preceding corridor: we arrive from the sky,
-  // rather than first climbing above the object in front of the viewer.
-  targets.push(targets[2].clone().addScaledVector(headings[3], 26)
-    .addScaledVector(up, -(arrivalDistance(camera)*1.5+2)))
+  targets.push(targets[0].clone().addScaledVector(headings[1], 23).addScaledVector(up, 2.1))
+  targets.push(targets[1].clone().addScaledVector(headings[2], 24).addScaledVector(up, -3.2))
+  targets.push(targets[2].clone().addScaledVector(headings[3], 25)
+    .addScaledVector(up, -(arrivalDistance(camera) * 1.52 + 2)))
   const approachDirections = headings.map(heading => heading.clone().negate())
   const turnSides = headings.map(heading => new THREE.Vector3().crossVectors(heading, up).normalize())
-  const extent = Math.max(24, camera.distance * Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.max(1, camera.instance.aspect) * 2)
+  const extent = Math.max(24, camera.distance * halfFov * Math.max(1, camera.instance.aspect) * 2)
   const burstTargets = [
-    side.clone().multiplyScalar(-extent).addScaledVector(up, extent * 0.6),
-    side.clone().multiplyScalar(extent).addScaledVector(up, extent * 0.35),
+    side.clone().multiplyScalar(-extent).addScaledVector(up, extent * .6),
+    side.clone().multiplyScalar(extent).addScaledVector(up, extent * .35),
     up.clone().multiplyScalar(-extent),
   ]
-  const positions = [start, start.clone(), ...targets.map((target, index) => target.clone()
-    .addScaledVector(arrivalDirection(index, approachDirections[index], up), arrivalDistance(camera, index)))]
+  const positions = [start, start.clone(), ...targets.map((target, i) => target.clone()
+    .addScaledVector(approachDirections[i], arrivalDistance(camera, i)))]
   const focuses = [new THREE.Vector3(), new THREE.Vector3(), ...targets.map(target => target.clone())]
-  const route = { start, direction, side, up, targets, burstTargets, approachDirections, turnSides, positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance }
+  const route = { start, direction, side, up, targets, burstTargets, approachDirections, turnSides,
+    positions, focuses, ups: positions.map(() => up.clone()), homeDistance: camera.distance, aspect: camera.instance.aspect }
   refreshAsteroidArcs(route)
   return route
 }
 
 export function refreshAsteroidArcs(route) {
-  route.arcs = [2, 3].map(index => {
-    const start = route.positions[index], end = route.positions[index + 1]
-    const chord = end.clone().sub(start)
-    const outside = new THREE.Vector3().crossVectors(chord, route.up).normalize()
-    if (outside.dot(start.clone().sub(route.focuses[index])) < 0) outside.negate()
-    const control = start.clone().lerp(end, 0.5).addScaledVector(outside, chord.length() * 0.42)
-    const curve = new THREE.QuadraticBezierCurve3(start, control, end)
-    const from = route.focuses[index].clone().sub(start)
-    const to = route.focuses[index + 1].clone().sub(end)
-    const near = from.length(), far = to.length()
-    const turn = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
-    return { curve, from, turn, near, far }
+  const { positions, targets, turnSides, up, approachDirections } = route
+  route.portrait = 1 - smoothstep(route.aspect, .52, 1.2)
+  route.arcs = [0, 1].map(i => {
+    const start = positions[i + 2], end = positions[i + 3]
+    const near = start.distanceTo(targets[i]), far = end.distanceTo(targets[i + 1])
+    const sign = i ? 1 : -1
+    const side = turnSides[i], back = approachDirections[i]
+    // Cross the sight line between the two bodies. Looking in the direction
+    // of travel here would leave both rocks outside a phone's field of view.
+    const c1 = start.clone().addScaledVector(side, sign * (8.4 + 1.8 * route.portrait))
+      .addScaledVector(back, -.36 * near).addScaledVector(up, sign * 2.15)
+    const c2 = targets[i].clone().addScaledVector(side, sign * (2.6 + route.portrait * 2))
+      .addScaledVector(back, -5.8).addScaledVector(up, sign * 2.7)
+    const curve = new THREE.CubicBezierCurve3(start, c1, c2, end)
+    return { curve, near, far }
   })
-  // Express both asteroid legs in seconds at the same nominal world speed.
-  const second = 3.4 + route.arcs[0].curve.getLength() / 6.5
-  const third = second + route.arcs[1].curve.getLength() / 6.5
-  route.travelTimes = [0, 3.4, second, third, third + 1.05, third + 1.95, third + 3]
+  const start = positions[4], target = targets[3]
+  const h = start.clone().sub(target).dot(up)
+  const overhead = target.clone().addScaledVector(up, h)
+  const c1 = start.clone().addScaledVector(turnSides[2], -10.4 - route.portrait * 4.2)
+    .addScaledVector(approachDirections[2], -4)
+  // A flat final tangent in the horizontal plane gives way to a vertical
+  // velocity. The elevation curve below continues through this knot.
+  route.descent = new THREE.CubicBezierCurve3(start, c1, overhead.clone(), overhead)
+  route.altitude = h
+  const second = 3.46 + route.arcs[0].curve.getLength() / 8.25
+  const third = second + route.arcs[1].curve.getLength() / 8.25
+  route.travelTimes = [0, 3.46, second, third, third + 1.78, third + 2.55, third + 3.96]
 }
 
-const gazeTurn = new THREE.Quaternion()
-const tangent = new THREE.Vector3()
+// Scratch space is shared by the synchronous samplers. No per-frame
+// allocations, even when an inspection needs a second reference pose.
+const outgoing = new THREE.Vector3()
+const incoming = new THREE.Vector3()
+const front = new THREE.Vector3()
+const heading = new THREE.Vector3()
 
-// Align directly above the target, dive on its vertical axis, then arc to front.
-function statueArrivalPose(route, raw, position, focus, up) {
-  const target=route.targets[3], start=route.positions[4], end=route.positions[5]
-  const front=end.clone().sub(target).normalize(), vertical=route.up
-  const distance=end.distanceTo(target)
-  const availableHeight=start.clone().sub(target).dot(vertical)
-  const height=Math.min(1.3+distance*.65, Math.max(2.4,availableHeight))
-  const high=target.clone().addScaledVector(vertical,availableHeight)
-  const crown=target.clone().addScaledVector(vertical,height)
-  // At exactly 90 degrees, world-up is parallel to sight. A horizontal up
-  // vector keeps lookAt stable; it rotates continuously during the front arc.
-  const topUp=front.clone().negate()
-  if(raw<=.48) {
-    position.copy(start).lerp(high,THREE.MathUtils.smootherstep(raw,.18,.48))
-    focus.copy(route.focuses[4]).lerp(target,smooth(raw,0,.30))
-    up.copy(route.ups[4]).lerp(topUp,THREE.MathUtils.smootherstep(raw,0,.48)).normalize()
-  } else if(raw<=.90) {
-    // No lateral offset and no oblique view during the dive.
-    position.copy(high).lerp(crown,THREE.MathUtils.smootherstep(raw,.48,.90))
+function socialPose(route, raw, position, focus, up) {
+  const { targets, positions, altitude, up: vertical } = route
+  const target = targets[3]
+  front.subVectors(positions[5], target)
+  const distance = front.length()
+  front.divideScalar(distance)
+  const crown = Math.min(.79 * distance, altitude * .87)
+  const drop = altitude - crown
+  if (raw <= .48) {
+    const t = raw / .48
+    const dolly = t * smoothstep(t, 0, .30)
+    route.descent.getPoint(dolly, position)
+    position.addScaledVector(vertical, -drop * .51 * t * t * t)
+    // Aim independently from the dolly. A moving horizontal up vector
+    // removes lookAt's vertical singularity and keeps the horizon stable.
+    const acquire = smoothstep(t, 0, .345)
+    const bearing = lerp(.31, .20, route.portrait) * acquire * (1 - smoothstep(t, .345, .90))
+    heading.copy(route.approachDirections[2]).negate().lerp(incoming.copy(front).negate(), acquire)
+      .addScaledVector(route.side, bearing).normalize()
+    const pitch = Math.PI * .5 * smoothstep(t, .022, 1)
+      + lerp(.082, .19, route.portrait) * smoothstep(t, .08, .31) * (1 - smoothstep(t, .31, .70))
+    const sin = Math.sin(pitch), cos = Math.cos(pitch)
+    up.copy(vertical).multiplyScalar(cos).addScaledVector(heading, sin)
+    focus.copy(heading).multiplyScalar(cos).addScaledVector(vertical, -sin)
+      .multiplyScalar(lerp(positions[4].distanceTo(targets[2]), altitude - .51 * drop, t)).add(position)
+  } else if (raw <= .9) {
+    const t = (raw - .48) / .42
+    // Cubic Hermite. Match the incoming derivative in seconds (1.78/.77)
+    // and arrive at the crown at rest before the view pivots to the front.
+    const y = .49 * (1 - smoothstep(t, 0, 1)) - 1.53 * .77 / 1.78 * t * (1 - t) ** 2
+    position.copy(target).addScaledVector(vertical, crown + drop * y)
     focus.copy(target)
-    up.copy(topUp)
+    up.copy(front).negate()
   } else {
-    const descend=THREE.MathUtils.smootherstep(raw,.90,1)
-    const angle=Math.PI*.5*(1-descend)
-    const horizontal=Math.cos(angle)*distance, altitude=Math.sin(angle)*height
-    position.copy(target).addScaledVector(front,horizontal).addScaledVector(vertical,altitude)
+    const t = (raw - .9) * 10
+    const angle = Math.PI * .5 * (1 - smoothstep(t, 0, 1))
+    const x = Math.cos(angle) * distance, y = Math.sin(angle) * crown
+    position.copy(target).addScaledVector(front, x).addScaledVector(vertical, y)
     focus.copy(target)
-    up.copy(vertical).multiplyScalar(horizontal).addScaledVector(front,-altitude).normalize()
+    up.copy(vertical).multiplyScalar(x).addScaledVector(front, -y).normalize()
   }
   return position
 }
@@ -107,25 +138,32 @@ function statueArrivalPose(route, raw, position, focus, up) {
 export function journeyPose(route, progress, position, focus, up) {
   let index = 0
   while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
-  const raw = THREE.MathUtils.clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
-  if (index === 4) return statueArrivalPose(route,raw,position,focus,up)
+  const raw = clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
+  if (index === 4) return socialPose(route, raw, position, focus, up)
+  up.copy(route.up)
   if (index >= 2) {
-    const { curve, from, turn, near, far } = route.arcs[index - 2]
-    const u = THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.65)
-    curve.getPointAt(u, position)
-    const lead = Math.sin(Math.PI * u) ** 2
-    curve.getTangentAt(u + lead * 0.065, tangent)
-    gazeTurn.identity().slerp(turn, u)
-    focus.copy(from).applyQuaternion(gazeTurn).lerp(tangent, lead * 0.18).normalize()
-      .multiplyScalar(THREE.MathUtils.lerp(near, far, u)).add(position)
-    up.copy(route.ups[index]).lerp(route.ups[index + 1], u).normalize()
+    const { curve, near, far } = route.arcs[index - 2]
+    const u = lerp(raw, smoothstep(raw, 0, 1), .68)
+    curve.getPoint(u, position)
+    const blend = smootherstep(raw, .035, .49)
+    outgoing.subVectors(route.targets[index - 2], position).normalize()
+    incoming.subVectors(route.targets[index - 1], position).normalize()
+    focus.copy(outgoing).lerp(incoming, blend).normalize()
+      .multiplyScalar(lerp(near, far, u)).add(position)
     return position
   }
-  const flight = index === 1 ? THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.30) : THREE.MathUtils.smootherstep(raw, 0, 1)
+  // Follow the escaping crust while it still has apparent mass. The
+  // asymmetric ease carries the camera through the wake of the first shard
+  // and leaves a longer, quieter glide at the end of the shot.
+  const chase = 1 - (1 - raw) ** 3 * (1 + 3 * raw)
+  const flight = index ? lerp(chase, smoothstep(raw, 0, 1), .16) : 0
   position.copy(route.positions[index]).lerp(route.positions[index + 1], flight)
-  if (index === 1) position.addScaledVector(route.side, Math.sin(flight * Math.PI) * 0.12)
   focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], flight)
-  up.copy(route.ups[index]).lerp(route.ups[index + 1], flight).normalize()
+  if (index === 1) {
+    const bow = Math.sin(flight * Math.PI)
+    position.addScaledVector(route.side, bow * 2.25).addScaledVector(route.up, -.82 * bow)
+    focus.addScaledVector(route.side, bow * 1.24).addScaledVector(route.up, -.22 * bow)
+  }
   return position
 }
 

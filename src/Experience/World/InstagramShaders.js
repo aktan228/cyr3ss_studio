@@ -42,7 +42,8 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
   vec3 p=rest*2.8+vec3(time*.65,-time*.48,time*.37);
   vec3 field=curlFlow(p+curlFlow(p*.65)*.5);
   vec3 surfaceFlow=field-n*dot(field,n);
-  float band=exp(-pow((rest.y-sin(time*.68)*1.25)/.65,2.));
+  float d=(rest.y-sin(time*.68)*1.25)/.65;
+  float band=exp(-d*d);
   vec3 stirring=surfaceFlow*(.16+.22*band);
   float twist=sin(rest.y*2.1+time*.85)*amount*.11;
   vec3 bend=vec3(-rest.y,rest.x,0.)*twist;
@@ -53,173 +54,170 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
 `;
 
 export const physicsUniforms = /* glsl */`
-uniform sampler2D uRest, uNormals;
-uniform float uDt, uTime, uActive, uReset, uStir, uFlow;
+uniform sampler2D uRest;
+uniform float uDt, uActive, uReset;
 uniform vec3 uPointer, uPointerFrom, uVelocity, uAxis;
-`;
+`
 
-export const velocityShader = physicsUniforms + noise + /* glsl */`
+export const velocityShader = physicsUniforms + /* glsl */`
 void main() {
-  vec2 uv=gl_FragCoord.xy/resolution.xy;
-  vec4 anchor=texture2D(uRest,uv);
-  vec3 rest=anchor.xyz, off=texture2D(textureOffset,uv).xyz;
-  vec3 vel=texture2D(textureVelocity,uv).xyz;
-  float seed=anchor.w;
-  vec3 n=normalize(texture2D(uNormals,uv).xyz);
-  vec3 pos=rest+livingOffset(rest,n,seed,uTime,uStir,uFlow)+off;
-  vec3 delta=pos-uPointerFrom;
-  vec3 segment=uPointer-uPointerFrom;
-  delta-=uAxis*dot(delta,uAxis);
-  segment-=uAxis*dot(segment,uAxis);
-  float along=clamp(dot(delta,segment)/max(dot(segment,segment),.000001),0.,1.);
-  vec3 perp=delta-segment*along;
-  float perpLen=length(perp);
-  vec3 radialDir=perpLen>.0001?perp/perpLen:normalize(n+vec3(.001,0.,0.));
-  float speed=min(length(uVelocity),8.);
-  float depthDist=abs(dot(pos-uPointer,uAxis));
-  float depthFalloff=exp(-depthDist*depthDist*1.1);
-  vec3 bigCurl=curlFlow(pos*1.35+vec3(uTime*.28,-uTime*.22,uTime*.19));
-  float radius=.34+.05*noise3(rest*3.5+uTime*.4);
-  float influence=exp(-dot(perp,perp)/(radius*radius))*uActive;
-  float pushMask=influence*mix(.45,1.,depthFalloff);
-  float hoverMask=exp(-dot(perp,perp)/(.20*.20))*uActive*depthFalloff;
-  vec3 direction=uVelocity/max(length(uVelocity),.0001);
-  vec3 sweepImpulse=(direction*(1.8+speed*4.5)+radialDir*(1.2+speed*2.8)+uAxis*(speed*.9)+bigCurl*(1.6+speed*3.2))*pushMask;
-  vec3 hoverPush=(radialDir*2.4+uAxis*.5)*hoverMask;
-  vel+=(sweepImpulse+hoverPush)*mix(.75,1.30,seed)*uDt*4.2;
-  // Igloo-style Reynolds velocity steering + orthogonal curl ribbon return.
-  float dist=length(off);
-  vec3 homeDir=dist>.0001?-off/dist:vec3(0.);
-  float returnSpeed=mix(2.2,3.8,seed)*smoothstep(0.,.28,dist);
-  vec3 tangentCurl=bigCurl-homeDir*dot(bigCurl,homeDir);
-  vec3 desiredVel=homeDir*returnSpeed+tangentCurl*(min(dist,.9)*3.2);
-  float activeSteer=mix(2.8,4.6,seed)*(1.-min(1.,pushMask*1.15));
-  vel=mix(vel,desiredVel,1.-exp(-activeSteer*uDt));
-  vec3 cPos=texture2D(uRest,uv).xyz+off;
-  float rWall=length(cPos.xz);
-  float wallPush=smoothstep(1.68,2.01,rWall);
-  if(wallPush>.001){
-    vec2 wallN=cPos.xz/max(rWall,.0001);
-    float outR=dot(vel.xz,wallN);
-    if(outR>0.)vel.xz-=wallN*outR*(.65+.35*wallPush);
-    vel.xz-=wallN*wallPush*4.2*uDt;
-    vel.xz+=vec2(-wallN.y,wallN.x)*wallPush*1.1*uDt;
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec4 anchor = texture2D(uRest, uv);
+  vec3 off = texture2D(textureOffset, uv).xyz;
+  vec3 vel = texture2D(textureVelocity, uv).xyz;
+  float speed = length(uVelocity);
+  if (uActive > .5 && speed > .001) {
+    // The swept brush works in the actual rotated display plane. A parked
+    // pointer has no force, even while the camera or the logo is moving.
+    vec3 delta = anchor.xyz + off - uPointerFrom;
+    float depth = dot(delta, uAxis);
+    delta -= depth * uAxis;
+    vec3 segment = uPointer - uPointerFrom;
+    segment -= uAxis * dot(segment, uAxis);
+    delta -= segment * clamp(dot(delta, segment) / max(dot(segment, segment), .000001), 0., 1.);
+    float weight = exp(-dot(delta, delta) * 9. - depth * depth * .86);
+    vec3 radial = delta / max(length(delta), .055);
+    vec3 curl = cross(uAxis, radial);
+    vec3 force = uVelocity + speed * (.5 * radial + .36 * curl - .22 * uAxis);
+    vel += force * weight * mix(10., 19., anchor.w) * uDt;
   }
-  float yWall=smoothstep(1.65,1.98,abs(cPos.y));
-  if(yWall>.001){
-    float ySign=sign(cPos.y);
-    float outY=vel.y*ySign;
-    if(outY>0.)vel.y-=ySign*outY*(.65+.35*yWall);
-    vel.y-=ySign*yWall*4.2*uDt;
-  }
-  vel*=min(1.,9.5/max(length(vel),.001));
-  gl_FragColor=vec4(vel*(1.-uReset),1.);
-}`;
+  // Slightly underdamped. The coordinator caps the integrator step at 1/60 s.
+  float frequency = mix(10., 15., anchor.w);
+  vel -= (off * frequency + 1.66 * vel) * frequency * uDt;
+  vel *= min(1., 4. / max(length(vel), .001));
+  gl_FragColor = vec4(vel * (1. - uReset), 1.);
+}`
 
 export const offsetShader = physicsUniforms + /* glsl */`
 void main() {
-  vec2 uv=gl_FragCoord.xy/resolution.xy;
-  vec3 off=texture2D(textureOffset,uv).xyz+texture2D(textureVelocity,uv).xyz*uDt;
-  off*=min(1.,1.55/max(length(off),.001));
-  vec3 rest=texture2D(uRest,uv).xyz, pos=rest+off;
-  float r=length(pos.xz); pos.xz*=min(1.,2.01/max(r,.001));
-  pos.y=clamp(pos.y,-1.98,1.98);
-  gl_FragColor=vec4((pos-rest)*(1.-uReset),1.);
-}`;
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec3 off = texture2D(textureOffset, uv).xyz + texture2D(textureVelocity, uv).xyz * uDt;
+  off *= min(1., .32 / max(length(off), .001));
+  gl_FragColor = vec4(off * (1. - uReset), 1.);
+}`
 
+// A sphere impostor costs one transformed vertex per grain. Lighting is split
+// between the bevel normal of the sculpture and the curved surface of a grain.
 export const particleVertex = noise + /* glsl */`
-attribute vec2 aUv;
-attribute vec3 aRest, aNormal;
+attribute vec3 aOrbit;
 attribute float aSeed;
 uniform sampler2D uOffset, uParticleVelocity;
-uniform float uTime, uReveal, uMorph, uSize, uMotion, uStir, uFlow;
-uniform float uPreviousTime, uPreviousFlow, uPreviousStir, uFrameDt;
-varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
+uniform float uTime, uReveal, uGather, uMorph, uSize, uProjection, uMotion, uStir, uFlow;
+varying vec4 vLight;
+varying vec2 vDisc;
+
+vec2 turn(vec2 p, float angle) {
+  vec2 rotor = vec2(cos(angle), sin(angle));
+  return vec2(dot(p, vec2(rotor.x, -rotor.y)), dot(p, rotor.yx));
+}
+
 void main() {
-  vec3 off=texture2D(uOffset,aUv).xyz;
-  float h=clamp((aRest.y+1.4)/2.8,0.,1.);
-  float scan=smoothstep(h*.72+aSeed*.14,h*.72+aSeed*.14+.18,uReveal*1.06);
-  vec3 wobble=livingOffset(aRest,aNormal,aSeed,uTime,uStir,uFlow)*uMotion;
-  vec3 previousWobble=livingOffset(aRest,aNormal,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
-  vec3 deformationVelocity=(wobble-previousWobble)/max(uFrameDt,.001);
-  vec3 velocity=texture2D(uParticleVelocity,aUv).xyz+deformationVelocity;
-  vSpeed=smoothstep(.025,.8,length(velocity))*uMotion;
-  vec3 center=aRest+vec3(0.,(1.-scan)*.08,0.)+(off+wobble)*scan;
-  vNormal=normalize(normalMatrix*normal);
-  vMacro=normalize(normalMatrix*aNormal);
-  float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
-  float scanEdge=scan*(1.-scan)*4.;
-  vGlow=scanEdge*.28+min(length(off)*.24,.30)+changing*(.16+vSpeed*.38)*vortexMask(aRest,uTime);
-  vSeed=aSeed;
-  vRest=aRest;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*scan,1.);
-}`;
+  float t = uTime * uMotion;
+  float dist = length(position.xy);
+  float delay = .135 * aSeed + .155 * smoothstep(.65, 1.55, dist);
+  float phase = smoothstep(delay, delay + .71, uMorph);
+  float free = 1. - phase;
+  float pulse = phase * free * 4.;
+  float radius = aOrbit.x;
+  float twist = (1. - uGather) * (1.65 + .48 * radius);
+  float ripple = sin(4.8 * radius - t * .92 + aSeed * .85);
+  float spin = aOrbit.y + twist + .45 + .13 * ripple;
+  vec2 radial = turn(position.xy / dist, spin * free);
+  float farView = 1. - smoothstep(.02, .41, uGather);
+  float height = aOrbit.z * (.97 - .23 * farView) + ripple * .11;
+  // Spread the cloud before the arcs catch up. A small object seen through
+  // the travel lens needs a legible silhouette even at sub-pixel grain size.
+  float spread = 1. + .38 * farView;
+  vec3 p = vec3(radial * mix(radius * spread, dist, phase), mix(height, position.z, phase));
+
+  // The camera first looks down -Y with screen-up -Z, then arcs to +Z.
+  // Fold the disk upright as the lens locks, just behind the camera's turn.
+  float fold = smoothstep(.36, 1., uMorph);
+  p.yz = turn(p.yz, -1.5707963 * (1. - fold) + .59 * farView + pulse * (aSeed - .5) * .19);
+  vec3 off = texture2D(uOffset, uv).xyz;
+  float wake = smoothstep(.04, 2.2, length(texture2D(uParticleVelocity, uv).xyz));
+  p += phase * (off + uMotion * livingOffset(position, normal, aSeed, t, uStir, uFlow));
+  vec4 view = modelViewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * view;
+
+  float delayLight = (1. - aSeed) * .56;
+  float scan = smoothstep(delayLight, delayLight + .44, uReveal);
+  float scale = uProjection * projectionMatrix[1][1] / max(.1, -view.z);
+  float diameter = uSize * scale * (.8 + aSeed * .4) * mix(.52, 1., phase);
+  float radiusPx = max(.63, .5 * diameter);
+  gl_PointSize = 2. * radiusPx + 1.;
+  vDisc = vec2(radiusPx, gl_PointSize);
+
+  vec3 N = normalize(normalMatrix * normal);
+  vec3 key = normalize(vec3(-.46, .73, .64));
+  float diffuse = max(0., dot(N, key));
+  float side = max(0., dot(N, normalize(vec3(.65, -.3, .2))));
+  float fresnel = 1. - abs(dot(N, normalize(-view.xyz)));
+  float band = .5 + .5 * cos(position.x * 1.37 - position.y * .91 + 1.1 + t * .37);
+  float glint = pow(max(0., dot(N, normalize(key + vec3(0., 0., 1.)))), 18.);
+  float bright = smoothstep(.88, 1., aSeed);
+  vec3 silver = vec3(.009, .021, .065) + mix(vec3(.12, .30, .57), vec3(.45, .69, .94), band) * diffuse;
+  silver += vec3(.025, .098, .26) * side + vec3(.047, .11, .23) * fresnel * fresnel;
+  silver += vec3(.49, .65, .81) * glint;
+  silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
+  silver += vec3(.19, .44, .68) * (wake + .27 * bright + uStir * .21);
+
+  float core = 1. - smoothstep(.21, .88, radius);
+  float filament = .5 + .5 * cos(10. * radius - twist - t * .57);
+  vec3 cloud = mix(vec3(.028, .11, .31), vec3(.46, .78, 1.13), core * .78 + filament * .22);
+  cloud *= (.32 + aSeed * .77) * (.96 + .64 * height);
+  cloud += vec3(.51, .75, 1.) * bright;
+  float alpha = scan * mix(.67, 1., phase) * smoothstep(.08, 1.12, max(diameter, .68));
+  vLight = vec4(mix(cloud, silver, phase) + pulse * vec3(.06, .16, .24), alpha);
+}`
 
 export const particleFragment = /* glsl */`
-varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
-uniform float uReveal,uTime,uMotion;
+varying vec4 vLight;
+varying vec2 vDisc;
 void main() {
-  if(uReveal<.005) discard;
-  vec3 key=normalize(vec3(-.4,.7,1.)), fill=normalize(vec3(.7,-.4,.4));
-  float macro=clamp((dot(normalize(vMacro),key)+.75)/1.75,0.,1.);
-  float micro=clamp((dot(normalize(vNormal),key)+.45)/1.45,0.,1.);
-  float rim=pow(1.-abs(normalize(vNormal).z),2.);
-  vec3 color=vec3(.32,.56,.84)*(.24+macro*micro*.95);
-  color+=vec3(.06,.2,.55)*max(0.,dot(normalize(vNormal),fill))*.55;
-  color+=vec3(.1,.3,.6)*rim*.2;
-  color=mix(color,vec3(.3,.85,1.3),vSpeed*.55);
-  color+=vec3(.08,.25,.42)*vSpeed;
-  color+=vec3(.38,.92,1.45)*clamp(vGlow,0.,.55);
-  float sheen=pow(sin(dot(vRest,vec3(.7,1.5,.9))*2.4-uTime*1.56*uMotion)*.5+.5,8.);
-  color+=vec3(.12,.25,.38)*sheen;
-  color*=.88+vSeed*.24;
-  gl_FragColor=vec4(color,1.);
+  vec2 delta = (gl_PointCoord - .5) * vDisc.y;
+  float r = length(delta);
+  float alpha = vLight.a * (1. - smoothstep(vDisc.x - .5, vDisc.x + .5, r));
+  if (alpha < .035) discard;
+  vec2 xy = delta / vDisc.x;
+  float z = sqrt(max(0., 1. - dot(xy, xy)));
+  float micro = max(0., dot(vec3(xy.x, -xy.y, z), vec3(-.35, .56, .75)));
+  gl_FragColor = vec4(vLight.rgb * (.52 + .57 * micro), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`;
+}`
 
 export const shellVertex = /* glsl */`
 attribute vec3 aBary;
-uniform float uTime,uMotion,uShell;
-varying vec3 vPosition,vBary;
-void main(){
-  vec3 p=position;
-  float section=smoothstep(0.,1.,uShell);
-  p.xz*=mix(.08,1.,section);
-  p.y*=mix(.05,1.,section);
-  float breath=sin(p.y*1.35+uTime*.45)+sin(p.x*1.1+p.z*.8-uTime*.33)*.45;
-  p.xz*=1.+breath*.018*uMotion;
-  // Continuous waves deform the mesh itself, with no angular seam.
-  float twist=sin(uTime*.22+position.y*.9)*.045*uMotion;
-  mat2 turn=mat2(cos(twist),-sin(twist),sin(twist),cos(twist));
-  p.xz=turn*p.xz;
-  p.xz+=vec2(sin(uTime*.27+position.y*1.4),cos(uTime*.23-position.y*.9))*.025*uMotion;
-  p.y+=sin(position.x*1.8+position.z*1.3+uTime*.4)*.03*uMotion;
-  vPosition=position;vBary=aBary;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-}`;
-export const shellFragment = noise + /* glsl */`
-uniform float uTime,uShell,uFlow,uMotion;
-varying vec3 vPosition,vBary;
-void main(){
-  float t=uTime*uMotion;
-  vec3 width=max(fwidth(vBary),vec3(.00001));
-  vec3 edges=smoothstep(vec3(0.),width*.85,vBary);
-  float wire=1.-min(min(edges.x,edges.y),edges.z);
-  // Sparse triangle edges float inside a faint, softly varying haze.
-  float field=noise3(vPosition*1.5+vec3(t*.13,-t*.21,t*.09));
-  float islands=smoothstep(-.05,.6,field);
-  float shimmer=pow(sin(dot(vPosition,vec3(.8,1.25,.6))*2.-t*.85)*.5+.5,5.);
-  float fade=1.-smoothstep(1.55,2.05,abs(vPosition.y));
-  float height=(vPosition.y+2.05)/4.1;
-  float built=1.-smoothstep(uShell-.025,uShell+.025,height);
-  float scan=exp(-pow((height-uShell)/.045,2.))*sin(uShell*3.14159265);
-  float strength=.012+islands*(.07+shimmer*.13)+scan*.14;
-  float haze=smoothstep(.05,.7,field)*.012;
-  float alpha=(wire*strength*.45+haze)*fade*built*uShell;
-  if(alpha<.0008)discard;
-  vec3 color=mix(vec3(.26,.52,.85),vec3(.55,.9,1.2),shimmer);
-  gl_FragColor=vec4(color,alpha);
-}`;
+uniform float uTime, uMotion, uShell;
+varying vec3 vPosition, vBary;
+void main() {
+  vec3 p = position;
+  float t = uTime * uMotion;
+  float twist = (.2 * p.y + .055 * sin(t * .21 + p.y)) * (1. - smoothstep(1.1, 1.75, abs(p.y)));
+  p.xz = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * p.xz;
+  p.xz *= mix(.64, 1., uShell);
+  vPosition = position;
+  vBary = aBary;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+}`
+
+export const shellFragment = /* glsl */`
+uniform float uTime, uMotion, uShell;
+varying vec3 vPosition, vBary;
+void main() {
+  float t = uTime * uMotion;
+  vec3 edges = smoothstep(vec3(0.), max(fwidth(vBary) * .69, vec3(.00001)), vBary);
+  float wire = 1. - min(min(edges.x, edges.y), edges.z);
+  float height = (vPosition.y + 1.915) / 3.83;
+  float built = 1. - smoothstep(uShell - .04, uShell + .04, height);
+  float sweep = (height - uShell) * 13.;
+  float scan = exp(-sweep * sweep) * sin(uShell * 3.14159265);
+  float field = sin(dot(vPosition, vec3(1.7, 2., 2.5)) - t * .33);
+  field += .54 * sin(dot(vPosition, vec3(2.3, -1.4, 1.6)) + t * .62);
+  float islands = smoothstep(.37, 1.48, field);
+  float cap = 1. - smoothstep(1.5, 1.915, abs(vPosition.y));
+  float alpha = wire * (.003 + .051 * islands + .075 * scan) * cap * built * uShell;
+  if (alpha < .001) discard;
+  gl_FragColor = vec4(.18, .46, .86, alpha);
+}`
