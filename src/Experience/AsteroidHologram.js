@@ -18,6 +18,7 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   // threshold. Only the leader endpoints follow the silhouette exactly.
   const compact = height <= 540
   const stacked = width / height < 1.22 || width < 710 && !compact
+  const sideMargin = compact && !stacked ? 64 : 20
   const margin = width < 600 ? 20 : 32
   const titleWidth = Math.min(compact ? 157 : 215, width - 2 * margin)
   const buttonWidth = compact ? 117 : 142
@@ -30,14 +31,15 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   const tx = stacked ? cx + width * .23 - titleWidth / 2 : Math.max(maxX + gap, width * .686)
   const ty = stacked ? minY - gap - 54 : cy - height * .19 - 27
   const bx = stacked ? cx - width * .23 - buttonWidth / 2 : Math.min(minX - gap - buttonWidth, width * .31 - buttonWidth)
-  const by = stacked || cx < width * .34 ? maxY + gap : cy + height * .19 - 23
+  const by = stacked ? maxY + gap : cy + height * .19 - 23
+  const buttonBottom = height - reserve - 46
   return {
     x: fit(tx, margin, width - titleWidth - margin),
     y: fit(ty, top, height * .5 - 56),
     width: titleWidth, height: 54,
     explore: {
-      x: fit(bx, compact ? 54 : margin, width - buttonWidth - margin),
-      y: fit(by, height * .5 + 8, height - reserve - 46),
+      x: fit(bx, Math.max(sideMargin, margin), width - buttonWidth - margin),
+      y: fit(by, Math.min(height * .5 + 8, buttonBottom), buttonBottom),
       width: buttonWidth, height: 46,
     },
   }
@@ -150,8 +152,15 @@ export default class AsteroidHologram {
   }
 
   hide() {
+    this.moveFocusToRail()
     this.root.hidden = true
     this.onLeave()
+  }
+
+  moveFocusToRail() {
+    const { navigation, contactPanel, explorePanel } = this.experience
+    if (document.activeElement !== this.explore || contactPanel?.isOpen || explorePanel?.isOpen) return
+    navigation.steps?.[this.index + 1]?.focus({ preventScroll: true })
   }
 
   update() {
@@ -165,7 +174,10 @@ export default class AsteroidHologram {
     const stop = VISIT_STOPS[index + 1]
     const span = Math.abs(stop - VISIT_STOPS[index + (nav.progress < stop ? 0 : 2)])
     const remaining = Math.abs(nav.progress - stop) / span
-    const opacity = 1 - THREE.MathUtils.smoothstep(remaining, .005, nav.targetProgress === stop ? .155 : .08)
+    const approaching = nav.targetProgress === stop
+    const quiet = !nav.transitioning || nav.reducedMotion?.matches ? 1
+      : 1 - THREE.MathUtils.smoothstep(Math.abs(nav.flight?.velocity ?? 0), .43, 1.28)
+    const opacity = (1 - THREE.MathUtils.smoothstep(remaining, .005, approaching ? .13 : .067)) * quiet
     if (opacity < 0.01 || !core.fractureAsset?.visible || !core.shardOutlines) return this.hide()
     const target = nav.route.targets[index], camera = e.camera.instance
     const asset = core.fractureAsset
@@ -223,12 +235,12 @@ export default class AsteroidHologram {
     this.place(this.panel, layout, follow)
     const pinned = !snap && (this.explore.matches?.(':hover, :focus-visible') || e.camera.isDragging)
     this.place(this.explore, lower, pinned ? 0 : follow)
-    this.explore.disabled = nav.transitioning || nav.progress !== VISIT_STOPS[index + 1]
+    const disabled = nav.transitioning || nav.progress !== stop
+    if (disabled) this.moveFocusToRail()
+    this.explore.disabled = disabled
     this.explore.tabIndex = this.explore.disabled ? -1 : 0
-    this.exploreTrace.setAttribute('points', panelAnchor(lower, x, y, this.anchor)
-      ? hologramConnector(x, y, this.anchor, outline) : '')
-    this.trace.setAttribute('points', panelAnchor(layout, x, y, this.anchor)
-      ? hologramConnector(x, y, this.anchor, outline) : '')
+    this.drawLeader(this.exploreTrace, lower, x, y, outline)
+    this.drawLeader(this.trace, layout, x, y, outline)
     if (this.index !== index) {
       this.index = index
       const number = asteroidNumber(index)
@@ -245,5 +257,11 @@ export default class AsteroidHologram {
       this.opacity = opacity
     }
     this.root.hidden = false
+  }
+
+  drawLeader(node, rect, x, y, outline) {
+    const points = panelAnchor(rect, x, y, this.anchor)
+      ? hologramConnector(x, y, this.anchor, outline) : ''
+    if (node.getAttribute?.('points') !== points) node.setAttribute('points', points)
   }
 }

@@ -29,8 +29,9 @@ const flashFragment = `
   void main() {
     float across = dot(vField, vec2(.339, .941));
     float radial = exp(-dot(vField, vField) * 10.);
-    float glint = exp(-abs(across) * 87. - abs(vField.x) * 5.);
-    vec3 light = vec3(.23, .62, 1.) * (.17 * radial + .22 * glint) * (uFlash + .08 * uImpact);
+    float stripe = abs(across) / max(.013, fwidth(across));
+    float glint = exp(-stripe - abs(vField.x) * 5.);
+    vec3 light = vec3(.23, .62, 1.) * (.135 * radial + .185 * glint) * (uFlash + .08 * uImpact);
     gl_FragColor = vec4(light, 1.0);
   }
 `
@@ -39,7 +40,8 @@ const pressureFragment = `
   uniform float uShock, uExpansion;
   varying vec2 vField;
   void main() {
-    float stream = vField.y + sin(vField.x * 49.0) * 0.013 + sin(vField.x * 173.0) * 0.004;
+    float detail = 1. - smoothstep(.015, .055, fwidth(vField.x) * 2.);
+    float stream = vField.y + sin(vField.x * 49.0) * 0.013 + detail * sin(vField.x * 173.0) * 0.004;
     float span = abs(vField.x) / mix(0.31, 0.79, uExpansion);
     float along = exp(-span * span * 2.2) * (1.0 - smoothstep(0.58, 1.0, abs(vField.x)));
     float width = mix(0.27, 0.56, uExpansion);
@@ -122,7 +124,8 @@ export default class PlanetBurst {
         varying vec2 vField;
         void main() {
           float r = dot(vField, vField) + .84 * pow(abs(vField.y + .36 * vField.x), 2.);
-          vec3 light = vec3(.22, .54, 1.) * exp(-r * 12.) + vec3(.54, .86, 1.) * exp(-r * 51.);
+          vec3 light = vec3(.22, .54, 1.) * .78 * exp(-r * 13.)
+            + vec3(.54, .86, 1.) * .64 * exp(-r * 56.);
           gl_FragColor = vec4(light, uHeat);
         }
       `,

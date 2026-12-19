@@ -56,7 +56,7 @@ export default class SceneNavigation {
     this.status = document.querySelector('#world-status')
     this.onClick = event => {
       const button = event.target.closest('.world-step')
-      if (button && !button.disabled) this.select(Number(button.dataset.progress))
+      if (!this.inputBlocked() && button && !button.disabled) this.select(Number(button.dataset.progress))
     }
     this.onHint = () => this.select(this.resumeTarget ?? VISIT_STOPS.find(stop => stop > this.targetProgress) ?? VISIT_STOPS.at(-2))
     this.onWheel = event => {
@@ -98,6 +98,7 @@ export default class SceneNavigation {
       if (event.key === 'Escape' && this.transitioning) {
         event.preventDefault()
         this.beginInspection()
+        this.hint.focus?.({ preventScroll: true })
         return
       }
       if (event.target.closest('button,a,input,textarea,select,summary,[contenteditable]')) return
@@ -112,8 +113,7 @@ export default class SceneNavigation {
         if (event.repeat) return
         this.inputStopHeld = false
         const previous = ['ArrowUp', 'PageUp'].includes(event.key)
-        this.select(previous ? VISIT_STOPS.findLast(stop => stop < this.progress) ?? 0
-          : VISIT_STOPS.find(stop => stop > this.progress) ?? 1)
+        this.stepScroll(previous ? -1 : 1, MIN_SCROLL_SPEED_SCALE, true)
       }
       if (event.key === 'Home') { event.preventDefault(); this.select(0) }
       if (event.key === 'End') { event.preventDefault(); this.select(1) }
@@ -145,6 +145,10 @@ export default class SceneNavigation {
     }
     this.onTouchMove = event => {
       if (event.pointerType !== 'touch' || this.touch?.id !== event.pointerId) return
+      if (this.inputBlocked()) {
+        this.onTouchEnd(event)
+        return
+      }
       const dy = this.touch.y - event.clientY
       const dx = this.touch.x - event.clientX
       if (!this.touch.axis) {
@@ -260,6 +264,9 @@ export default class SceneNavigation {
       this.transitioning = false
       this.wheelLockedDirection = 0
       this.flight.velocity = 0
+      this.scrubVelocity = 0
+      this.scrubbing = false
+      this.inspectionRejoin.active = false
       if (!this.progress) this.route = null
       this.updateUI()
       return true
@@ -308,7 +315,6 @@ export default class SceneNavigation {
     camera.endDrag?.(true)
     if (!this.route) {
       this.route = createJourneyPath(camera)
-      if (!this.reducedMotion.matches) this.experience.world.debris?.layout(this.route)
       const { targets, approachDirections, burstTargets, up } = this.route
       const core = this.experience.world.planetCore
       core.setShardRoute(frameShardCenters(core, this.route), approachDirections.slice(0, 3), burstTargets, up)
@@ -354,9 +360,9 @@ export default class SceneNavigation {
   beginInspection() {
     if (!this.experience.ready) return false
     if (!this.route || this.inspecting) return true
-    if (!VISIT_STOPS.includes(this.progress)) {
-      this.resumeTarget = VISIT_STOPS.includes(this.targetProgress) ? this.targetProgress
-        : VISIT_STOPS.find(stop => stop > this.progress)
+    if (this.transitioning || !VISIT_STOPS.includes(this.progress)) {
+      this.resumeTarget = this.targetProgress !== this.progress && VISIT_STOPS.includes(this.targetProgress)
+        ? this.targetProgress : VISIT_STOPS.find(stop => stop > this.progress)
       this.parkCamera()
     }
     this.targetProgress = this.progress
@@ -447,11 +453,12 @@ export default class SceneNavigation {
     const fraction = (p - VISIT_STOPS[segment]) / (VISIT_STOPS[segment + 1] - VISIT_STOPS[segment])
     this.rail.style.setProperty('--route-progress', (segment + fraction) / (this.steps.length - 1))
     const resting = VISIT_STOPS.includes(p) && p === this.targetProgress
-    const world = resting ? (p === 0 ? 'home' : p === 1 ? 'socials' : 'asteroid')
+    const pausedAtDeparture = this.inspecting && this.resumeTarget != null
+    const world = resting && !pausedAtDeparture ? (p === 0 ? 'home' : p === 1 ? 'socials' : 'asteroid')
       : this.inspecting ? 'paused' : 'journey'
     if (world !== this.displayedWorld) {
       document.body.dataset.world = world
-      document.body.dataset.worldTransition = resting ? 'complete' : world === 'paused' ? 'paused' : 'active'
+      document.body.dataset.worldTransition = world === 'paused' ? 'paused' : resting ? 'complete' : 'active'
       this.hint.setAttribute('aria-label', world === 'paused' ? 'Resume flight' : 'Go to the next chapter')
       this.displayedWorld = world
     }

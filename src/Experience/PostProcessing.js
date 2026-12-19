@@ -34,15 +34,19 @@ export default class PostProcessing {
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
     this.instance.addPass(this.outputPass)
+    this.pixelRatio = this.renderer.getPixelRatio()
     this.bloomScale = 1
     this.sampleCount = this.sampleDuration = this.fastWindows = 0
   }
 
   resize() {
     this.instance.setSize(this.sizes.width, this.sizes.height)
-    this.instance.setPixelRatio(this.sizes.pixelRatio)
+    if (this.pixelRatio !== this.sizes.pixelRatio) {
+      this.pixelRatio = this.sizes.pixelRatio
+      this.instance.setPixelRatio(this.pixelRatio)
+    }
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
-    this.setBloomScale(1)
+    if (this.bloomScale < 1) this.setBloomScale(this.bloomScale)
   }
 
   setBloomScale(scale) {

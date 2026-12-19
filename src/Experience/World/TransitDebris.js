@@ -57,42 +57,55 @@ export default class TransitDebris {
     this.mesh.name = 'Transit / mineral fragments'
     this.mesh.visible = false
     this.mesh.frustumCulled = false
+    this.eye = new THREE.Vector3()
+    this.aim = new THREE.Vector3()
+    this.up = new THREE.Vector3()
+    this.frame = new THREE.Matrix4()
+    this.piece = new THREE.Object3D()
+    this.fields = []
     experience.scene.add(this.mesh)
   }
 
-  layout(route) {
+  setRoute(route) {
     this.route = route
-    this.aspect = route.aspect
+    this.aspect = route?.aspect
     this.activeLeg = -1
-    const eye = new THREE.Vector3(), aim = eye.clone(), up = eye.clone()
-    const frame = new THREE.Matrix4(), piece = new THREE.Object3D()
-    this.fields = legs.map(([start, end], leg) => {
-      const count = route.aspect < .85 ? portraitCount : perLeg
-      const matrices = new Float32Array(count * 16)
-      const motion = new Float32Array(count * 4)
-      let seed = 29731 + leg * 9721
-      const random = () => {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-        return seed / 4294967296
-      }
-      for (let j = 0; j < count; j++) {
-        const u = .24 + .52 * random()
-        journeyPose(route, THREE.MathUtils.lerp(start, end, u), eye, aim, up)
-        frame.lookAt(eye, aim, up)
-        const depth = 3.4 + 6 * random()
-        const theta = random() * Math.PI * 2
-        const radius = depth * (.22 + .23 * random())
-        piece.position.set(Math.cos(theta) * radius * Math.min(route.aspect, 2),
-          Math.sin(theta) * radius, -depth).applyMatrix4(frame).add(eye)
-        piece.rotation.set(random() * 6, random() * 6, random() * 6)
-        const grit = j % 6 !== 0
-        piece.scale.setScalar(grit ? .009 + random() * .018 : .047 + random() * .099)
-        piece.updateMatrix()
-        piece.matrix.toArray(matrices, j * 16)
-        motion.set([u, (random() - .5) * (grit ? 11 : 5), random() - .5, random() - .5], j * 4)
-      }
-      return { count, matrices, motion }
-    })
+    this.fields.fill(undefined)
+  }
+
+  prepareLeg(leg) {
+    if (this.fields[leg]) return
+    const { route, eye, aim, up, frame, piece } = this
+    const [start, end] = legs[leg]
+    const count = route.aspect < .85 ? portraitCount : perLeg
+    const matrices = new Float32Array(count * 16)
+    const motion = new Float32Array(count * 4)
+    let seed = 29731 + leg * 9721
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+    for (let j = 0; j < count; j++) {
+      const u = .24 + .52 * random()
+      journeyPose(route, THREE.MathUtils.lerp(start, end, u), eye, aim, up)
+      frame.lookAt(eye, aim, up)
+      const depth = 3.4 + 6 * random()
+      const theta = random() * Math.PI * 2
+      const radius = depth * (.22 + .23 * random())
+      piece.position.set(Math.cos(theta) * radius * Math.min(route.aspect, 2),
+        Math.sin(theta) * radius, -depth).applyMatrix4(frame).add(eye)
+      piece.rotation.set(random() * 6, random() * 6, random() * 6)
+      const grit = j % 6 !== 0
+      piece.scale.setScalar(grit ? .009 + random() * .018 : .047 + random() * .099)
+      piece.updateMatrix()
+      piece.matrix.toArray(matrices, j * 16)
+      const offset = j * 4
+      motion[offset] = u
+      motion[offset + 1] = (random() - .5) * (grit ? 11 : 5)
+      motion[offset + 2] = random() - .5
+      motion[offset + 3] = random() - .5
+    }
+    this.fields[leg] = { count, matrices, motion }
   }
 
   showLeg(index) {
@@ -108,17 +121,17 @@ export default class TransitDebris {
     const nav = this.experience.navigation
     const p = nav.progress
     this.mesh.visible = false
-    if (!nav.route || nav.reducedMotion.matches || p <= firstProgress || p >= .896) {
-      if (!nav.route) this.route = null
-      return
-    }
+    if (this.route !== nav.route || this.aspect !== nav.route?.aspect) this.setRoute(nav.route)
+    if (!nav.route || nav.reducedMotion.matches) return
+    // Prepare the first field during the fracture, before any of its rocks
+    // can enter the frame. Later legs are each generated at most once.
+    if (p > .08 && p <= firstProgress && nav.targetProgress > firstProgress) this.prepareLeg(0)
+    if (p <= firstProgress || p >= .896) return
     const i = p < .5 ? 0 : p < .7 ? 1 : p < .8 ? 2 : 3
     const [a, b] = legs[i]
     const u = (p - a) / (b - a)
-    // The shader visibility window and the seeded range leave these
-    // ends empty. Skip the draw entirely while the chapter is settling.
+    if (p !== a) this.prepareLeg(i)
     if (u <= .005 || u >= .995) return
-    if (this.route !== nav.route || this.aspect !== nav.route.aspect) this.layout(nav.route)
     if (this.activeLeg !== i) this.showLeg(i)
     this.mesh.material.uniforms.travel.value = u
     this.mesh.visible = true

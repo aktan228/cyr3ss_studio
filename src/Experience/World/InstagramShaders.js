@@ -141,7 +141,10 @@ void main() {
   p.yz = turn(p.yz, -1.5707963 * (1. - fold) + .59 * farView + pulse * (aSeed - .5) * .19);
   vec3 off = texture2D(uOffset, uv).xyz;
   float wake = smoothstep(.04, 2.2, length(texture2D(uParticleVelocity, uv).xyz));
-  p += phase * (off + uMotion * livingOffset(position, normal, aSeed, t, uStir, uFlow));
+  p += phase * off;
+  if (uMotion > .5 && phase > .001) {
+    p += phase * livingOffset(position, normal, aSeed, t, uStir, uFlow);
+  }
   vec4 view = modelViewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * view;
 
@@ -159,11 +162,11 @@ void main() {
   float side = max(0., dot(N, normalize(vec3(.65, -.3, .2))));
   float fresnel = 1. - abs(dot(N, normalize(-view.xyz)));
   float band = .5 + .5 * cos(position.x * 1.37 - position.y * .91 + 1.1 + t * .37);
-  float glint = pow(max(0., dot(N, normalize(key + vec3(0., 0., 1.)))), 18.);
+  float glint = pow(max(0., dot(N, normalize(key + vec3(0., 0., 1.)))), 13.);
   float bright = smoothstep(.88, 1., aSeed);
   vec3 silver = vec3(.009, .021, .065) + mix(vec3(.12, .30, .57), vec3(.45, .69, .94), band) * diffuse;
   silver += vec3(.025, .098, .26) * side + vec3(.047, .11, .23) * fresnel * fresnel;
-  silver += vec3(.49, .65, .81) * glint;
+  silver += vec3(.38, .55, .73) * glint;
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
   silver += vec3(.19, .44, .68) * (wake * .76 + .27 * bright + uStir * .21);
   silver *= .76 + .24 * smoothstep(-.22,.18,position.z);
@@ -175,7 +178,9 @@ void main() {
   cloud *= (.32 + aSeed * .77) * (.96 + .64 * height);
   cloud += vec3(.51, .75, 1.) * bright;
   float alpha = scan * mix(.67, 1., phase) * smoothstep(.08, 1.12, max(diameter, .68));
-  vLight = vec4(mix(cloud, silver, phase) + pulse * vec3(.06, .16, .24), alpha);
+  vec3 energy = mix(cloud, silver, phase) + pulse * vec3(.055, .13, .2);
+  float peak = max(energy.r, max(energy.g, energy.b));
+  vLight = vec4(energy / (1. + .25 * max(0., peak - .65)), alpha);
 }`
 
 export const particleFragment = /* glsl */`

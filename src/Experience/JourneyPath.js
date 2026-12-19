@@ -106,10 +106,14 @@ function socialPose(route, raw, position, focus, up) {
     position.addScaledVector(vertical, -drop * .51 * t * t * t)
     // Aim independently from the dolly. A moving horizontal up vector
     // removes lookAt's vertical singularity and keeps the horizon stable.
-    const acquire = smoothstep(t, 0, .345)
-    const bearing = lerp(.31, .20, route.portrait) * acquire * (1 - smoothstep(t, .345, .90))
+    const acquire = smootherstep(t, .02, .38)
     heading.copy(route.approachDirections[2]).negate().lerp(incoming.copy(front).negate(), acquire)
-      .addScaledVector(route.side, bearing).normalize()
+    // During the handoff, steer toward the installation's actual bearing.
+    // Fade this term before overhead, where a horizontal bearing is undefined.
+    outgoing.subVectors(target, position)
+    outgoing.addScaledVector(vertical, -outgoing.dot(vertical)).normalize()
+    const track = smoothstep(t, .07, .23) * (1 - smoothstep(t, .4, .74))
+    heading.lerp(outgoing, track * lerp(.72, .87, route.portrait)).normalize()
     const pitch = Math.PI * .5 * smoothstep(t, .022, 1)
       + lerp(.082, .19, route.portrait) * smoothstep(t, .08, .31) * (1 - smoothstep(t, .31, .70))
     const sin = Math.sin(pitch), cos = Math.cos(pitch)
@@ -147,8 +151,8 @@ export function journeyPose(route, progress, position, focus, up) {
     curve.getPoint(u, position)
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
-    const lead = (index === 2 ? .024 : .048) * (1 - route.portrait * .55)
-    const blend = smootherstep(raw, .03, .49 - lead)
+    const lead = (index === 2 ? .024 : .063) * (1 - route.portrait * .42)
+    const blend = smootherstep(raw, index === 2 ? .03 : .015, .49 - lead)
     outgoing.subVectors(route.targets[index - 2], position).normalize()
     incoming.subVectors(route.targets[index - 1], position).normalize()
     const shoulder = Math.sin(Math.PI * raw) ** 2 * (index === 2 ? 1 : -1)
@@ -168,7 +172,9 @@ export function journeyPose(route, progress, position, focus, up) {
   if (index === 1) {
     const bow = Math.sin(flight * Math.PI)
     position.addScaledVector(route.side, bow * 2.25).addScaledVector(route.up, -.82 * bow)
-    focus.addScaledVector(route.side, bow * 1.24).addScaledVector(route.up, -.22 * bow)
+    const followExit = smootherstep(raw, .035, .31) * (1 - smootherstep(raw, .32, .60))
+    focus.addScaledVector(route.side, bow * 1.24 + followExit * .44)
+      .addScaledVector(route.up, -.22 * bow + followExit * .16)
   }
   return position
 }
