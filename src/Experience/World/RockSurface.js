@@ -83,7 +83,13 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
         #ifdef SHARD_INLAYS
           finish = max(vec3(0.), 1. - abs(vec3(0.,1.,2.) - vFinish.x)) * vFinish.y;
         #endif
+        // Low-frequency folds establish the scale of the crust. Sample
+        // the same rest-space field on both sides of a fracture.
         float dust = rockNoise(vStonePoint * 24.0);
+        float massif = rockNoise(vStonePoint * vec3(4.2, 6.3, 3.8));
+        float bedding = dot(vStonePoint, vec3(.51, -.72, .27)) + .19 * massif + .016 * dust;
+        float terrace = rockNoise(vec3(32. * bedding, 3.1 * vStonePoint.xz));
+        float ledge = smoothstep(.45, .71, terrace) * smoothstep(.28, .72, massif);
         float albedo = dot(diffuseColor.rgb, vec3(.23, .69, .08));
         vec3 basalt = mix(vec3(.62, .70, .83), vec3(.99, .98, .96), smoothstep(.14, .54, albedo));
         float cavity = (1. - smoothstep(.02, .28, albedo)) * (1. - dust);
@@ -92,9 +98,11 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
         crustGrain = mix(.5, crustGrain, detailWeight);
         float cleft = (1. - smoothstep(.12, .38, stratum)) * (1. - dust);
         float erosion = smoothstep(.32, .78, dust) * (1. - smoothstep(.32, .58, stratum));
-        cavity = min(1., cavity + .33 * erosion);
+        float ravine = (1. - smoothstep(.17, .46, terrace)) * (1. - massif);
+        cavity = min(1., cavity + .33 * erosion + .37 * ravine);
         diffuseColor.rgb = basalt * albedo * (.53 + .37 * crustGrain + .20 * dust)
           * (1. - .32 * cavity) * (1. - cleft * (.19 + .49 * finish.x));
+        diffuseColor.rgb *= .88 + .18 * massif + .14 * ledge - .23 * ravine;
         diffuseColor.rgb *= vec3(1.) + finish.y * vec3(-.18, .015, .21)
           - finish.z * vec3(.26, .25, .22) - .09 * finish.x;
       `)
@@ -111,7 +119,8 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
         vec3 stoneX = dFdx(-vViewPosition), stoneY = dFdy(-vViewPosition);
         vec3 across = cross(stoneY, normal), alongBed = cross(normal, stoneX);
         float detStone = dot(stoneX, across);
-        float heightStone = (.0018 * stratum - .003 * cleft + .00052 * crustGrain - .0014 * erosion)
+        float heightStone = (.006 * massif + .0027 * ledge - .0024 * ravine
+          + .0018 * stratum - .003 * cleft + .00052 * crustGrain - .0014 * erosion)
           * (1. + .32 * finish.x - .25 * finish.z);
         vec3 relief = dFdx(heightStone) * across + dFdy(heightStone) * alongBed;
         normal = normalize(normal - relief * sign(detStone) / max(abs(detStone), 1.e-8));
@@ -131,7 +140,12 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
         float flecks = max(0., dot(normal, vec3(.52, .78, .35)));
         reflectedLight.indirectDiffuse *= mix(vec3(.16, .19, .27), vec3(1.1), facing);
         float rake = max(0., dot(normal, vec3(-.87, .38, .29)));
-        reflectedLight.directDiffuse *= .88 + finish.x * (.32 * rake - .09);
+        // Directional masking below the shelves. Preserve cool fill in shade.
+        float shelfShade = ravine * (.48 + .32 * (1. - flecks)) + .19 * cavity * (1. - rake);
+        reflectedLight.directDiffuse *= (.88 + finish.x * (.32 * rake - .09)) * (1. - .56 * shelfShade);
+        reflectedLight.indirectDiffuse *= 1. - .32 * shelfShade;
+        reflectedLight.directSpecular *= 1. - .66 * shelfShade;
+        reflectedLight.indirectSpecular += vec3(.028,.054,.086) * ledge * facing * flecks * horizon;
         reflectedLight.indirectSpecular += vec3(.13,.26,.39) *
           (finish.y * facets * rake * rake + finish.z * horizon * (.28 + .5 * facing));
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (.045 + .045 * rake) * (1. - facing);
@@ -150,7 +164,7 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
           (.11 + .50 * facing) * (.36 + flecks + .35 * crustGrain);
       `)
   }
-  material.customProgramCacheKey = () => 'persistent-planet-basalt-v3'
+  material.customProgramCacheKey = () => 'persistent-planet-basalt-v4'
 }
 
 // Off-axis cleavage planes, fractured quartz and fine grain follow the
@@ -206,9 +220,10 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
       float cut = inclusion(shear + .107, .0023) + inclusion(shear - .213, .0033);
       float seams = (shelf + cut) * smoothstep(.23, .63, grain) * (.52 + .61 * quartz);
       float fleck = smoothstep(.62, .87, grit) * smoothstep(.42, .67, quartz);
+      float pocketShade = (1. - smoothstep(.18,.55,beds)) * (1. - .6 * quartz);
       float hostDensity = clamp(.65 * beds + .54 * grit + .57 * quartz + .66 * powder - .82, .08, 1.65);
       vec3 host = mix(vec3(.079, .093, .128), vec3(.35, .36, .365), strata);
-      diffuseColor.rgb = host * hostDensity + vec3(.13, .19, .27) * (seams + fleck);
+      diffuseColor.rgb = host * hostDensity * (1. - .33 * pocketShade) + vec3(.13, .19, .27) * (seams + fleck);
       ${veins ? `
         float basaltCut = 1. - step(.5, vCutId);
         float ironCut = step(1.5, vCutId);
@@ -233,7 +248,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
       `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
-      float rockHeight = (beds * .0058 + grain * .006 + grit * .0023 + powder * .0014 - seams * .0016);
+      float rockHeight = (-.0034 * pocketShade + beds * .0058 + grain * .006 + grit * .0023 + powder * .0014 - seams * .0016);
       ${veins ? 'rockHeight *= 1. + .32 * basaltCut - .24 * iron;' : ''}
       vec3 rockDx = dFdx(-vViewPosition), rockDy = dFdy(-vViewPosition);
       vec3 rockR1 = cross(rockDy, normal), rockR2 = cross(normal, rockDx);
@@ -252,6 +267,11 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
       ${glow ? `
         float hotVeins = seams * (.40 + 1.05 * fleck + .6 * powder);
         float blueHeat = hotVeins + fleck * .14;
+        ${heat ? `
+          // Recesses keep a cold reflection while exposed ridges lose heat.
+          float scatter = (.25 + .75 * pocketShade) * (1. - .54 * facing);
+          outgoingLight += vec3(.052,.21,.44) * uRockHeat * scatter * (.38 + quartz);
+        ` : ''}
         ${veins ? 'blueHeat *= .7 + iceCut * .62 + ironCut * .16;' : ''}
         ${heat ? 'outgoingLight += vec3(.10,.43,.85) * uRockHeat * (hostDensity * .47 + blueHeat);' : ''}
         outgoingLight += vec3(.04, .43, 1.12) * blueHeat * ${veins ? 'uShardVeins' : strength.toFixed(3)};

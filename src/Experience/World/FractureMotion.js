@@ -86,6 +86,7 @@ export function applyFractureMotion(material, uniforms) {
       #include <common>
       attribute vec3 fractureCenter;
       attribute vec3 fractureAxis;
+      attribute vec4 shardRelief;
       attribute vec3 fractureParams;
       uniform float uFissure;
       uniform vec3 uOpeningOrigin;
@@ -125,9 +126,14 @@ export function applyFractureMotion(material, uniforms) {
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `
       #include <beginnormal_vertex>
-      objectNormal = shardRotate(objectNormal);
+      float weathering = smoothstep(.07, .74, uBurst);
+      float radialScale = 1. + weathering * shardRelief.w;
+      vec3 radialDir = position - fractureCenter;
+      radialDir /= max(.000001, length(radialDir));
+      vec3 slope = shardRelief.xyz * (weathering / radialScale);
+      objectNormal = shardRotate(normalize(objectNormal - slope * dot(radialDir, objectNormal)));
       #ifdef USE_TANGENT
-        objectTangent = shardRotate(objectTangent);
+        objectTangent = shardRotate(normalize(objectTangent + radialDir * dot(slope, objectTangent)));
       #endif
     `)
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
@@ -147,12 +153,12 @@ export function applyFractureMotion(material, uniforms) {
       float arcT = uBurst + inertia * uBurst * (1. - uBurst);
       float invArc = 1.0 - arcT;
       vec3 arcCenter = invArc * invArc * fissureCenter + 2.0 * invArc * arcT * burstTarget + arcT * arcT * target;
-      vec3 shardOffset = shardRotate(position - fractureCenter);
+      vec3 shardOffset = shardRotate(position - fractureCenter) * radialScale;
       transformed = shardOffset + arcCenter;
       vec3 idleOffset = uShardIdle[int(fractureParams.z)].xyz;
       transformed += idleOffset * uArrange;
     `)
   }
-  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v3`
+  material.customProgramCacheKey = () => `${key}-persistent-c3-fragments-v4`
   material.needsUpdate = true
 }

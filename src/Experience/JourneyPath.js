@@ -146,8 +146,12 @@ function socialPose(route, raw, position, focus, up) {
 export function journeyPose(route, progress, position, focus, up) {
   let index = 0
   while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
-  const raw = clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
-  if (index === 4) return socialPose(route, raw, position, focus, up)
+  const clock = clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
+  if (index === 4) return socialPose(route, clock, position, focus, up)
+  // Spend more of each shot on the high angular speed departure. Recover
+  // that time in open space, with an unchanged landing tangent.
+  const hold = index === 2 ? .12 : index === 3 ? .16 : 0
+  const raw = clock - hold * clock * (1 - clock) ** 2 * (1 + 7 * clock)
   up.copy(route.up)
   if (index >= 2) {
     const { curve, near, far } = route.arcs[index - 2]
@@ -158,6 +162,12 @@ export function journeyPose(route, progress, position, focus, up) {
     // on its own clock, with only a small correction on the tighter bend.
     const correction = curve.getUtoTmapping(u) - u
     curve.getPoint(u + correction * (index === 2 ? .58 : .46), position)
+    // Dip below the basalt shoulder, then crest the mineral ridge.
+    // A quartic window preserves the endpoints and their tangents.
+    const arcWeight = 16 * envelope * (1 - .36 * route.portrait)
+    const lift = index === 2 ? -.94 : 1.23
+    position.addScaledVector(route.up, lift * arcWeight * (1.38 - .76 * raw))
+    position.addScaledVector(route.turnSides[index - 2], arcWeight * (raw - .5) * lift * 1.8)
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
     const lead = (index === 2 ? .024 : .063) * (1 - route.portrait * .42)
@@ -170,7 +180,7 @@ export function journeyPose(route, progress, position, focus, up) {
     incoming.subVectors(route.targets[index - 1], position).normalize()
     const shoulder = Math.sin(Math.PI * raw) ** 2 * (index === 2 ? 1 : -1)
     focus.copy(outgoing).lerp(incoming, blend)
-      .addScaledVector(route.up, shoulder * .034)
+      .addScaledVector(route.up, shoulder * .034 - lift * arcWeight * .019)
       .addScaledVector(route.turnSides[index - 2], shoulder * (.025 - .017 * route.portrait)).normalize()
       .multiplyScalar(lerp(near, far, u)).add(position)
     return position
@@ -186,6 +196,8 @@ export function journeyPose(route, progress, position, focus, up) {
     const bow = Math.sin(flight * Math.PI)
     const span = lerp(1, .68, route.portrait)
     position.addScaledVector(route.side, bow * 2.25 * span).addScaledVector(route.up, -.82 * bow)
+    // A shallow rising follow-through after the pressure wave.
+    position.addScaledVector(route.up, .61 * bow * bow * (2 * flight - 1))
     const followExit = smootherstep(raw, .035, .31) * (1 - smootherstep(raw, .32, .60))
     focus.addScaledVector(route.side, (bow * 1.24 + followExit * .44) * span)
       .addScaledVector(route.up, -.22 * bow + followExit * .16)

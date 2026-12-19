@@ -86,15 +86,18 @@ export default class JourneyFlight {
         const load = smootherstep(u, 0, .57) * (1 - smootherstep(u, .58, .85))
         const release = smootherstep(u, .67, .84) * (1 - smootherstep(u, .84, 1))
         camera.translateZ(route.homeDistance * (.052 * release - .056 * load))
+        const brace = smootherstep(u, .26, .67) * (1 - smootherstep(u, .67, .96))
+        camera.translateY(route.homeDistance * .013 * brace)
         camera.translateX(-.13 * weight)
-        this.rotation.set(.002 * weight, -.012 * weight, .012 * (load - release))
+        this.rotation.set(.002 * weight - .009 * brace, -.012 * weight, .012 * (load - release))
       } else {
         // Follow the speed profile of the shot, independent of wheel bursts.
         // Zero slope at both ends keeps pauses and reverse travel continuous.
         const travel = index === 3 ? 1.85 : index === 2 ? 1.15 : .85
         lens += (travel + .42 * this.lensLoad) * weight * (1 - .42 * route.portrait)
         const sign = index === 2 || index === 4 ? -1 : 1
-        const bank = sign * weight * (.6 + .9 * Math.cos(Math.PI * u))
+        const counter = index === 2 || index === 3 ? .34 * Math.sin(Math.PI * 2 * u) : 0
+        const bank = sign * weight * (.6 + .9 * Math.cos(Math.PI * u) + counter) * (1 - .27 * route.portrait)
         this.rotation.set(0, 0, (index === 1 ? .018 : .052) * bank)
       }
       this.turn.setFromEuler(this.rotation)

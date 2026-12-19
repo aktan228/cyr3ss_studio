@@ -46,7 +46,12 @@ const pressureFragment = `
     float along = exp(-span * span * 2.2) * (1.0 - smoothstep(0.58, 1.0, abs(vField.x)));
     float width = mix(0.27, 0.56, uExpansion);
 
-    float front = exp(-abs(stream) * 19.0);
+    // The crest splits into two broken lobes moving out along the fault.
+    float lobe = abs(vField.x) - mix(.055, .72, uExpansion);
+    float crest = 1. - smoothstep(.0, .14, abs(lobe));
+    float split = stream + (.015 + .054 * uExpansion) * sin(23. * vField.x + 3. * uExpansion);
+    float front = exp(-abs(stream) * 19.0) * (.76 + .46 * crest);
+    front += exp(-abs(split) * 35.) * crest * .78;
     float wake = exp(-abs(stream) / width) * (1.0 - smoothstep(0.46, 0.85, abs(stream)));
     vec3 light = vec3(0.50, 0.77, 1.0) * front * 0.62;
     light += vec3(0.065, 0.27, 0.84) * wake * 0.49;
@@ -63,6 +68,8 @@ const debrisVertex = `
     float age = clamp((uProgress - aDebris.y) / lifetime, 0.0, 1.0);
     float travel = age * (1.47 - age * .47) * (1. - .24 * age * aDebris.w);
     vec3 center = (position * (0.52 + travel * aDebris.x) + vec3(0.0, ${WAVE_HEIGHT}, 0.0)) * uRadius;
+    float curl = sin(3.14159265 * age) * age * (.11 + .26 * aDebris.w);
+    center.xy += vec2(-position.y, position.x) * curl * uRadius * sin(aDebris.x * 4.);
     center.z = min(center.z, uRadius * 1.34);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     vDust = aDebris.w;
@@ -79,12 +86,13 @@ const debrisFragment = `
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     float r = length(p);
-    float a = atan(p.y, p.x);
+    float a = atan(p.y, p.x + .00001) + vSeed;
     float edge = 0.68 + 0.12 * sin(a * 3.0 + vSeed) + 0.07 * cos(a * 5.0);
     float chip = (1.0 - smoothstep(edge - 0.17, edge, r)) * (0.68 + 0.25 * p.y);
     float dust = exp(-r * r * 3.8) * (1.0 - smoothstep(0.66, 1.0, r)) * 0.039;
     vec3 color = mix(vec3(0.31, 0.58, 0.94), vec3(0.25, 0.48, 0.84), vDust);
-    gl_FragColor = vec4(color, mix(chip, dust, vDust) * vLight);
+    float swirl = .79 + .21 * sin(4. * a + 9. * r + vSeed);
+    gl_FragColor = vec4(color, mix(chip, dust * swirl, vDust) * vLight);
   }
 `
 
@@ -190,11 +198,19 @@ export default class PlanetBurst {
     this.rubble.material.onBeforeCompile = shader => {
       shader.uniforms.uProgress = this.points.material.uniforms.uProgress
       shader.uniforms.uRadius = this.points.material.uniforms.uRadius
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vEmber;')
+        .replace('#include <opaque_fragment>', `
+          float grazing = 1. - abs(dot(normal, normalize(vViewPosition)));
+          outgoingLight += vec3(.065,.24,.51) * vEmber * (.19 + .81 * grazing);
+          #include <opaque_fragment>
+        `)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `
           #include <common>
           uniform float uProgress, uRadius;
           attribute vec4 aEjecta, aTiming;
+          varying float vEmber;
           vec3 tumble(vec3 v, vec3 axis, float a) {
             return v * cos(a) + cross(axis, v) * sin(a) + axis * dot(axis, v) * (1. - cos(a));
           }
@@ -203,7 +219,8 @@ export default class PlanetBurst {
           #include <beginnormal_vertex>
           float age = clamp((uProgress - aTiming.y) / aTiming.z, 0., 1.);
           vec3 axis = normalize(vec3(aEjecta.y, -aEjecta.x, aEjecta.z));
-          float inertia = smoothstep(.006, .043, aTiming.x);
+          float inertia = smoothstep(.005, .034, aTiming.x / uRadius);
+          vEmber = (1. - smoothstep(.04, .41 + .22 * inertia, age)) * (.62 + .27 * cos(aTiming.w));
           float spin = aTiming.w + age * (2.2 + aEjecta.w * 1.6) * (1. - .44 * inertia);
           objectNormal = tumble(objectNormal, axis, spin);
         `)
@@ -212,11 +229,14 @@ export default class PlanetBurst {
           float travel = age * (1.55 - age * .55) * (1. - .22 * inertia);
           float scale = aTiming.x * smoothstep(0., .12, age) * (1. - smoothstep(.55, 1., age));
           vec3 center = vec3(aEjecta.xy * (.33 + travel * aEjecta.w), aEjecta.z * (.76 + travel));
+          vec2 tangent = vec2(-aEjecta.y, aEjecta.x);
+          center.xy += tangent * sin(aTiming.w) * travel * travel * (.39 - .26 * inertia);
+          center.z += .17 * sin(3.14159265 * age) * aEjecta.z;
           center.y += ${WAVE_HEIGHT};
           transformed = tumble(position, axis, spin) * scale + center * uRadius;
         `)
     }
-    this.rubble.material.customProgramCacheKey = () => 'ballistic-basalt-chips'
+    this.rubble.material.customProgramCacheKey = () => 'ballistic-basalt-chips-v2'
     this.group.add(this.rubble)
   }
 

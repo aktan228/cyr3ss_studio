@@ -73,8 +73,11 @@ function applyPlateMotion(material, uniforms) {
           #endif
           float density = smoothstep(.28, 1.63, inclusions + granite);
           float stone = (.009 + .068 * key + rim * .036) * (.1 + 1.27 * density);
+          float shelter = smoothstep(.04, .68, depth) * (1. - .64 * density);
+          stone *= 1. - .63 * shelter;
           float reflected = vWall.y * depth * (.25 + .75 * density) * (1. - .65 * key);
           reflected *= .94 + .69 * rim + .32 * (1. - density);
+          reflected += shelter * vWall.y * (.44 + .68 * granite);
           outgoingLight = vec3(.56, .72, .95) * stone + vec3(.016, .061, .14) * reflected
             + vec3(.07, .29, .64) * depth * vWall.y * smoothstep(.59, .87, inclusions) * granite;
         }

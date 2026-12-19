@@ -67,7 +67,12 @@ export function sculptCrust(geometry, radius, home) {
     const relief = Math.sin(11 * x + 3 * y + 13 * z) * Math.cos(8 * y - 9 * z)
       + 0.54 * Math.sin(25 * y + 22 * x) * Math.cos(20 * z + 9 * y)
       + 0.21 * Math.cos(42 * x - 61 * z + 23 * y)
-    const amount = 0.011 * relief * smoothstep(p.lengthSq(), 0.6, 0.98) * (1 - 0.8 * smoothstep(z, 0.72, 0.95))
+    // Broad terraced basins break the limb. Mask the engraving and avoid
+    // moving the deep interior. Identical coordinates share a displacement.
+    const ridge = Math.sin(5*x - 3*y + 4*z) * Math.cos(6*y + 2*x - z)
+    const shelf = smoothstep(ridge, .14, .64) - .64 * smoothstep(-ridge, .21, .75)
+    const amount = (.011 * relief + .012 * shelf * (1 - smoothstep(z, .54, .86)))
+      * smoothstep(p.lengthSq(), 0.6, 0.98) * (1 - 0.8 * smoothstep(z, 0.72, 0.95))
     position.setXYZ(i, position.getX(i) * (1 + amount), position.getY(i) * (1 + amount), position.getZ(i) * (1 + amount))
   }
   geometry.computeBoundingSphere()

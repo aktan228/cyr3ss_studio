@@ -190,7 +190,7 @@ export default class PlanetCore {
         }
       }
     }
-    this.shardOutlines = buildShardOutlines(signSurfaces, this.shardCenters)
+    this.shardOutlines = buildShardOutlines(signSurfaces, this.shardCenters, this.shardFrames)
     const openingOrigin = this.fractureUniforms.uOpeningOrigin.value
     for (const center of this.shardCenters) openingOrigin.addScaledVector(center, 1 / this.shardCenters.length)
     this.fracturesReady = true

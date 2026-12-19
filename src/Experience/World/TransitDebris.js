@@ -6,6 +6,7 @@ import { rockNoiseGLSL } from './RockSurface.js'
 // viewer. Travel, drift and spin all rewind with the same chapter coordinate.
 const firstProgress = PATH_STOPS[1]
 const legs = [[firstProgress, .5], [.5, .7], [.7, .8], [.8, .896]]
+const inclinations = [-.34, .62, -.73, .31]
 const perLeg = 112
 const portraitCount = 64
 
@@ -40,8 +41,12 @@ export default class TransitDebris {
           fade *= smoothstep(.015,.16,travel) * (1. - smoothstep(.84,.985,travel));
           if (fade <= 0.) { gl_Position = vec4(2.,2.,2.,1.); stone = vec4(0.); return; }
           float angle = offset * trail.y;
+          float range = length(instanceMatrix[0].xyz);
+          float slab = smoothstep(.029, .055, range);
           mat2 roll = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
-          vec3 p = position, n = normal;
+          // Cleaved slabs and round grains share the same instanced mesh.
+          vec3 stretch = vec3(1. + .38 * slab, 1. + .58 * trail.w, 1. + .65 * trail.z);
+          vec3 p = position * stretch, n = normal / stretch;
           p.xz = roll * p.xz;
           n.xz = roll * n.xz;
           vec3 drift = (viewMatrix * vec4(trail.zw, .1, 0.)).xyz * offset;
@@ -57,7 +62,10 @@ export default class TransitDebris {
           float peripheral = smoothstep(.29, .67, length(ndc));
           float depth = smoothstep(1.1, 2.65, -center.z) * (1. - smoothstep(10., 18., -center.z));
           float glint = pow(max(0., dot(N, vec3(-.75,.4,.52))), 8.);
-          stone = vec4(tint + vec3(.11,.17,.26) * glint, fade * peripheral * depth * .89);
+          float distanceFade = smoothstep(4., 13., -center.z);
+          tint = mix(tint, tint * vec3(.52,.68,.82) + vec3(.009,.021,.044), distanceFade);
+          float edgeMask = 1. - smoothstep(1.,1.18,max(abs(ndc.x),abs(ndc.y)));
+          stone = vec4(tint + vec3(.11,.17,.26) * glint, fade * peripheral * depth * edgeMask * .89);
         }`,
       fragmentShader: `
         ${rockNoiseGLSL}
@@ -111,13 +119,16 @@ export default class TransitDebris {
       const near = j % 5 === 1
       const far = j % 5 === 2
       const depth = near ? 2.1 + random() * 1.6 : far ? 8 + random() * 6 : 3.8 + 4 * random()
-      const theta = random() * Math.PI * 2
+      // Alternating inclined streams guide the eye through each bend.
+      const axis = inclinations[leg] + (u - .5) * (leg % 2 ? 1.3 : -1.3)
+      const theta = j % 3 === 0 ? random() * Math.PI * 2
+        : axis + (j % 2) * Math.PI + (random() - .5) * (near ? .94 : .62)
       const radius = depth * ((near ? .30 : .19) + .19 * random())
       piece.position.set(Math.cos(theta) * radius * Math.min(route.aspect, 2),
         Math.sin(theta) * radius, -depth).applyMatrix4(frame).add(eye)
       piece.rotation.set(random() * 6, random() * 6, random() * 6)
       const grit = near || j % 6 !== 0
-      piece.scale.setScalar(near ? .004 + random() * .008
+      piece.scale.setScalar(near ? .006 + random() * .012
         : grit ? .01 + random() * .019 : .045 + random() * .087)
       piece.updateMatrix()
       piece.matrix.toArray(matrices, j * 16)
@@ -152,6 +163,9 @@ export default class TransitDebris {
     const i = p < .5 ? 0 : p < .7 ? 1 : p < .8 ? 2 : 3
     const [a, b] = legs[i]
     const u = (p - a) / (b - a)
+    // Start preparing the next buffer while the current field fades out.
+    if (u > .88 && i + 1 < legs.length && nav.targetProgress > b) this.prepareLeg(i + 1)
+    if (u < .12 && i > 0 && nav.targetProgress < a) this.prepareLeg(i - 1)
     if (p !== a) this.prepareLeg(i)
     if (u <= .005 || u >= .995) return
     if (this.activeLeg !== i) this.showLeg(i)

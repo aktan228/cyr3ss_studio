@@ -58,6 +58,9 @@ export function applyPlanetFissure(material, uniforms) {
             delay += (dust - .5) * .24;
           #endif
           float pulse = uFissureWeb * 2.65 - reach + delay;
+          // A short secondary front travels along the smaller joints.
+          float echoTime = pulse - .41 - .19 * vJoints.x + .08 * delay;
+          float echoBand = 1. - smoothstep(.012, .19, abs(echoTime));
           float arrival = smoothstep(-.17, .31, pulse);
           float fracture = arrival * uFissureHeat;
           float branchTime = pulse + .09 * sin(dot(vFissure, vec3(-19.,31.,7.)));
@@ -76,6 +79,8 @@ export function applyPlanetFissure(material, uniforms) {
           float precursor = smoothstep(-.39, -.09, pulse) * (1. - arrival);
           float cooling = secondary * (1. - smoothstep(.58, 1.24, branchTime));
           bounce += uFissureHeat * penumbra * (.24 * precursor + .31 * cooling * flicker);
+          outgoingLight += vec3(.11,.43,.91) * uFissureHeat * echoBand *
+            (.7 * branch + .17 * penumbra) * (.6 + .4 * flicker);
           outgoingLight += vec3(.06,.21,.43) * bounce;
           outgoingLight += vec3(.09,.34,.65) * (front * seam + wake * branch * .84) * uFissureHeat;
           outgoingLight += vec3(.13, .59, 1.39) * (seam + halo) * (fracture + hover * .37) * flicker;
