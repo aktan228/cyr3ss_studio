@@ -49,7 +49,10 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
   vec3 bend=vec3(-rest.y,rest.x,0.)*twist;
   vec3 wave=n*sin(rest.y*3.+rest.x*2.-time*1.7)*.025*band;
   vec3 grain=(tangent*sin(time*2.1+id)+bitangent*cos(time*2.5+id*1.7))*.004;
-  return (grain+(stirring+wave)*amount+bend)*vortexMask(rest,time)*.25;
+  // A short torsional wake moves the front and back bevels in opposite
+  // directions. Use the damped turn speed so the stroke settles on release.
+  vec3 wake=vec3(rest.z, .09*sin(id), -rest.x*.23)*stir*(.075+.036*seed);
+  return (grain+(stirring+wave)*amount+bend)*vortexMask(rest,time)*.25 + wake;
 }
 `;
 
@@ -80,7 +83,7 @@ void main() {
     vec3 radial = delta / max(length(delta), .055);
     vec3 curl = cross(uAxis, radial);
     vec3 force = uVelocity + speed * (.45 * radial + .48 * curl - (.14 + .17 * anchor.w) * uAxis);
-    vel += force * weight * mix(10., 19., anchor.w) * uDt;
+    vel += force * weight * mix(10., 19., anchor.w) * uDt / (1. + .048 * speed);
   }
   // Slightly underdamped. The coordinator caps the integrator step at 1/60 s.
   float frequency = mix(10.5, 16., anchor.w);
@@ -171,6 +174,8 @@ void main() {
   silver += vec3(.38, .55, .73) * glint;
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
   silver *= mix(vec3(.62,.76,.94), vec3(1.07,1.04,1.), layer);
+  float bevel = (1. - abs(normal.z)) * (.36 + .64 * side);
+  silver += vec3(.039,.114,.204) * bevel * (.51 + .49 * layer + .28 * uStir);
   silver += vec3(.035,.073,.11) * pulse * (1. - layer);
   silver += vec3(.19, .44, .68) * (wake * .76 + .27 * bright + uStir * .21);
   silver *= .76 + .24 * smoothstep(-.22,.18,position.z);
@@ -233,7 +238,9 @@ void main() {
   field += .54 * sin(dot(vPosition, vec3(2.3, -1.4, 1.6)) + t * .62);
   float islands = smoothstep(.37, 1.48, field);
   float cap = 1. - smoothstep(1.5, 1.915, abs(vPosition.y));
-  float alpha = wire * (.003 + .051 * islands + .075 * scan) * cap * built * uShell;
+  float scatter = exp(-sweep*sweep*.23) * sin(uShell * 3.14159265);
+  float alpha = (wire * (.003 + .051 * islands + .075 * scan) + .016 * scatter * (.4 + .6 * islands))
+    * cap * built * uShell;
   if (alpha < .001) discard;
   gl_FragColor = vec4(.18, .46, .86, alpha);
 }`

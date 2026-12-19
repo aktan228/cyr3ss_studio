@@ -1,21 +1,25 @@
 import * as THREE from 'three'
 import { journeyPose, PATH_STOPS } from '../JourneyPath.js'
+import { rockNoiseGLSL } from './RockSurface.js'
 
 // Each sample is placed once in the route's frame. No emitter follows the
 // viewer. Travel, drift and spin all rewind with the same chapter coordinate.
 const firstProgress = PATH_STOPS[1]
 const legs = [[firstProgress, .5], [.5, .7], [.7, .8], [.8, .896]]
-const perLeg = 80
-const portraitCount = 46
+const perLeg = 112
+const portraitCount = 64
 
 export default class TransitDebris {
   constructor(experience) {
     this.experience = experience
-    const geometry = new THREE.IcosahedronGeometry(1, 0)
+    const geometry = new THREE.IcosahedronGeometry(1, 2)
     const vertices = geometry.attributes.position
     for (let i = 0; i < vertices.count; i++) {
       const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i)
-      vertices.setXYZ(i, x + .22 * y, y * (.63 + .17 * x), z * .46 + .09 * x)
+      // Sample by coordinate so duplicate vertices on adjacent faces agree.
+      const r = .94 + .12 * Math.sin(x * 9 + y * 6 - z * 4)
+        + .076 * Math.cos(y * 13 + z * 11) - .085 * Math.abs(x + z)
+      vertices.setXYZ(i, r * (x + .22 * y), r * y * (.69 + .17 * x), r * (z * .54 + .09 * x))
     }
     geometry.computeVertexNormals()
     this.samples = new THREE.InstancedBufferAttribute(new Float32Array(4 * perLeg), 4)
@@ -28,9 +32,12 @@ export default class TransitDebris {
         attribute vec4 trail;
         uniform float travel;
         varying vec4 stone;
+        varying vec3 grain;
         void main() {
+          grain = position + trail.zwx;
           float offset = travel - trail.x;
-          float fade = 1. - smoothstep(.07, .235, abs(offset));
+          float fade = 1. - smoothstep(.065, .225, abs(offset));
+          fade *= smoothstep(.015,.16,travel) * (1. - smoothstep(.84,.985,travel));
           if (fade <= 0.) { gl_Position = vec4(2.,2.,2.,1.); stone = vec4(0.); return; }
           float angle = offset * trail.y;
           mat2 roll = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
@@ -44,13 +51,25 @@ export default class TransitDebris {
           vec3 N = normalize(normalMatrix * mat3(instanceMatrix) * n);
           float light = max(0., dot(N, vec3(.52,.78,.34)));
           float edge = pow(1. - abs(clamp(N.z, -1., 1.)), 3.);
-          vec3 tint = vec3(.008,.015,.028) + vec3(.2,.29,.43) * light + vec3(.05,.13,.27) * edge;
-          float peripheral = smoothstep(.08, .27, length(center.xy) / max(.1,-center.z));
-          stone = vec4(tint, fade * peripheral * smoothstep(.85, 2.65, -center.z) * .78);
+          vec3 tint = vec3(.004,.009,.017) + vec3(.14,.20,.29) * light + vec3(.04,.10,.19) * edge;
+          // Keep a clear center even on tall displays and during an orbit.
+          vec2 ndc = center.xy * vec2(projectionMatrix[0][0], projectionMatrix[1][1]) / max(.1,-center.z);
+          float peripheral = smoothstep(.29, .67, length(ndc));
+          float depth = smoothstep(1.1, 2.65, -center.z) * (1. - smoothstep(10., 18., -center.z));
+          float glint = pow(max(0., dot(N, vec3(-.75,.4,.52))), 8.);
+          stone = vec4(tint + vec3(.11,.17,.26) * glint, fade * peripheral * depth * .89);
         }`,
       fragmentShader: `
+        ${rockNoiseGLSL}
         varying vec4 stone;
-        void main() { gl_FragColor = stone; }`,
+        varying vec3 grain;
+        void main() {
+          float footprint = length(fwidth(grain));
+          float beds = rockNoise(grain * vec3(3., 7., 4.));
+          float grit = rockNoise(grain * 14.);
+          float relief = mix(.53, .19 + .68 * beds + .42 * grit, 1. - smoothstep(.07,.32,footprint));
+          gl_FragColor = vec4(stone.rgb * relief * relief, stone.a);
+        }`,
     })
     this.mesh = new THREE.InstancedMesh(geometry, material, perLeg)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -89,14 +108,17 @@ export default class TransitDebris {
       const u = .24 + .52 * random()
       journeyPose(route, THREE.MathUtils.lerp(start, end, u), eye, aim, up)
       frame.lookAt(eye, aim, up)
-      const depth = 3.4 + 6 * random()
+      const near = j % 5 === 1
+      const far = j % 5 === 2
+      const depth = near ? 2.1 + random() * 1.6 : far ? 8 + random() * 6 : 3.8 + 4 * random()
       const theta = random() * Math.PI * 2
-      const radius = depth * (.22 + .23 * random())
+      const radius = depth * ((near ? .30 : .19) + .19 * random())
       piece.position.set(Math.cos(theta) * radius * Math.min(route.aspect, 2),
         Math.sin(theta) * radius, -depth).applyMatrix4(frame).add(eye)
       piece.rotation.set(random() * 6, random() * 6, random() * 6)
-      const grit = j % 6 !== 0
-      piece.scale.setScalar(grit ? .009 + random() * .018 : .047 + random() * .099)
+      const grit = near || j % 6 !== 0
+      piece.scale.setScalar(near ? .004 + random() * .008
+        : grit ? .01 + random() * .019 : .045 + random() * .087)
       piece.updateMatrix()
       piece.matrix.toArray(matrices, j * 16)
       const offset = j * 4

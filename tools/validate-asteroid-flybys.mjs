@@ -41,11 +41,13 @@ for (const aspect of [1440 / 900, 390 / 844, 320 / 568, 844 / 390]) {
   for (let i = 0; i < 50; i++) effect.update()
   assert.ok(orientation.angleTo(tumbling.quaternion) > 0.4, 'visible tumble changes orientation by over 23 degrees per second')
   const active = effect.rocks.find(rock => rock.visible)
-  const before = active.position.clone(), velocity = active.userData.flight.velocity.clone()
+  const { crossingRate, velocity } = active.userData.flight
+  assert.ok(crossingRate >= .895 && crossingRate <= 1.105)
+  const before = active.position.clone(), worldSpeed = velocity.clone().multiplyScalar(crossingRate)
   view.position.set(7, 4, 2)
   view.lookAt(0, 0, 0)
   effect.update()
-  assert.ok(active.position.distanceTo(before.addScaledVector(velocity, 0.02)) < 1e-8, 'orbit never redirects the world trajectory')
+  assert.ok(active.position.distanceTo(before.addScaledVector(worldSpeed, 0.02)) < 1e-8, 'orbit never redirects the world trajectory')
   const clock = effect.clock
   document.hidden = true
   effect.update()
@@ -65,7 +67,7 @@ for (const aspect of [1440 / 900, 390 / 844, 320 / 568, 844 / 390]) {
   effect.motion.matches = false
   effect.nextSpawn = Infinity
   effect.spawn()
-  for (let i = 0; i < (ASTEROID_LIFETIME + 1) / 0.02; i++) effect.update()
+  for (let i = 0; i < (ASTEROID_LIFETIME / .895 + .02) / .02; i++) effect.update()
   assert.ok(effect.rocks.every(rock => !rock.visible), 'lifetime expires')
   const resources = [...effect.resources]
   let disposed = 0

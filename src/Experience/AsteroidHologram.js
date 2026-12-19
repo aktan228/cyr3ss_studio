@@ -32,8 +32,12 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   const tx = stacked ? cx + width * .23 - titleWidth / 2 : Math.max(maxX + gap, width * .686)
   const ty = stacked ? minY - gap - 54 : cy - height * .19 - 27
   const bx = stacked ? cx - width * .23 - buttonWidth / 2 : Math.min(minX - gap - buttonWidth, width * .31 - buttonWidth)
-  const by = stacked ? maxY + gap : cy + height * .19 - 23
   const buttonBottom = height - reserve - 46
+  // Slide below a displaced silhouette as the left-hand gutter closes.
+  const sideRoom = minX - Math.max(sideMargin, margin) - buttonWidth
+  const avoid = 1 - THREE.MathUtils.smoothstep(sideRoom, 0, gap)
+  const by = stacked ? maxY + gap : THREE.MathUtils.lerp(cy + height * .19 - 23,
+    Math.min(buttonBottom, maxY + gap), avoid)
   return {
     x: fit(tx, margin, width - titleWidth - margin),
     y: fit(ty, top, height * .5 - 56),
@@ -171,6 +175,8 @@ export default class AsteroidHologram {
   hide() {
     if (this.root.hidden) return
     this.clearMagnet()
+    const light = this.experience.world.planetCore.inspectLight?.value
+    if (light) light.w = 0
     this.moveFocusToRail()
     this.root.hidden = true
     this.onLeave()
@@ -244,6 +250,19 @@ export default class AsteroidHologram {
     } else if (this.hovering && (this.pointer.x < minX || this.pointer.x > maxX
       || this.pointer.y < minY || this.pointer.y > maxY)) {
       this.onLeave()
+    }
+    const light = core.inspectLight?.value
+    if (light) {
+      const dt = Math.min(e.time.delta, 64) / 1000
+      const active = this.hovering && !nav.reducedMotion.matches && !e.camera.isDragging
+      const dpr = e.sizes.pixelRatio
+      if (active) {
+        const follow = light.w < .01 ? 1 : 1 - Math.exp(-dt * 19)
+        light.x += (this.pointer.x * dpr - light.x) * follow
+        light.y += ((height - this.pointer.y) * dpr - light.y) * follow
+      }
+      light.z = Math.min(width, height) * dpr * .19
+      light.w = THREE.MathUtils.damp(light.w, active ? 1 : 0, active ? 11 : 7, dt)
     }
     const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
     const lower = layout.explore

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "check:frontend": "node tools/check-frontend.mjs",
+    "qa:journey": "node tools/qa-journey.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

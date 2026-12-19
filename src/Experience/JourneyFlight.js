@@ -36,8 +36,10 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
     const speed = clamp(remaining * (motion ? 5.8 + .6 * boost : 10), -limit, limit)
     const reversing = speed * velocity < 0
     const braking = smoothstep(Math.abs(velocity), Math.abs(speed), Math.abs(speed) + .7)
-    const rate = reversing ? 18 + 6 * smoothstep(Math.abs(velocity), 0, 2)
-      : 9.4 + 2.1 * braking + 5 * (1 - smoothstep(Math.abs(remaining), 0, .55))
+    const closePass = smoothstep(current, times[2] - .45, times[2] + .45) * (1 - tilt)
+    const response = 8.7 + 1.25 * closePass + .7 * tilt
+    const rate = reversing ? 16 + 7 * smoothstep(Math.abs(velocity), 0, 2)
+      : response + 2.6 * braking + 5 * (1 - smoothstep(Math.abs(remaining), 0, .55))
     const decay = Math.exp(-rate * h)
     // Integral of exponential damping, including the fraction of a frame
     // spent braking in the old direction. Retargeting never zeros velocity.
@@ -57,8 +59,17 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
 export default class JourneyFlight {
   constructor() {
     this.velocity = 0
+    this.lensLoad = 0
     this.rotation = new THREE.Euler(0, 0, 0, 'YXZ')
     this.turn = new THREE.Quaternion()
+  }
+
+  // Once per rendered frame. Reference samples for orbit re-entry must
+  // never integrate a second time. Freeze the follower on Escape.
+  updateLens(dt, settled) {
+    const force = smoothstep(Math.abs(this.velocity), 1.4, 2.45)
+    this.lensLoad = settled ? 0 : THREE.MathUtils.damp(this.lensLoad, force,
+      force > this.lensLoad ? 6 : 4, dt)
   }
 
   apply(route, progress, camera, reduced = false) {
@@ -80,8 +91,8 @@ export default class JourneyFlight {
       } else {
         // Follow the speed profile of the shot, independent of wheel bursts.
         // Zero slope at both ends keeps pauses and reverse travel continuous.
-        const aperture = index === 3 ? 1.85 : index === 2 ? 1.15 : .85
-        lens += aperture * weight * (1 - .42 * route.portrait)
+        const travel = index === 3 ? 1.85 : index === 2 ? 1.15 : .85
+        lens += (travel + .42 * this.lensLoad) * weight * (1 - .42 * route.portrait)
         const sign = index === 2 || index === 4 ? -1 : 1
         const bank = sign * weight * (.6 + .9 * Math.cos(Math.PI * u))
         this.rotation.set(0, 0, (index === 1 ? .018 : .052) * bank)

@@ -508,7 +508,12 @@ export default class SceneNavigation {
     const reduced = this.reducedMotion.matches
     world.planetCore.group.visible = true
     const fracture = THREE.MathUtils.clamp(p / FRACTURE_END, 0, 1)
-    world.planetCore.setFracture(reduced ? (p < 0.35 ? 0 : 1) : fracture)
+    const nextFracture = reduced ? (p < 0.35 ? 0 : 1) : fracture
+    // All later legs use the same fully separated solids. Their idle transforms
+    // still advance in PlanetCore.update, independently of the burst timeline.
+    if (nextFracture !== 1 || world.planetCore.fractureProgress !== 1) {
+      world.planetCore.setFracture(nextFracture)
+    }
     if (fracture < 0.38) this.impactArmed = true
     if (this.impactArmed && fracture >= BURST_IMPACT_PHASE) {
       this.impactArmed = false
@@ -517,6 +522,7 @@ export default class SceneNavigation {
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
+    this.flight.updateLens(dt, reduced || stop >= 0)
     this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced)
     if (!reduced) {
       this.inspectionRejoin.apply(p, camera.instance, this.lookTarget)

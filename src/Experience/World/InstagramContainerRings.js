@@ -22,7 +22,8 @@ void main() {
   float start = smoothstep(.0, .15, vArc.y);
   float end = 1. - smoothstep(uBuild - .17, uBuild, vArc.y);
   float glint = .5 + .5 * sin(vArc.y * 6.28 - uTime * uMotion * .39);
-  float strength = uBuild * start * end * (.13 + .245 * glint + uStir * .12);
+  float wake = .5 + .5 * sin(12.56 * vArc.y - uTime * uMotion * 1.4);
+  float strength = uBuild * start * end * (.13 + .245 * glint + uStir * (.09 + .23 * wake));
   float head = 1. - smoothstep(.012, .16, abs(vArc.y - uBuild + .075));
   float ignition = head * sin(uBuild * 3.14159265) * start * end;
   float alpha = (line * .68 + glow * glow * .14) * strength

@@ -253,6 +253,21 @@ body:is([data-world='journey'],[data-world='paused']) .world-route::after { opac
   transition: opacity .22s ease, transform .35s var(--ease-out);
 }
 .world-step-number { font-variant-numeric: tabular-nums; }
+body[data-world='journey'] .world-step[aria-current]:not(:hover,:focus-visible) .world-step-dot::after {
+  opacity: .32; transform: scale(.74);
+}
+.world-route::after { z-index: 2; box-shadow: 0 0 6px #93caff7a; }
+.asteroid-hologram .holo-title { font-variant-numeric: tabular-nums; }
+.asteroid-hologram .holo-project { text-wrap: nowrap; letter-spacing: -.028em; }
+.asteroid-hologram .holo-connection polyline { stroke-linejoin: round; stroke-linecap: round; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .asteroid-hologram .holo-explore::after {
+    content: ''; position: absolute; inset: auto 12px 0; height: 1px;
+    background: var(--accent); pointer-events: none; transform-origin: left;
+    transform: scaleX(0); transition: transform .28s var(--ease-out);
+  }
+  .asteroid-hologram .holo-explore:is(:hover,:focus-visible)::after { transform: scaleX(1); }
+}
 .world-step[aria-current] .world-step-number,
 .world-route:is(:hover,:focus-within) .world-step-label { opacity: 1; transform: none; }
 .world-route:is(:hover,:focus-within) .world-step-number { opacity: 0; }
@@ -273,6 +288,10 @@ body:is([data-world='journey'],[data-world='paused']) .world-route::after { opac
 .scroll-hint svg { color: var(--accent); animation: descend 2.7s ease-in-out infinite; }
 @keyframes descend { 0%,65%,100% { transform: translateY(-2px); } 32% { transform: translateY(3px); } }
 .swipe-hint-label, .resume-label { display: none; }
+/* Escape hands keyboard focus to Resume in this very frame. */
+body[data-world='paused'] #app .scroll-hint {
+  visibility: visible; opacity: 1; transition: opacity .14s ease;
+}
 body[data-world='paused'] .scroll-hint > :not(.resume-label) { display: none; }
 body[data-world='paused'] .resume-label { display: inline; }
 .site-legal { left: var(--edge); letter-spacing: .065em; font-size: 10px; }

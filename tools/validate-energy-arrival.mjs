@@ -33,7 +33,8 @@ const assembly=phases.map(p=>{
  assert.equal(h.isInteractive(),false,'Input is locked until the camera has arrived')
  return h.uniforms.uMorph.value
 })
-assert.equal(assembly[2],0)
+assert.equal(assembly[1],0)
+assert(Math.abs(assembly[2] - 2/31) < 1e-9, 'Assembly begins at .968 and locks at .999')
 assert(assembly[3]>0 && assembly[3]<.4,'Core begins to resolve at the crown')
 for(let i=3;i<8;i++)assert(assembly[i]>assembly[i-1],'One continuous assembly along the turn')
 assert.equal(assembly.at(-1),1,'The contour is locked at arrival')

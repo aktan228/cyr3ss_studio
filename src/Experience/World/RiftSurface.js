@@ -28,7 +28,7 @@ function applyPlateMotion(material, uniforms) {
       vec4 motion = texelFetch(uMotion, ivec2(int(plateId), 0), 0);
       float phase = sin(plateId * 17.93 + 3.72 * cos(plateId * 4.55));
       float reach = distance(motion.xyz, vec3(-.54, .41, .73));
-      float release = .312 + .034 * mass + .016 * reach + .028 * phase;
+      float release = .303 + .053 * mass + .016 * reach + .03 * phase;
       float age = clamp((uPressure - release) / (.54 - release), 0., 1.);
       float speed = (1. - .59 * mass) * (1. + .19 * phase);
       float travel = age * age * (1.95 - .95 * age);
@@ -74,6 +74,7 @@ function applyPlateMotion(material, uniforms) {
           float density = smoothstep(.28, 1.63, inclusions + granite);
           float stone = (.009 + .068 * key + rim * .036) * (.1 + 1.27 * density);
           float reflected = vWall.y * depth * (.25 + .75 * density) * (1. - .65 * key);
+          reflected *= .94 + .69 * rim + .32 * (1. - density);
           outgoingLight = vec3(.56, .72, .95) * stone + vec3(.016, .061, .14) * reflected
             + vec3(.07, .29, .64) * depth * vWall.y * smoothstep(.59, .87, inclusions) * granite;
         }

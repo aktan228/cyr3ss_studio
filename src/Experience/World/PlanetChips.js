@@ -18,7 +18,11 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
   }
   const anchor = new THREE.Vector3()
   for (let i = 0; i < count; i++) {
-    anchor.fromBufferAttribute(position, edges[i % edges.length])
+    // A tuft shares its actual point of origin. Scatter the tufts across
+    // the entire boundary even when the adaptive draw range is reduced.
+    const tuft = Math.floor(i / 6)
+    const edge = Math.floor((tuft * .61803398875 % 1) * edges.length)
+    anchor.fromBufferAttribute(position, edges[edge])
     anchor.toArray(positions, i * 3)
     seeds[i * 4] = noise()
     seeds[i * 4 + 1] = noise()
@@ -41,12 +45,21 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
       varying vec3 vDust;
       void main() {
         vec3 a = transpose(uExitFrame) * position / uRadius;
-        float start = .14 + distance(a, vec3(-.54, .41, .73)) * .062 + grainSeed.x * .16;
-        float age = clamp((uProgress - start) / (.27 + .18 * grainSeed.y), 0., 1.);
+        float pocket = .5 + .5 * sin(dot(a,vec3(13.,-21.,8.)));
+        float start = .149 + distance(a, vec3(-.54, .41, .73)) * .064
+          + pocket * .093 + grainSeed.x * .05 + grainSeed.w * .049;
+        float age = clamp((uProgress - start) / (.27 + .15 * grainSeed.y + .033 * grainSeed.w), 0., 1.);
+        if (age <= 0. || age >= 1.) {
+          gl_Position = vec4(2.,2.,2.,1.);
+          gl_PointSize = 1.;
+          vDust = vec3(0.);
+          return;
+        }
         float mass = grainSeed.y * (1. - grainSeed.w);
         float travel = mix(age * age * (2.15 - age * 1.15), age * (2. - age), .68 * grainSeed.w);
         travel *= 1. - .33 * mass;
-        vec3 dir = vec3(a.xy + grainSeed.xy - .5, a.z * .29 - .23);
+        vec3 dir = vec3(a.xy + (grainSeed.xy - .5) * (.38 + .54 * pocket), a.z * .29 - .23);
+        dir.xy += vec2(-a.y, a.x) * (pocket - .5) * .59;
         float angle = age * (grainSeed.z - .5) * .83;
         dir.xy = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * dir.xy;
         vec3 p = a + dir * ((.46 + grainSeed.z * 2.96) * travel + .23 * age);
@@ -69,7 +82,8 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
       void main() {
         vec2 p = gl_PointCoord * 2. - 1.;
         float r = dot(p, p);
-        float alpha = mix(.75 * (1. - smoothstep(.09, 1., r)), .024 * exp(-4.6 * r), vDust.y);
+        float plume = exp(-r * (3.6 + 1.8 * vDust.z)) * (1. - smoothstep(.65,1.,r));
+        float alpha = mix(.75 * (1. - smoothstep(.09, 1., r)), (.022 + .026 * vDust.z) * plume, vDust.y);
         vec3 color = mix(vec3(.06, .19, .39), vec3(.58, .83, 1.), vDust.z);
         gl_FragColor = vec4(color, alpha * vDust.x);
       }

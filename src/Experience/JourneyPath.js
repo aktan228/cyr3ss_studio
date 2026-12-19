@@ -27,9 +27,10 @@ export function createJourneyPath(camera) {
   const side = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.instance.quaternion)
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.instance.quaternion)
   const forward = direction.clone().negate()
-  // The last heading is parallel to HOME. Keep the next rock in reach of
-  // the vertical 45° lens even when the field of view is narrow horizontally.
-  const headings = [0, 34, -14, 0].map(degrees => forward.clone()
+  // The two offsets keep 03 clear of the silhouette at 01 in portrait and
+  // past the chapter rail at 02 in short landscape. Keep the same world
+  // coordinates through a resize, including while returning from inspection.
+  const headings = [0, 47, -9, 0].map(degrees => forward.clone()
     .multiplyScalar(Math.cos(degToRad(degrees))).addScaledVector(side, Math.sin(degToRad(degrees))))
   const targets = [forward.clone().multiplyScalar(30)]
   targets.push(targets[0].clone().addScaledVector(headings[1], 23).addScaledVector(up, 2.1))
@@ -157,12 +158,16 @@ export function journeyPose(route, progress, position, focus, up) {
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
     const lead = (index === 2 ? .024 : .063) * (1 - route.portrait * .42)
-    const blend = smootherstep(raw, index === 2 ? .03 : .015, .49 - lead)
+    // Hold the departing silhouette through the first lateral acceleration.
+    // The shorter second shot acquires its target earlier on the same curve.
+    const drag = (index === 2 ? .021 : .012) * (1 - .6 * route.portrait)
+    const gaze = raw - drag * Math.sin(Math.PI * raw * 2) * (1 - raw)
+    const blend = smootherstep(gaze, index === 2 ? .03 : .015, .49 - lead)
     outgoing.subVectors(route.targets[index - 2], position).normalize()
     incoming.subVectors(route.targets[index - 1], position).normalize()
     const shoulder = Math.sin(Math.PI * raw) ** 2 * (index === 2 ? 1 : -1)
     focus.copy(outgoing).lerp(incoming, blend)
-      .addScaledVector(route.up, shoulder * .024)
+      .addScaledVector(route.up, shoulder * .034)
       .addScaledVector(route.turnSides[index - 2], shoulder * (.025 - .017 * route.portrait)).normalize()
       .multiplyScalar(lerp(near, far, u)).add(position)
     return position

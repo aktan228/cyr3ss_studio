@@ -67,7 +67,9 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
       minX:width/2-120,maxX:width/2+120,minY:height/2-120,maxY:height/2+120,
     })
     assert.ok(layout.x>=20 && layout.x+layout.width<=width-15)
-    assert.ok(layout.y>=96 && layout.y+layout.height<=height-20)
+    const header = height <= 540 ? 68 : 96
+    assert.ok(layout.y >= header && layout.y + layout.height <= height / 2)
+    if (height <= 540) assert.ok(layout.explore.x >= 64, 'Reserve the compact chapter rail')
     assert.ok(layout.x+layout.width/2>width/2, 'Name panel stays on the right')
     assert.ok(layout.y+layout.height/2<height/2, 'Name panel stays above')
     assert.ok(layout.explore.x+layout.explore.width/2<width/2, 'Explore panel stays on the left')

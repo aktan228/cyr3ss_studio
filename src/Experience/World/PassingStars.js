@@ -140,7 +140,8 @@ export default class PassingStars {
       opacity.setX(i * 2 + 1, 0)
       headOpacity.setX(i, fade)
     })
-    for (const attribute of [positions, opacity, heads, headOpacity]) attribute.needsUpdate = true
+    positions.needsUpdate = opacity.needsUpdate = true
+    heads.needsUpdate = headOpacity.needsUpdate = true
   }
 
   destroy() {

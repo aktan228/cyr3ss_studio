@@ -51,6 +51,21 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
   }
   sample(.38);const distance=arrivalDistance({instance:camera});camera.fov=45
   assert.equal(arrivalDistance({instance:camera}),distance,'resize framing independent of flight FOV')
+  for (const fps of [30,60,120,144]) for (const direction of [-1,1]) {
+    flight.updateLens(0,true)
+    flight.velocity=2.5*direction
+    for (let f=0;f<fps;f++) flight.updateLens(1/fps,false)
+    assert(Math.abs(flight.lensLoad-(1-Math.exp(-6)))<1e-10,'Frame-independent lens response')
+    const loaded=sample(.75).fov
+    assert(loaded>maxFov && loaded<=47.27)
+    assert.equal(sample(.75).fov,loaded,'Pausing or resampling cannot advance the lens')
+    assert.equal(sample(.75,true).fov,45)
+    flight.velocity=0
+    flight.updateLens(1/fps,false)
+    assert(sample(.75).fov<loaded && sample(.75).fov>maxFov,'Coast through a reversal')
+    flight.updateLens(0,true)
+    assert.equal(flight.lensLoad,0)
+  }
   console.log({aspect,rolled,clearance,maxFov})
 }
 for(const stops of [VISIT_STOPS,[...VISIT_STOPS].reverse()]) {

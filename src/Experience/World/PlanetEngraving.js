@@ -233,10 +233,13 @@ const reliefSurface = `
       float touch = (vMark.y < .5 ? uEngravingTouch.w : 0.) * (1.0 - smoothstep(0.01, 0.45,
         distance(uEngravingTouch.xyz, vEngravingPosition)));
       vec3 quartz = mix(vec3(0.54, 0.74, 0.86), vec3(0.065, 0.355, 0.82), mineral.a);
-      float facet = (0.58 + mineral.b * 0.65) * (1.0 - engravingShadow * 0.31);
+      float quartzBand = smoothstep(.38,.74,mineral.b) * smoothstep(.18,.9,hit);
+      float facet = (.50 + mineral.b * .62 + .17 * quartzBand) * (1. - engravingShadow * .39);
+      float wall = (1. - inset) * smoothstep(.08, .51, hit);
+      engravingGlow += quartz * wall * (.038 + .11 * proximity) * engravingMask * uEngravingReveal;
       engravingGlow += (quartz * (0.06 + 0.68 * inset + touch * 0.48) * facet
           + vec3(0.12, 0.43, 0.80) * deposit) * engravingMask * uEngravingReveal;
-      vec3 stone = mix(diffuseColor.rgb * 0.38, quartz * facet * 0.52, inset);
+      vec3 stone = mix(diffuseColor.rgb * (.25 + .21 * flake), quartz * facet * (.41 + .13 * quartzBand), inset);
       diffuseColor.rgb = mix(diffuseColor.rgb, stone, engravingMask);
     }
   }

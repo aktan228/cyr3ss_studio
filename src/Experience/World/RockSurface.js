@@ -43,14 +43,24 @@ const sampledNoise = `
   }
 `
 
+// The pointer is in physical framebuffer pixels, including adaptive DPR.
+const inspectGLSL = `
+  uniform vec4 uInspectLight;
+  float inspectFalloff() {
+    vec2 q = (gl_FragCoord.xy - uInspectLight.xy) / max(1., uInspectLight.z);
+    return uInspectLight.w * pow(max(0., 1. - dot(q,q)), 3.);
+  }
+`
+
 // Preserve the source normal, albedo and crack maps. Remove the violet cast
 // from the baked emission and give the shadow hemisphere a soft falloff.
-export function applyCrustSurface(material, field, detail = { value: 1 }) {
+export function applyCrustSurface(material, field, detail = { value: 1 }, inspect = { value: new THREE.Vector4() }) {
   material.defines = { ...material.defines, CRUST_BASALT: 1 }
   material.normalScale.setScalar(0.78)
   material.roughness = 0.88
   material.onBeforeCompile = shader => {
     shader.uniforms.uMinerals = { value: field }
+    shader.uniforms.uInspectLight = inspect
     shader.uniforms.uStoneDetail = detail
     // The same skin covers the unbroken planet and its three travelling solids.
     // Fade in their individual finishes only after the joints part.
@@ -65,7 +75,7 @@ export function applyCrustSurface(material, field, detail = { value: 1 }) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vStonePoint;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStonePoint = position;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vStonePoint;\nuniform float uStoneDetail;\n' + sampledNoise)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStonePoint;\nuniform float uStoneDetail;\n' + sampledNoise + inspectGLSL)
       .replace('#include <color_fragment>', `
         #include <color_fragment>
         float crustGrain = uStoneDetail > .5 ? rockNoise(vStonePoint * 265.0) : .5;
@@ -78,7 +88,11 @@ export function applyCrustSurface(material, field, detail = { value: 1 }) {
         vec3 basalt = mix(vec3(.62, .70, .83), vec3(.99, .98, .96), smoothstep(.14, .54, albedo));
         float cavity = (1. - smoothstep(.02, .28, albedo)) * (1. - dust);
         float stratum = rockNoise(vStonePoint * vec3(11., 72., 17.) + dust * .72);
+        float detailWeight = 1. - smoothstep(.002, .012, length(fwidth(vStonePoint)));
+        crustGrain = mix(.5, crustGrain, detailWeight);
         float cleft = (1. - smoothstep(.12, .38, stratum)) * (1. - dust);
+        float erosion = smoothstep(.32, .78, dust) * (1. - smoothstep(.32, .58, stratum));
+        cavity = min(1., cavity + .33 * erosion);
         diffuseColor.rgb = basalt * albedo * (.53 + .37 * crustGrain + .20 * dust)
           * (1. - .32 * cavity) * (1. - cleft * (.19 + .49 * finish.x));
         diffuseColor.rgb *= vec3(1.) + finish.y * vec3(-.18, .015, .21)
@@ -97,7 +111,7 @@ export function applyCrustSurface(material, field, detail = { value: 1 }) {
         vec3 stoneX = dFdx(-vViewPosition), stoneY = dFdy(-vViewPosition);
         vec3 across = cross(stoneY, normal), alongBed = cross(normal, stoneX);
         float detStone = dot(stoneX, across);
-        float heightStone = (.0018 * stratum - .003 * cleft + .00052 * crustGrain)
+        float heightStone = (.0018 * stratum - .003 * cleft + .00052 * crustGrain - .0014 * erosion)
           * (1. + .32 * finish.x - .25 * finish.z);
         vec3 relief = dFdx(heightStone) * across + dFdy(heightStone) * alongBed;
         normal = normalize(normal - relief * sign(detStone) / max(abs(detStone), 1.e-8));
@@ -121,7 +135,11 @@ export function applyCrustSurface(material, field, detail = { value: 1 }) {
         reflectedLight.indirectSpecular += vec3(.13,.26,.39) *
           (finish.y * facets * rake * rake + finish.z * horizon * (.28 + .5 * facing));
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (.045 + .045 * rake) * (1. - facing);
-        reflectedLight.directSpecular *= .72 + .28 * dust + .33 * crystals;
+        float brushing = inspectFalloff();
+        reflectedLight.indirectDiffuse += vec3(.044,.091,.153) * brushing * (.26 + .74 * flecks) * (1. - cavity);
+        reflectedLight.directSpecular *= .69 + .26 * dust + .31 * crystals + brushing * .36;
+        reflectedLight.indirectSpecular += vec3(.105,.17,.23) * finish.y * facets * pow(rake, 5.);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * (.12 * rake * finish.x + .085 * finish.z * horizon);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (.03 + .24 * flecks) * facing;
         reflectedLight.indirectSpecular += vec3(.16, .34, .60) * horizon *
           (.11 + .50 * facing) * (.36 + flecks + .35 * crustGrain);
@@ -132,11 +150,13 @@ export function applyCrustSurface(material, field, detail = { value: 1 }) {
 
 // Off-axis cleavage planes, fractured quartz and fine grain follow the
 // original cut surfaces. No animated UVs or world-space projections.
-export function applyRockSurface(material, { glow = false, glowStrength = 1, heat, veins, field, detail = { value: 1 } } = {}) {
+export function applyRockSurface(material, { glow = false, glowStrength = 1, heat, veins, field,
+  detail = { value: 1 }, inspect = { value: new THREE.Vector4() } } = {}) {
   const strength = Number.isFinite(glowStrength) ? Math.min(1, Math.max(0, glowStrength)) : 1
   material.defines = { ...material.defines, ROCK_SURFACE: 1 }
   material.onBeforeCompile = shader => {
     shader.uniforms.uStoneDetail = detail
+    shader.uniforms.uInspectLight = inspect
     if (heat) shader.uniforms.uRockHeat = heat
     if (veins) shader.uniforms.uShardVeins = veins
     if (veins) {
@@ -154,6 +174,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
       varying vec3 vRockPosition;
+      ${inspectGLSL}
       uniform float uStoneDetail;
       ${heat ? 'uniform float uRockHeat;' : ''}
       ${veins ? 'uniform float uShardVeins;' : ''}
@@ -216,6 +237,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
         sign(rockDet) * (dFdx(rockHeight) * rockR1 + dFdy(rockHeight) * rockR2));
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      outgoingLight += vec3(.043,.092,.155) * inspectFalloff() * (.21 + .79 * hostDensity);
       float rockLightness = dot(outgoingLight, vec3(.2126, .7152, .0722));
       float facing = max(0., dot(normal, vec3(.55, .75, .35)));
       float rim = pow(1. - clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0., 1.), 3.);

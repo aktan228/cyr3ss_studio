@@ -323,7 +323,8 @@ export default class InstagramHologram {
       // Wrapping at rest is invisible, and prevents unwinding multiple revolutions.
       this.drag = null
       this.yawVelocity = 0
-      if (this.morph === 0) this.logoYaw = 0
+      // Clear latent rotation as soon as its visual weight reaches zero.
+      if (this.morph <= .25) this.logoYaw = 0
       else if (Math.abs(this.logoYaw) > Math.PI) this.logoYaw = Math.atan2(Math.sin(this.logoYaw), Math.cos(this.logoYaw))
       this.targetLogoYaw = this.logoYaw
     } else if (reduced) {

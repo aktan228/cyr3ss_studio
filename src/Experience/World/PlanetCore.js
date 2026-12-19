@@ -38,6 +38,7 @@ export default class PlanetCore {
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
     this.detail = { value: 1 }
+    this.inspectLight = { value: new THREE.Vector4(0, 0, 1, 0) }
     this.interiorHeat = { value: 0 }
     this.shardVeins = { value: 0 }
     this.fractureProgress = 0
@@ -116,13 +117,14 @@ export default class PlanetCore {
     this.field = mineralField()
     this.engraving = createPlanetEngraving(this.body, home)
     for (const material of [crust, remainder]) {
-      applyCrustSurface(material, this.field, this.detail)
+      applyCrustSurface(material, this.field, this.detail, this.inspectLight)
       applyPlanetEngraving(material, this.engraving, this.engravingStrength, material === crust ? this.marks : null)
       applyPlanetFissure(material, this.fissureUniforms)
       this.materials.add(material)
     }
     applyFractureMotion(crust, this.fractureUniforms)
-    applyRockSurface(interior, { glow: true, heat: this.interiorHeat, veins: this.shardVeins, field: this.field, detail: this.detail })
+    applyRockSurface(interior, { glow: true, heat: this.interiorHeat, veins: this.shardVeins,
+      field: this.field, detail: this.detail, inspect: this.inspectLight })
     applyFractureMotion(interior, this.fractureUniforms)
     const signSurfaces = []
     const toHome = home.clone().invert().multiply(this.body.getWorldQuaternion(new THREE.Quaternion()))
@@ -250,7 +252,8 @@ export default class PlanetCore {
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
     this.fissureUniforms.uFissureWeb.value = smooth(p, 0.015, 0.34)
     this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
-    this.interiorHeat.value = .37 * smooth(p, .13, .41) * (1 - smooth(p, .46, .79))
+    const afterglow = smooth(p, .39, .54) * (1 - smooth(p, .54, .87))
+    this.interiorHeat.value = .34 * smooth(p, .13, .41) * (1 - smooth(p, .46, .71)) + .095 * afterglow
     this.shardVeins.value = smooth(p, .58, .91)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst

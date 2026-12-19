@@ -101,7 +101,7 @@ export default class AsteroidFlybys {
       axis: new THREE.Vector3(Math.cos(n * 2.4), Math.sin(n * 2.4), 0.28)
         .normalize().applyQuaternion(view.quaternion),
       rotation: new THREE.Quaternion().setFromEuler(new THREE.Euler(n * 1.7, n * 0.9, n * 2.1)),
-      speed: (0.48 + (n % 3) * 0.14) * (n % 2 ? -1 : 1),
+      speed: (.73 - (n % 3) * .12) * (n % 2 ? -1 : 1),
     }
     rock.scale.setScalar(THREE.MathUtils.clamp(halfHeight * (0.028 + (n % 3) * 0.009), 0.09, 0.24))
     rock.visible = true
