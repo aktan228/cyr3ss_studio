@@ -14,6 +14,32 @@ const FLOW_THROUGH_REMAINING = 0.22
 const TOUCH_SWIPE_THRESHOLD = 19
 const WHEEL_TAIL_GAP_MS = 220
 
+// Input controls cruise speed while a gesture is live. Release the cap
+// gradually so a short pull always coasts to a real destination.
+export class GestureDrive {
+  reset() {
+    this.pending = false
+    this.age = Infinity
+    this.gain = 1
+  }
+
+  constructor() { this.reset() }
+
+  feed(pixels, seconds, height) {
+    const rate = pixels / Math.max(.004, seconds) / Math.max(320, height)
+    this.gain = .26 + .74 * THREE.MathUtils.smoothstep(rate, .06, 1.65)
+    this.pending = true
+  }
+
+  advance(dt) {
+    // The input describes the frame just sampled. Start the release clock
+    // at its end and integrate subsequent frames at their midpoint.
+    this.age = this.pending ? 0 : this.age + dt
+    this.pending = false
+    return this.gain + (1 - this.gain) * THREE.MathUtils.smootherstep(this.age - dt * .5, .11, .44)
+  }
+}
+
 export default class SceneNavigation {
   constructor(experience) {
     this.experience = experience
@@ -25,6 +51,8 @@ export default class SceneNavigation {
     this.manual = false
     this.inputStopHeld = false
     this.lastWheelTime = -Infinity
+    this.lastSample = -Infinity
+    this.drive = new GestureDrive()
     this.microDelta = 0
     this.lastMicroTime = -Infinity
     this.lastWheelDelta = 0
@@ -63,6 +91,8 @@ export default class SceneNavigation {
       if (this.inputBlocked() || event.ctrlKey || event.metaKey || event.defaultPrevented) return
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
       const now = event.timeStamp ?? performance.now()
+      const newStream = now - this.lastSample > WHEEL_TAIL_GAP_MS
+      this.lastSample = now
       const rawWheelDelta = Math.abs(event.wheelDeltaY ?? event.wheelDelta ?? 0)
       const notch = event.deltaMode === 1 || (event.deltaMode === 0
         && rawWheelDelta >= 120 && rawWheelDelta % 120 === 0
@@ -72,26 +102,30 @@ export default class SceneNavigation {
       // Precision trackpads can send fractional pixels. Integrate a deliberate
       // slow pull, without letting a decaying tail trigger the next chapter.
       if (!notch && event.deltaMode === 0 && absDelta < 6) {
-        if (now - this.lastMicroTime > 105 || Math.sign(this.microDelta) !== direction) this.microDelta = 0
+        if (now - this.lastMicroTime > 105 || Math.sign(this.microDelta) !== direction) {
+          this.microDelta = 0
+          this.microStart = newStream
+        }
         this.microDelta += event.deltaY
         this.lastMicroTime = now
         if (Math.abs(this.microDelta) < 6) return
         absDelta = Math.abs(this.microDelta)
       }
+      const start = this.microDelta ? this.microStart : newStream
       this.microDelta = 0
       const gap = now - this.lastWheelTime
       const prevDelta = this.lastWheelDelta
       this.lastWheelTime = now
       this.lastWheelDelta = absDelta
       const measuredSpeed = this.measureWheelSpeed(absDelta, gap, notch, rawWheelDelta, event.deltaMode)
-      const freshIntent = notch || gap > WHEEL_TAIL_GAP_MS || (absDelta > prevDelta * 1.4 && absDelta >= 12)
+      const freshIntent = notch || start || (absDelta > prevDelta * 1.4 && absDelta >= 12)
       const activeDir = this.transitioning ? Math.sign(this.targetProgress - this.progress) : 0
-      if (activeDir === direction) {
-        this.stepScroll(direction, measuredSpeed, freshIntent)
-        return
-      }
       if (!this.transitioning && this.wheelLockedDirection === direction && !freshIntent) return
-      this.stepScroll(direction, measuredSpeed, false)
+      this.stepScroll(direction, measuredSpeed, activeDir === direction && freshIntent)
+      if (notch || event.deltaMode !== 0) this.drive.reset()
+      else if (this.transitioning && (freshIntent || activeDir !== direction || absDelta >= prevDelta * .95)) {
+        this.drive.feed(absDelta, gap > WHEEL_TAIL_GAP_MS ? .032 : gap / 1000, experience.sizes.height)
+      }
     }
     this.onKey = event => {
       if (this.inputBlocked() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
@@ -112,6 +146,7 @@ export default class SceneNavigation {
         event.preventDefault()
         if (event.repeat) return
         this.inputStopHeld = false
+        this.drive.reset()
         const previous = ['ArrowUp', 'PageUp'].includes(event.key)
         this.stepScroll(previous ? -1 : 1, MIN_SCROLL_SPEED_SCALE, true)
       }
@@ -131,6 +166,7 @@ export default class SceneNavigation {
       if (this.inputBlocked() || event.isPrimary === false) return
       if (event.pointerType === 'touch') {
         this.inputStopHeld = false
+        experience.camera.setGrab?.(event.clientX, event.clientY)
         this.touch = {
           id: event.pointerId,
           x: event.clientX,
@@ -158,10 +194,13 @@ export default class SceneNavigation {
       if (this.touch.axis === 'vertical') {
         const swipeDy = this.touch.anchorY - event.clientY
         const threshold = THREE.MathUtils.clamp(this.experience.sizes.height * .024, 15, TOUCH_SWIPE_THRESHOLD + 5)
-        if (Math.abs(swipeDy) >= threshold) {
+        // Keep the full threshold for a reversal, but sample small movements
+        // in the established direction so a slow drag stays in control.
+        const continuing = this.touch.triggeredDirection === Math.sign(swipeDy)
+        if (Math.abs(swipeDy) >= (continuing ? 4 : threshold)) {
           const dir = Math.sign(swipeDy)
           const now = event.timeStamp ?? performance.now()
-          const dt = Math.max((now - this.touch.anchorTime) / 1000, 0.016)
+          const dt = Math.max((now - this.touch.anchorTime) / 1000, .004)
           const pxPerSec = Math.abs(swipeDy) / dt
           const swipeSpeed = THREE.MathUtils.lerp(
             MIN_SCROLL_SPEED_SCALE,
@@ -171,12 +210,10 @@ export default class SceneNavigation {
           if (dir !== this.touch.triggeredDirection) {
             this.stepScroll(dir, swipeSpeed, true)
             this.touch.triggeredDirection = dir
-            this.touch.anchorY = event.clientY
-            this.touch.anchorTime = now
-          } else if (Math.sign(dy) === dir) {
-            this.touch.anchorY = event.clientY
-            this.touch.anchorTime = now
           }
+          this.touch.anchorY = event.clientY
+          this.touch.anchorTime = now
+          if (this.transitioning) this.drive.feed(Math.abs(swipeDy), dt, experience.sizes.height)
         }
       } else if (this.progress !== 1 && this.beginInspection()) {
         const { camera } = this.experience
@@ -303,6 +340,7 @@ export default class SceneNavigation {
 
   select(progress, manual = false, scrub = false, speedScale = 1) {
     if (!this.experience.ready) return
+    this.drive.reset()
     const target = THREE.MathUtils.clamp(progress, 0, 1)
     if (target === this.targetProgress && (!this.transitioning || scrub === this.scrubbing)) {
       if (!this.transitioning && !manual) this.recenterStop()
@@ -452,7 +490,14 @@ export default class SceneNavigation {
     let segment = 0
     while (segment < VISIT_STOPS.length - 2 && p > VISIT_STOPS[segment + 1]) segment++
     const fraction = (p - VISIT_STOPS[segment]) / (VISIT_STOPS[segment + 1] - VISIT_STOPS[segment])
-    this.rail.style.setProperty('--route-progress', (segment + fraction) / (this.steps.length - 1))
+    const progress = (segment + fraction) / (this.steps.length - 1)
+    if (progress !== this.railProgress) {
+      this.rail.style.setProperty('--route-progress', progress)
+      const sign = progress < this.railProgress ? -1 : 1
+      if (sign !== this.railSign) this.rail.style.setProperty('--route-sign', sign)
+      this.railSign = sign
+      this.railProgress = progress
+    }
     const resting = VISIT_STOPS.includes(p) && p === this.targetProgress
     const pausedAtDeparture = this.inspecting && this.resumeTarget != null
     const world = resting && !pausedAtDeparture ? (p === 0 ? 'home' : p === 1 ? 'socials' : 'asteroid')
@@ -488,7 +533,8 @@ export default class SceneNavigation {
       }
     } else {
       this.progress = this.manual ? this.targetProgress
-        : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches, this.flight, this.route.travelTimes, this.flightSpeedScale)
+        : advanceJourney(this.progress, this.targetProgress, dt, this.reducedMotion.matches,
+          this.flight, this.route.travelTimes, this.flightSpeedScale, this.drive.advance(dt))
       // A drag just before landing may leave only a fraction of a frame of
       // travel. Give the return from orbit enough time to unwind smoothly.
       const join = this.inspectionRejoin

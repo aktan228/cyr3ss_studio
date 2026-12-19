@@ -67,7 +67,7 @@ export default class EclipseIntro {
     else camera.updateCameraTransform()
   }
 
-  async prepareHomeFrame() {
+  async prepareHomeFrame(report) {
     if (this.destroyed || this.active || this.done) return
     const { world, postProcessing, camera, sizes } = this.experience
     this.fitCamera()
@@ -83,11 +83,13 @@ export default class EclipseIntro {
         this.planet.setFracture(.445)
         this.planet.burst.faceView(camera.instance, sizes.pixelRatio)
         postProcessing.update()
+        report?.(.25)
         await nextPaint()
         if (this.destroyed) return
         this.planet.setFracture(1)
         postProcessing.update()
         this.planet.setFracture(0)
+        report?.(.5)
         await nextPaint()
         if (this.destroyed) return
       }
@@ -107,6 +109,7 @@ export default class EclipseIntro {
       }
     }
 
+    report?.(.8)
     // Stage the actual frame under the loader. All foreground GLBs are in
     // the opening frustum, so the first fly-by won't trigger shader compiles.
     await nextPaint()

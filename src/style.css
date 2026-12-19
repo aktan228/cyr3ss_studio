@@ -252,7 +252,16 @@ body:is([data-world='journey'],[data-world='paused']) .world-route::after { opac
   pointer-events: none; opacity: 0; transform: translateX(-5px);
   transition: opacity .22s ease, transform .35s var(--ease-out);
 }
-.world-step-number { font-variant-numeric: tabular-nums; }
+.world-step-number { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.world-step-label { letter-spacing: .115em; }
+.asteroid-hologram .holo-explore-leader { transition: stroke .24s ease; }
+.asteroid-hologram:has(.holo-explore:is(:hover,:focus-visible)) .holo-explore-leader { stroke: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  body[data-world='journey'] .world-route::after {
+    box-shadow: calc(var(--trail-x, 0px) * var(--route-sign, 1)) calc(var(--trail-y, -5px) * var(--route-sign, 1)) 5px #93caffab;
+    transition: box-shadow .22s ease-out;
+  }
+}
 body[data-world='journey'] .world-step[aria-current]:not(:hover,:focus-visible) .world-step-dot::after {
   opacity: .32; transform: scale(.74);
 }
@@ -350,7 +359,7 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
     bottom: max(28px,env(safe-area-inset-bottom)); transform: translateX(-50%);
   }
   .world-route-list { display: flex; }
-  .world-route::after { top: 22.5px; left: calc(var(--pitch) / 2); translate: var(--distance) 0; }
+  .world-route::after { --trail-x: -5px; --trail-y: 0px; top: 22.5px; left: calc(var(--pitch) / 2); translate: var(--distance) 0; }
   .world-route-list::before, .world-route-list::after { inset: 22px calc(var(--pitch)/2) auto; width: auto; height: 1px; }
   .world-route-list::after { transform-origin: left; transform: scaleX(var(--route-progress,0)); }
   .world-route .world-step, .world-route:is(:hover,:focus-within) .world-step { width: var(--pitch); height: 44px; grid-template-columns: 1fr; }

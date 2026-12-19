@@ -83,10 +83,13 @@ void main() {
     vec3 radial = delta / max(length(delta), .055);
     vec3 curl = cross(uAxis, radial);
     vec3 force = uVelocity + speed * (.45 * radial + .48 * curl - (.14 + .17 * anchor.w) * uAxis);
+    // A wider tangential wake displaces the neighbours less than the core.
+    float skirt = weight * (1. - weight);
+    vel += curl * (speed * skirt * 3.2 * uDt);
     vel += force * weight * mix(10., 19., anchor.w) * uDt / (1. + .048 * speed);
   }
   // Slightly underdamped. The coordinator caps the integrator step at 1/60 s.
-  float frequency = mix(10.5, 16., anchor.w);
+  float frequency = mix(10.5, 16., anchor.w) * (1. + .17 * smoothstep(.035, .24, length(off)));
   vel -= (off * frequency + 1.81 * vel) * frequency * uDt;
   vel *= min(1., 4. / max(length(vel), .001));
   gl_FragColor = vec4(vel * (1. - uReset), 1.);
@@ -175,6 +178,8 @@ void main() {
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
   silver *= mix(vec3(.62,.76,.94), vec3(1.07,1.04,1.), layer);
   float bevel = (1. - abs(normal.z)) * (.36 + .64 * side);
+  float shoulder = bevel * (1. - smoothstep(.48, .95, bevel));
+  silver += vec3(.043,.076,.098) * shoulder * phase;
   silver += vec3(.039,.114,.204) * bevel * (.51 + .49 * layer + .28 * uStir);
   silver += vec3(.035,.073,.11) * pulse * (1. - layer);
   silver += vec3(.19, .44, .68) * (wake * .76 + .27 * bright + uStir * .21);

@@ -3,6 +3,9 @@ import { shardIdle } from './World/FractureMotion.js'
 import { VISIT_STOPS } from './JourneyPath.js'
 import { asteroidNumber, asteroidProjects } from '../UI/asteroid-projects.js'
 
+// Keep subpixel movement but avoid long SVG strings from floating-point noise.
+const pixel = value => Math.round(value * 16) / 16
+
 export function hitsOutline(x, y, { projected, triangles }) {
   const side = (a, b) => (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
   for (let i = 0; i < triangles.length; i += 3) {
@@ -79,7 +82,7 @@ export function hologramConnector(x, y, anchor, outline) {
   if (exit === 0 || gap < 2) return ''
   const startX = x + dx * exit, startY = y + dy * exit
   const elbowY = anchor.y + Math.sign(dy) * -Math.min(12, Math.abs(anchor.y - startY) * 0.5)
-  return `${startX},${startY} ${anchor.x},${elbowY} ${anchor.x},${anchor.y}`
+  return `${pixel(startX)},${pixel(startY)} ${pixel(anchor.x)},${pixel(elbowY)} ${pixel(anchor.x)},${pixel(anchor.y)}`
 }
 
 export default class AsteroidHologram {
@@ -164,7 +167,7 @@ export default class AsteroidHologram {
     }
     if (node === this.panel) this.previousName = rect
     else this.previousButton = rect
-    const transform = 'translate3d(' + rect.x.toFixed(2) + 'px,' + rect.y.toFixed(2) + 'px,0)'
+    const transform = 'translate3d(' + pixel(rect.x) + 'px,' + pixel(rect.y) + 'px,0)'
     if (node.style.transform !== transform) node.style.transform = transform
     if (!previous || previous.width !== rect.width || previous.height !== rect.height) {
       node.style.width = rect.width + 'px'
@@ -251,18 +254,20 @@ export default class AsteroidHologram {
       || this.pointer.y < minY || this.pointer.y > maxY)) {
       this.onLeave()
     }
+    const highlighted = this.explore.matches?.(':hover, :focus-visible')
     const light = core.inspectLight?.value
     if (light) {
       const dt = Math.min(e.time.delta, 64) / 1000
-      const active = this.hovering && !nav.reducedMotion.matches && !e.camera.isDragging
-      const dpr = e.sizes.pixelRatio
+      const active = (highlighted || this.hovering) && this.canExplore() && !nav.reducedMotion.matches && !e.camera.isDragging
+      const dpr = e.renderer?.instance.getPixelRatio?.() ?? e.sizes.pixelRatio
       if (active) {
         const follow = light.w < .01 ? 1 : 1 - Math.exp(-dt * 19)
-        light.x += (this.pointer.x * dpr - light.x) * follow
-        light.y += ((height - this.pointer.y) * dpr - light.y) * follow
+        light.x += ((highlighted ? x : this.pointer.x) * dpr - light.x) * follow
+        light.y += ((height - (highlighted ? y : this.pointer.y)) * dpr - light.y) * follow
       }
-      light.z = Math.min(width, height) * dpr * .19
-      light.w = THREE.MathUtils.damp(light.w, active ? 1 : 0, active ? 11 : 7, dt)
+      const radius = Math.min(width, height) * dpr * (highlighted ? .37 : .19)
+      light.z = light.w < .01 ? radius : THREE.MathUtils.damp(light.z, radius, 12, dt)
+      light.w = THREE.MathUtils.damp(light.w, active ? (highlighted ? .58 : 1) : 0, active ? 11 : 7, dt)
     }
     const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
     const lower = layout.explore
@@ -272,12 +277,14 @@ export default class AsteroidHologram {
     this.width = width
     this.height = height
     this.place(this.panel, layout, follow)
-    const pinned = !snap && (this.explore.matches?.(':hover, :focus-visible') || e.camera.isDragging)
+    const pinned = !snap && (highlighted || e.camera.isDragging)
     this.place(this.explore, lower, pinned ? 0 : follow)
     const disabled = nav.transitioning || nav.progress !== stop
     if (disabled) this.moveFocusToRail()
-    this.explore.disabled = disabled
-    this.explore.tabIndex = this.explore.disabled ? -1 : 0
+    if (this.explore.disabled !== disabled || this.explore.tabIndex !== (disabled ? -1 : 0)) {
+      this.explore.disabled = disabled
+      this.explore.tabIndex = disabled ? -1 : 0
+    }
     this.drawLeader(this.exploreTrace, lower, x, y, outline)
     this.drawLeader(this.trace, layout, x, y, outline)
     if (this.index !== index) {

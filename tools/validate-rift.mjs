@@ -116,6 +116,18 @@ pointer('pointerdown')
 pointer('pointerup')
 run(48)
 assert.ok(lift.texture.image.data[7] > .7, 'picking follows rotation')
+run(120)
+const hover = x => canvas.dispatchEvent(Object.assign(new Event('pointermove'), {
+  clientX: x, clientY: 200, buttons: 0, pointerType: 'mouse',
+}))
+hover(160)
+run(120)
+const still = lift.touchPoint.w
+assert(Math.abs(still - .75) < .001)
+for (let x = 164; x <= 240; x += 4) { hover(x); run(1) }
+assert(lift.touchPoint.w > still + .1)
+run(150)
+assert(Math.abs(lift.touchPoint.w - still) < .001)
 lift.dispose()
 console.log('Rift topology, inertia, touch and local picking passed.')
 

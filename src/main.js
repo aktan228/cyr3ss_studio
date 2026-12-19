@@ -12,7 +12,7 @@ const canvas = document.querySelector('#webgl')
 let experience
 const arrival = new ArrivalLoader(
   () => experience.intro.start(),
-  () => experience.intro.prepareHomeFrame(),
+  report => experience.intro.prepareHomeFrame(report),
 )
 try {
   arrival.manager.itemStart('procedural-scene')

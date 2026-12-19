@@ -136,6 +136,11 @@ export function applyCrustSurface(material, field, detail = { value: 1 }, inspec
           (finish.y * facets * rake * rake + finish.z * horizon * (.28 + .5 * facing));
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (.045 + .045 * rake) * (1. - facing);
         float brushing = inspectFalloff();
+        float edgeLight = horizon * facing * (1. - .6 * cavity);
+        reflectedLight.indirectDiffuse += vec3(.016,.035,.059) * edgeLight;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * brushing * finish.x * (.12 + .42 * rake);
+        reflectedLight.indirectSpecular += vec3(.09,.16,.24) * brushing *
+          (finish.y * facets * flecks + finish.z * horizon * (.5 + rake));
         reflectedLight.indirectDiffuse += vec3(.044,.091,.153) * brushing * (.26 + .74 * flecks) * (1. - cavity);
         reflectedLight.directSpecular *= .69 + .26 * dust + .31 * crystals + brushing * .36;
         reflectedLight.indirectSpecular += vec3(.105,.17,.23) * finish.y * facets * pow(rake, 5.);

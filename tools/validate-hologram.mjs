@@ -81,6 +81,20 @@ for (const [width,height] of [[1440,900],[823,886],[390,844],[320,568],[844,390]
     assert.ok(Math.hypot(explorePoints[0]-centerX, explorePoints[1]-centerY)>20, 'Explore connector must not reach the center either')
     assert.ok(nodes['.holo-explore'].attrs['aria-label'].includes(`0${i+1}`))
   }
+  core.inspectLight = { value: new THREE.Vector4(0, 0, 0, 0) }
+  e.time = { delta: 16 }
+  e.sizes.pixelRatio = 2
+  e.renderer = { instance: { getPixelRatio: () => 1.25 } }
+  e.navigation.reducedMotion = { matches: false }
+  nodes['.holo-explore'].matches = () => true
+  holo.update()
+  const light = core.inspectLight.value
+  assert.equal(light.z, Math.min(width, height) * 1.25 * .37)
+  assert(light.w > 0 && light.w < .58)
+  const initial = light.w
+  e.navigation.reducedMotion.matches = true
+  holo.update()
+  assert(light.w < initial)
   let prevented=false
   nodes['.holo-explore'].handlers.click({preventDefault(){prevented=true}})
   assert.equal(prevented,true,'Explore does not jump or navigate')

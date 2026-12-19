@@ -73,6 +73,9 @@ export function applyPlanetFissure(material, uniforms) {
           float bounce = uFissureOpen * arrival * (halo + .25 * seam);
           float penumbra = smoothstep(.06, .57, max(vJoints.x, .64 * vJoints.y));
           bounce += penumbra * (.37 + .23 * flicker) * arrival * uFissureHeat;
+          float precursor = smoothstep(-.39, -.09, pulse) * (1. - arrival);
+          float cooling = secondary * (1. - smoothstep(.58, 1.24, branchTime));
+          bounce += uFissureHeat * penumbra * (.24 * precursor + .31 * cooling * flicker);
           outgoingLight += vec3(.06,.21,.43) * bounce;
           outgoingLight += vec3(.09,.34,.65) * (front * seam + wake * branch * .84) * uFissureHeat;
           outgoingLight += vec3(.13, .59, 1.39) * (seam + halo) * (fracture + hover * .37) * flicker;

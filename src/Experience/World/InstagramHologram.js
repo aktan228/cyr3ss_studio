@@ -274,7 +274,7 @@ export default class InstagramHologram {
     if (progress <= (reduced ? .90 : .802)) {
       if (!this.group.visible) return
       this.group.visible = false
-      this.assembly = this.morph = this.reveal = this.stir = this.clock = 0
+      this.assembly = this.morph = this.reveal = this.stir = this.clock = this.settledTime = 0
       this.targetLogoYaw = this.logoYaw = this.physicsCooldown = 0
       this.model.rotation.y = 0
       this.group.scale.setScalar(.72)
@@ -306,7 +306,9 @@ export default class InstagramHologram {
     uniforms.uMotion.value = reduced ? 0 : 1
     uniforms.uFineMotion.value = this.experience.postProcessing?.level === 2 ? 0 : 1
     uniforms.uTime.value = this.clock
-    uniforms.uFlow.value = reduced ? 0 : instagramFlowPulse(this.clock)
+    this.settledTime = progress === 1 ? (this.settledTime ?? 0) + dt : 0
+    const calm = smoothstep(this.settledTime, .6, 4.2)
+    uniforms.uFlow.value = reduced ? 0 : instagramFlowPulse(this.clock) * (1 - .47 * calm)
     uniforms.uProjection.value = .5 * sizes.height * this.group.scale.x *
       (renderer.instance.getPixelRatio?.() ?? sizes.pixelRatio ?? 1)
     this.particles.visible = this.reveal > .001

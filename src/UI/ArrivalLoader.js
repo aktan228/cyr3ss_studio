@@ -50,9 +50,13 @@ export default class ArrivalLoader {
     if (this.failed || this.preparing || this.finished) return
     this.preparing = true
     clearTimeout(this.timeout)
-    this.target = 94
+    this.target = 90
+    this.status.textContent = 'PREPARING SCENE'
     try {
-      await this.prepareScene?.()
+      await this.prepareScene?.(fraction => {
+        this.target = Math.max(this.target, 90 + 10 * fraction)
+        this.update()
+      })
       if (this.failed) return
       this.target = 100
       this.finished = true

@@ -179,7 +179,8 @@ const sites = Array.from({ length: 21 }, (_, i) => {
 })
 const interval = 2.8
 
-export function plateTarget(center, id, time, hit) {
+export function plateTarget(center, id, time, hit,
+  amplitude = .86 + .14 * Math.sin(id * 17.7), lag = .22 * (1 + Math.sin(id * 47))) {
   const latest = Math.floor(time / interval)
   let idle = 0
   for (let i = latest - 3; i <= latest; i++) {
@@ -187,18 +188,21 @@ export function plateTarget(center, id, time, hit) {
     const alignment = Math.abs(center.dot(site))
     if (alignment <= .907) continue
     const weight = smoothstep(alignment, .907, .992)
-    const delay = .8 * (1 - weight) + .22 * (1 + Math.sin(id * 47))
+    const delay = .8 * (1 - weight) + lag
     const age = time - i * interval - delay
     const pulse = smoothstep(age, 0, 3.9) * (1 - smoothstep(age, 4.3, 8.6))
     idle = Math.max(idle, weight * pulse)
   }
   const hover = hit ? 1 - smoothstep(center.distanceToSquared(hit), .012, .235) : 0
-  return Math.max(idle * .96, hover) * (.86 + .14 * Math.sin(id * 17.7))
+  return Math.max(idle * .96, hover) * amplitude
 }
 
 export function createLift(centers, canvas) {
   const data = new Float32Array(centers.length * 4)
   const inertia = new Float32Array(centers.length)
+  const rates = centers.map((_, i) => .65 * Math.sin(i * 7))
+  const amplitudes = centers.map((_, i) => .86 + .14 * Math.sin(i * 17.7))
+  const delays = centers.map((_, i) => .22 * (1 + Math.sin(i * 47)))
   centers.forEach((center, i) => {
     center.toArray(data, i * 4)
     inertia[i] = data[i * 4 + 3] = plateTarget(center, i, 0, null)
@@ -209,6 +213,8 @@ export function createLift(centers, canvas) {
   const sphere = new THREE.Sphere(new THREE.Vector3(), 1), local = new THREE.Vector3()
   const inverse = new THREE.Matrix4()
   const touchPoint = new THREE.Vector4(0, 0, 1, 0)
+  const lastHit = new THREE.Vector3()
+  let tracking = false, energy = 0
   let active = false, time = 0, tapUntil = 0, touch = null
   const events = new AbortController()
   const options = { passive: true, signal: events.signal }
@@ -247,21 +253,25 @@ export function createLift(centers, canvas) {
         raycaster.ray.applyMatrix4(inverse.copy(shell.matrixWorld).invert())
         hit = raycaster.ray.intersectSphere(sphere, local)
       }
-      const response = 1 - Math.exp(-dt * (hit ? 11 : 5))
+      const speed = hit && tracking ? lastHit.distanceTo(hit) / Math.max(.001, dt) : 0
+      tracking = !!hit
+      if (hit) lastHit.copy(hit)
+      const impulse = smoothstep(speed, .22, 2.45)
+      energy = lerp(energy, impulse, 1 - Math.exp(-dt * (impulse > energy ? 16 : 3.8)))
+      const response = 1 - Math.exp(-dt * (hit ? 13 - 4 * energy : 5))
       if (hit) {
         const follow = touchPoint.w < 0.01 ? 1 : response
         touchPoint.x = lerp(touchPoint.x, hit.x, follow)
         touchPoint.y = lerp(touchPoint.y, hit.y, follow)
         touchPoint.z = lerp(touchPoint.z, hit.z, follow)
       }
-      touchPoint.w = lerp(touchPoint.w, hit ? 1 : 0, response)
+      touchPoint.w = lerp(touchPoint.w, hit ? (time < tapUntil ? 1 : .75 + .25 * energy) : 0, response)
       time += dt
       for (let i = 0; i < centers.length; i++) {
         const center = centers[i]
-        const target = plateTarget(center, i, time, hit)
+        const target = plateTarget(center, i, time, hit, amplitudes[i], delays[i])
         const slot = i * 4 + 3
-        const rate = (target > data[slot] ? 5.7 : 3.6) + .65 * Math.sin(i * 7)
-        const ease = 1 - Math.exp(-dt * rate)
+        const ease = 1 - Math.exp(-dt * ((target > data[slot] ? 5.7 : 3.6) + rates[i]))
         inertia[i] = lerp(inertia[i], target, ease)
         data[slot] = lerp(data[slot], inertia[i], ease)
       }

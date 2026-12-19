@@ -47,7 +47,9 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
         vec3 a = transpose(uExitFrame) * position / uRadius;
         float pocket = .5 + .5 * sin(dot(a,vec3(13.,-21.,8.)));
         float start = .149 + distance(a, vec3(-.54, .41, .73)) * .064
-          + pocket * .093 + grainSeed.x * .05 + grainSeed.w * .049;
+          + pocket * .093 + grainSeed.x * .05 + grainSeed.w * (.041 + .031 * pocket);
+        float mass = grainSeed.y * (1. - grainSeed.w);
+        start += .034 * mass * mass;
         float age = clamp((uProgress - start) / (.27 + .15 * grainSeed.y + .033 * grainSeed.w), 0., 1.);
         if (age <= 0. || age >= 1.) {
           gl_Position = vec4(2.,2.,2.,1.);
@@ -55,12 +57,12 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
           vDust = vec3(0.);
           return;
         }
-        float mass = grainSeed.y * (1. - grainSeed.w);
         float travel = mix(age * age * (2.15 - age * 1.15), age * (2. - age), .68 * grainSeed.w);
-        travel *= 1. - .33 * mass;
+        travel *= 1. - .39 * mass;
+        travel *= mix(1., smoothstep(0., .27, age), mass);
         vec3 dir = vec3(a.xy + (grainSeed.xy - .5) * (.38 + .54 * pocket), a.z * .29 - .23);
         dir.xy += vec2(-a.y, a.x) * (pocket - .5) * .59;
-        float angle = age * (grainSeed.z - .5) * .83;
+        float angle = age * (grainSeed.z - .5) * (.97 - .52 * mass);
         dir.xy = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * dir.xy;
         vec3 p = a + dir * ((.46 + grainSeed.z * 2.96) * travel + .23 * age);
         p.z += (grainSeed.y - .5) * travel * 1.26;
@@ -68,7 +70,7 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
         p.xy += vec2(-dir.y, dir.x) * (grainSeed.w * (.27 * age * age + .26 * eddy)
           + (1. - mass) * .065 * eddy);
         vec4 view = modelViewMatrix * vec4((uExitFrame * p) * uRadius, 1.);
-        float visibility = smoothstep(0., .10, age) * (1. - smoothstep(.38, 1., age));
+        float visibility = smoothstep(0., .10, age) * (1. - smoothstep(.38 + .12 * grainSeed.w, 1., age));
         float size = mix(.0026 + mass * mass * .011, .034 + (.14 + .13 * grainSeed.z) * age, grainSeed.w);
         float scale = uResolution * projectionMatrix[1][1] * uRadius / max(-view.z, 1.);
         gl_PointSize = clamp(scale * size, 1., 64.);

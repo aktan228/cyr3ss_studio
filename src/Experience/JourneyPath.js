@@ -154,14 +154,17 @@ export function journeyPose(route, progress, position, focus, up) {
     const envelope = raw * raw * (1 - raw) ** 2
     const u = lerp(raw, smoothstep(raw, 0, 1), index === 2 ? .73 : .79)
       + envelope * (index === 2 ? -.38 : .46)
-    curve.getPoint(u, position)
+    // Blend arc-length pacing with the authored acceleration. Keep gaze
+    // on its own clock, with only a small correction on the tighter bend.
+    const correction = curve.getUtoTmapping(u) - u
+    curve.getPoint(u + correction * (index === 2 ? .58 : .46), position)
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
     const lead = (index === 2 ? .024 : .063) * (1 - route.portrait * .42)
     // Hold the departing silhouette through the first lateral acceleration.
     // The shorter second shot acquires its target earlier on the same curve.
     const drag = (index === 2 ? .021 : .012) * (1 - .6 * route.portrait)
-    const gaze = raw - drag * Math.sin(Math.PI * raw * 2) * (1 - raw)
+    const gaze = raw + .14 * correction - drag * Math.sin(Math.PI * raw * 2) * (1 - raw)
     const blend = smootherstep(gaze, index === 2 ? .03 : .015, .49 - lead)
     outgoing.subVectors(route.targets[index - 2], position).normalize()
     incoming.subVectors(route.targets[index - 1], position).normalize()

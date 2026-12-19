@@ -14,7 +14,7 @@ function remap(value, from, to) {
   return mapLinear(value, from[i], from[i + 1], to[i], to[i + 1])
 }
 
-export function advanceJourney(progress, target, dt, reduced = false, motion, times = TIMES, speedScale = 1) {
+export function advanceJourney(progress, target, dt, reduced = false, motion, times = TIMES, speedScale = 1, drive = 1) {
   if (reduced || progress === target) {
     if (motion) motion.velocity = 0
     return target
@@ -32,7 +32,7 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
     // The two ninety-degree movements at the end need more screen time than
     // the translational legs. Ease into a soft cap before the first tilt.
     const tilt = smoothstep(current, times[3] - .55, times[3] + .34)
-    const limit = motion ? cruise + (1.25 + .16 * boost - cruise) * tilt : cruise
+    const limit = drive * (motion ? cruise + (1.25 + .16 * boost - cruise) * tilt : cruise)
     const speed = clamp(remaining * (motion ? 5.8 + .6 * boost : 10), -limit, limit)
     const reversing = speed * velocity < 0
     const braking = smoothstep(Math.abs(velocity), Math.abs(speed), Math.abs(speed) + .7)

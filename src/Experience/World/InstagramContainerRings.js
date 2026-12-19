@@ -11,7 +11,7 @@ void main() {
 }`
 
 const arcFragment = /* glsl */`
-uniform float uBuild, uStir, uTime, uMotion;
+uniform float uBuild, uStir, uTime, uMotion, uPace;
 varying vec2 vArc;
 void main() {
   float d = abs(vArc.x - 1.9);
@@ -21,8 +21,9 @@ void main() {
   float glow = 1. - smoothstep(.0, .09, d);
   float start = smoothstep(.0, .15, vArc.y);
   float end = 1. - smoothstep(uBuild - .17, uBuild, vArc.y);
-  float glint = .5 + .5 * sin(vArc.y * 6.28 - uTime * uMotion * .39);
-  float wake = .5 + .5 * sin(12.56 * vArc.y - uTime * uMotion * 1.4);
+  float clock = uTime * uMotion * uPace;
+  float glint = .5 + .5 * sin(vArc.y * 6.28 - clock * .39);
+  float wake = .5 + .5 * sin(12.56 * vArc.y - clock * 1.4);
   float strength = uBuild * start * end * (.13 + .245 * glint + uStir * (.09 + .23 * wake));
   float head = 1. - smoothstep(.012, .16, abs(vArc.y - uBuild + .075));
   float ignition = head * sin(uBuild * 3.14159265) * start * end;
@@ -44,7 +45,7 @@ export default class InstagramContainerRings {
       group.position.y = direction * FIELD_HALF_HEIGHT
       this.group.add(group)
       const material = new THREE.ShaderMaterial({
-        uniforms: { ...shared, uStir: shared.uStir ?? { value: 0 }, uBuild: { value: 0 } },
+        uniforms: { ...shared, uPace: { value: direction < 0 ? .79 : -1.12 }, uStir: shared.uStir ?? { value: 0 }, uBuild: { value: 0 } },
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide, forceSinglePass: true,
         vertexShader: arcVertex, fragmentShader: arcFragment,
@@ -66,7 +67,7 @@ export default class InstagramContainerRings {
         : THREE.MathUtils.smootherstep(progress, .29, 1)
       uniforms.uBuild.value = build
       group.visible = build > .001
-      group.rotation.y = direction * (.53 + .7 * build + .072 * uniforms.uTime.value * uniforms.uMotion.value)
+      group.rotation.y = direction * (.53 + .7 * build + .11 * uniforms.uStir.value + .072 * uniforms.uTime.value * uniforms.uMotion.value)
       group.scale.setScalar(.64 + .36 * build)
     }
   }

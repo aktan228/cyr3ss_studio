@@ -47,6 +47,7 @@ export default class Camera {
     this.canvas.addEventListener('pointerdown', e => {
       const { ready, navigation } = this.experience
       if (!ready || navigation?.progress === 1 || e.pointerType === 'touch' || e.isPrimary === false || e.button !== 0) return
+      this.setGrab(e.clientX, e.clientY)
       this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp }
       this.angularVelocity.x = this.angularVelocity.y = 0
     }, options)
@@ -83,7 +84,15 @@ export default class Camera {
     }, options)
   }
 
+  setGrab(x, y) {
+    const { width, height } = this.sizes
+    const radius = Math.hypot(x - width / 2, y - height / 2) / Math.min(width, height)
+    this.leverage = .91 + .22 * THREE.MathUtils.smoothstep(radius, .06, .38)
+  }
+
   dragBy(dx, dy, milliseconds, touch = false) {
+    dx *= this.leverage ?? 1
+    dy *= this.leverage ?? 1
     const gain = touch ? clamp(2.42 / this.sizes.width, .0039, .0066)
       : clamp(3.05 / this.sizes.height, .0027, .0048)
     const dt = clamp(milliseconds / 1000 || 1 / 60, .004, .065)
@@ -179,8 +188,9 @@ export default class Camera {
     const dt = clamp(time.delta / 1000, 0, .064)
     if (!contactPanel?.isOpen && !explorePanel?.isOpen) {
       this.viewTime += dt
-      const rest = !navigation.transitioning && !this.isDragging
-      const amount = rest ? (navigation.index === 4 ? .32 : 1) : 0
+      const rest = !navigation.transitioning && !this.isDragging && !this.recenter && navigation.resumeTarget == null
+      const coast = Math.hypot(this.angularVelocity.x, this.angularVelocity.y)
+      const amount = rest ? (navigation.index === 4 ? .32 : 1) * Math.exp(-4 * coast) : 0
       const follow = 1 - Math.exp(-dt * (rest ? 4.4 : 9.5))
       const x = this.cursor.x * .029 + .0052 * Math.sin(this.viewTime * .43) + .0018 * Math.sin(this.viewTime * .19)
       const y = this.cursor.y * .019 + .0038 * Math.sin(this.viewTime * .61)

@@ -177,7 +177,9 @@ warmup.postProcessing = { update() {
   assert(world.milkyWay.group.visible && world.stars.points.visible)
   frames.push([world.planetCore.fractureProgress, world.planetCore.group.visible, warmup.intro.scenery.root.visible])
 } }
-await warmup.intro.prepareHomeFrame()
+const milestones = []
+await warmup.intro.prepareHomeFrame(fraction => milestones.push([fraction, frames.length]))
+assert.deepEqual(milestones, [[.25, 1], [.5, 2], [.8, 3]])
 assert.deepEqual(frames, [[.445, true, false], [1, true, false], [0, true, false], [0, false, true]],
   'warm impact, separated glyphs, HOME, and the real opening frame exactly once')
 assert(!world.passingStars.group.visible && !warmup.intro.active && !warmup.ready)

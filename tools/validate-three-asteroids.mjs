@@ -62,6 +62,17 @@ for (const aspect of [1440 / 900, 390 / 844]) {
     assert.equal(input.transitioning, false)
     return frames
   }
+  // A very long fractional tail must not look like a second gesture
+  // when it takes more than 220 ms to accumulate six pixels.
+  wheel(12, 300)
+  assert(input.drive.gain < .5)
+  arrive(.5)
+  for (let i = 0; i < 60; i++) wheel(.25)
+  assert.equal(input.targetProgress, .5)
+  for (let i = 0; i < 12; i++) wheel(-.5, i ? 16 : 300)
+  assert.equal(input.targetProgress, 0)
+  arrive(0)
+  assert.equal(input.drive.advance(0), 1)
   // 1. Gentle single wheel notch uses minimum scroll speed (1.65) and lands on .5.
   wheel(3, 300, 1)
   assert.equal(input.targetProgress, .5, 'Single wheel notch targets Asteroid 1 (.5)')
@@ -110,9 +121,12 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   arrive(.5)
 
   // 5. Touch vertical swipe moves stop-to-stop, opposite swipe reverses immediately, horizontal drag orbits.
-  input.onTouchStart({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 300 })
-  input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 260 })
+  input.onTouchStart({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 300, timeStamp: 1000 })
+  input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 260, timeStamp: 1100 })
   assert.equal(input.targetProgress, .7, 'Upward swipe targets next stop (.7)')
+  const initialGain = input.drive.gain
+  input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 255, timeStamp: 1150 })
+  assert(input.drive.gain < initialGain, 'Small motions can slow a swipe after the activation threshold')
   for (let i = 0; i < 8; i++) input.update()
   input.onTouchMove({ pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 305 })
   assert.equal(input.targetProgress, .5, 'Opposite swipe reverses immediately without releasing touch')

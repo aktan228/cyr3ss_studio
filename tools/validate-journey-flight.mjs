@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createJourneyPath, journeyPose, arrivalDistance, VISIT_STOPS } from '../src/Experience/JourneyPath.js'
+import { GestureDrive } from '../src/Experience/SceneNavigation.js'
 import JourneyFlight, { advanceJourney } from '../src/Experience/JourneyFlight.js'
 
 for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]) {
@@ -68,6 +69,28 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
   }
   console.log({aspect,rolled,clearance,maxFov})
 }
+const distances = []
+for (const fps of [30, 60, 120, 144]) {
+  const dt = 1 / fps
+  const drive = new GestureDrive(), motion = new JourneyFlight()
+  let p = 0
+  for (let i = 0; i < fps; i++) {
+    if (i < fps / 2) drive.feed(360 * dt, dt, 900)
+    const factor = drive.advance(dt)
+    assert(factor >= .26 && factor <= 1)
+    p = advanceJourney(p, .5, dt, false, motion, undefined, 1.65, factor)
+  }
+  distances.push(p)
+  assert.equal(drive.advance(0), 1)
+  drive.feed(1600 / 60, 1 / 60, 900)
+  assert.equal(drive.advance(0), 1)
+  const before = motion.velocity
+  p = advanceJourney(p, 0, .001, false, motion)
+  assert(motion.velocity > 0 && motion.velocity < before, 'Reversing first brakes the existing motion')
+  for (let i = 0; i < fps * 4; i++) p = advanceJourney(p, 0, dt, false, motion)
+  assert.equal(p, 0)
+}
+assert(Math.max(...distances) - Math.min(...distances) < .004, String(distances))
 for(const stops of [VISIT_STOPS,[...VISIT_STOPS].reverse()]) {
   let p=stops[0]
   for(const target of stops.slice(1)) {

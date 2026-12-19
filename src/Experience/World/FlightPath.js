@@ -63,7 +63,8 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
 
   out.rush = smootherstep(t, .15, 2.6) * (1 - smootherstep(t, 3.6, 6.55))
   const settle = smootherstep(t, 5.35, 6.35) * (1 - smootherstep(t, 6.35, FLIGHT_DURATION))
-  out.lensOffset = out.rush * LENS_TRAVEL + .42 * settle
+  // Let the lens settle a little ahead of the final positional stop.
+  out.lensOffset = out.rush * LENS_TRAVEL + lerp(.27, .38, width) * settle * (1 - smootherstep(t, 6.5, 7.55))
   out.fade = 1 - smootherstep(t, 4.85, 6.6)
   out.arrival = smootherstep(t, 5.4, FLIGHT_DURATION)
   return out
