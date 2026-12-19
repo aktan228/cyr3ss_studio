@@ -29,10 +29,12 @@ export function createJourneyPath(camera) {
   const targets = [forward.clone().multiplyScalar(30)]
   targets.push(targets[0].clone().addScaledVector(headings[1], 20).addScaledVector(up, 0.45))
   targets.push(targets[1].clone().addScaledVector(headings[2], 24).addScaledVector(up, -0.35))
-  // Place SOCIALS below the preceding corridor: we arrive from the sky,
-  // rather than first climbing above the object in front of the viewer.
-  targets.push(targets[2].clone().addScaledVector(headings[3], 26)
-    .addScaledVector(up, -(arrivalDistance(camera)*1.5+2)))
+  // Place SOCIALS closer and deeper below Asteroid 3 so the overhead dive
+  // reaches near-90° with zero pullback and stays hidden from Asteroid 2.
+  const instagramDistance = arrivalDistance(camera, 3)
+  targets.push(targets[2].clone()
+    .addScaledVector(headings[3], instagramDistance * 0.95 + 5.0)
+    .addScaledVector(up, -(instagramDistance * 2.35 + 6.0)))
   const approachDirections = headings.map(heading => heading.clone().negate())
   const turnSides = headings.map(heading => new THREE.Vector3().crossVectors(heading, up).normalize())
   const extent = Math.max(24, camera.distance * Math.tan(THREE.MathUtils.degToRad(camera.instance.fov / 2)) * Math.max(1, camera.instance.aspect) * 2)
@@ -66,41 +68,69 @@ export function refreshAsteroidArcs(route) {
   // Express both asteroid legs in seconds at the same nominal world speed.
   const second = 3.4 + route.arcs[0].curve.getLength() / 6.5
   const third = second + route.arcs[1].curve.getLength() / 6.5
-  route.travelTimes = [0, 3.4, second, third, third + 1.05, third + 1.95, third + 3]
+  route.travelTimes = [0, 3.4, second, third, third + 1.44, third + 2.70, third + 3]
 }
 
 const gazeTurn = new THREE.Quaternion()
 const tangent = new THREE.Vector3()
 
-// Align directly above the target, dive on its vertical axis, then arc to front.
+// Single C-infinity quartic Bezier from Asteroid 3 over the top of Instagram to front:
+// continues smoothly from Asteroid 2->3's arrival tangent, sweeps through a near-90°
+// (~80-83°) overhead view without sharp corners, and settles monotonically into hero framing.
 function statueArrivalPose(route, raw, position, focus, up) {
-  const target=route.targets[3], start=route.positions[4], end=route.positions[5]
-  const front=end.clone().sub(target).normalize(), vertical=route.up
-  const distance=end.distanceTo(target)
-  const availableHeight=start.clone().sub(target).dot(vertical)
-  const height=Math.min(1.3+distance*.65, Math.max(2.4,availableHeight))
-  const high=target.clone().addScaledVector(vertical,availableHeight)
-  const crown=target.clone().addScaledVector(vertical,height)
-  // At exactly 90 degrees, world-up is parallel to sight. A horizontal up
-  // vector keeps lookAt stable; it rotates continuously during the front arc.
-  const topUp=front.clone().negate()
-  if(raw<=.48) {
-    position.copy(start).lerp(high,THREE.MathUtils.smootherstep(raw,.18,.48))
-    focus.copy(route.focuses[4]).lerp(target,smooth(raw,0,.30))
-    up.copy(route.ups[4]).lerp(topUp,THREE.MathUtils.smootherstep(raw,0,.48)).normalize()
-  } else if(raw<=.90) {
-    // No lateral offset and no oblique view during the dive.
-    position.copy(high).lerp(crown,THREE.MathUtils.smootherstep(raw,.48,.90))
-    focus.copy(target)
-    up.copy(topUp)
-  } else {
-    const descend=THREE.MathUtils.smootherstep(raw,.90,1)
-    const angle=Math.PI*.5*(1-descend)
-    const horizontal=Math.cos(angle)*distance, altitude=Math.sin(angle)*height
-    position.copy(target).addScaledVector(front,horizontal).addScaledVector(vertical,altitude)
-    focus.copy(target)
-    up.copy(vertical).multiplyScalar(horizontal).addScaledVector(front,-altitude).normalize()
-  }
+  const target = route.targets[3], start = route.positions[4], end = route.positions[5]
+  const front = end.clone().sub(target).normalize(), vertical = route.up
+  const distance = end.distanceTo(target)
+  const startOffset = start.clone().sub(target)
+  const startFront = startOffset.dot(front)
+  const startHeight = Math.max(0.01, startOffset.dot(vertical))
+  const startLateral = startOffset.clone()
+    .addScaledVector(front, -startFront)
+    .addScaledVector(vertical, -startHeight)
+
+  const inTan = route.arcs?.[1]
+    ? route.arcs[1].curve.getTangentAt(1).normalize()
+    : target.clone().sub(start).normalize()
+  const depDir = inTan.clone().addScaledVector(vertical, -0.18).normalize()
+  const c0 = start
+  const c1 = start.clone().addScaledVector(depDir, startOffset.length() * 0.34)
+  const c2 = target.clone()
+    .addScaledVector(front, -distance * 1.75)
+    .addScaledVector(startLateral, -0.45)
+    .addScaledVector(vertical, startHeight * 0.88)
+  const c3 = target.clone()
+    .addScaledVector(front, distance * 1.38)
+    .addScaledVector(vertical, startHeight * 0.30)
+  const c4 = end
+
+  const u = THREE.MathUtils.lerp(raw, smooth(raw, 0, 1), 0.35)
+  const v = 1 - u
+  const b0 = v * v * v * v
+  const b1 = 4 * v * v * v * u
+  const b2 = 6 * v * v * u * u
+  const b3 = 4 * v * u * u * u
+  const b4 = u * u * u * u
+  position.set(
+    b0 * c0.x + b1 * c1.x + b2 * c2.x + b3 * c3.x + b4 * c4.x,
+    b0 * c0.y + b1 * c1.y + b2 * c2.y + b3 * c3.y + b4 * c4.y,
+    b0 * c0.z + b1 * c1.z + b2 * c2.z + b3 * c3.z + b4 * c4.z,
+  )
+
+  const offset = position.clone().sub(target)
+  const y = offset.dot(vertical)
+  const fCoord = offset.dot(front)
+  const fromDir = route.focuses[4].clone().sub(start).normalize()
+  const toDir = target.clone().sub(position).normalize()
+  const gazeT = smooth(raw, 0, 0.50)
+  gazeTurn.setFromUnitVectors(fromDir, toDir)
+  const lookDir = fromDir.applyQuaternion(new THREE.Quaternion().slerp(gazeTurn, gazeT))
+  focus.copy(position).addScaledVector(
+    lookDir,
+    THREE.MathUtils.lerp(start.distanceTo(route.focuses[4]), offset.length(), gazeT),
+  )
+  const projPhi = Math.atan2(y, fCoord)
+  const orbitUp = vertical.clone().multiplyScalar(Math.cos(projPhi)).addScaledVector(front, -Math.sin(projPhi)).normalize()
+  up.copy(route.ups[4]).lerp(orbitUp, gazeT).normalize()
   return position
 }
 

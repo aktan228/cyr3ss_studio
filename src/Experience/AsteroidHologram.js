@@ -132,7 +132,7 @@ export default class AsteroidHologram {
 
   update() {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
-    if (!e.ready || !nav.route || document.hidden) { this.root.hidden = true; return }
+    if (!e.ready || !nav.route || nav.portal?.active || document.hidden) { this.root.hidden = true; return }
     let index = 0
     for (let i = 1; i < 3; i++) if (Math.abs(nav.progress - VISIT_STOPS[i + 1]) < Math.abs(nav.progress - VISIT_STOPS[index + 1])) index = i
     const opacity = THREE.MathUtils.smoothstep(1 - Math.abs(nav.progress - VISIT_STOPS[index + 1]) / 0.045, 0, 1)

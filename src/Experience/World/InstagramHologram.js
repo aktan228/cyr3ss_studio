@@ -105,7 +105,7 @@ export default class InstagramHologram {
     window.addEventListener('blur',this.onBlur)
   }
 
-  isInteractive() { const n=this.experience.navigation; return this.group.visible && this.assembly>=.999 && n?.progress>.999 && !n.transitioning && !this.experience.contactPanel?.isOpen }
+  isInteractive() { const n=this.experience.navigation; return this.group.visible && this.assembly>=.999 && n?.progress>.999 && !n.transitioning && !n.portal?.active && !this.experience.contactPanel?.isOpen }
 
   setTarget(target,approach,up) {
     this.group.position.copy(target)
@@ -220,7 +220,10 @@ export default class InstagramHologram {
     const e=this.experience,nav=e.navigation
     if(document.hidden){this.onBlur();return}
     if(e.ready && nav?.route && nav.progress>=.65 && !this.initialized) this.schedulePrewarm()
-    const active=e.ready && nav?.route && (nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
+    const inPortal=Boolean(nav?.portal?.active && nav.portal.showInstagram)
+    if(nav?.portal?.active && !nav.portal.showInstagram) { this.group.visible=false; this.onBlur(); return }
+    const hiddenBeforeThird=!inPortal && nav.progress<=0.79
+    const active=!hiddenBeforeThird && e.ready && nav?.route && (inPortal || nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
     if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
@@ -231,13 +234,18 @@ export default class InstagramHologram {
     this.uniforms.uPreviousStir.value=this.uniforms.uStir.value
     this.uniforms.uFrameDt.value=dt
     if(!reduced)this.clock+=dt
-    const targetReveal=THREE.MathUtils.smoothstep(nav.progress,.805,.90)
-    const targetAssembly=THREE.MathUtils.smoothstep(nav.progress,.815,.93)
-    const buildDt=Math.min(e.time.delta/1000,.064)
-    this.reveal=reduced?(nav.progress>.805?1:0)
-      :THREE.MathUtils.clamp(targetReveal,this.reveal-buildDt/.38,this.reveal+buildDt/.38)
-    this.assembly=reduced?(nav.progress>.805?1:0)
-      :THREE.MathUtils.clamp(targetAssembly,this.assembly-buildDt/.45,this.assembly+buildDt/.45)
+    if(inPortal) {
+      this.reveal=1
+      this.assembly=1
+    } else {
+      const targetReveal=THREE.MathUtils.smoothstep(nav.progress,.805,.905)
+      const targetAssembly=THREE.MathUtils.smoothstep(nav.progress,.815,.925)
+      const buildDt=Math.min(e.time.delta/1000,.064)
+      this.reveal=reduced?(nav.progress>.805?1:0)
+        :THREE.MathUtils.clamp(targetReveal,this.reveal-buildDt/.44,this.reveal+buildDt/.44)
+      this.assembly=reduced?(nav.progress>.805?1:0)
+        :THREE.MathUtils.clamp(targetAssembly,this.assembly-buildDt/.48,this.assembly+buildDt/.48)
+    }
     this.morph=1
     this.installation.update(this.assembly,this.clock)
     this.uniforms.uReveal.value=this.reveal
@@ -245,18 +253,20 @@ export default class InstagramHologram {
     this.particles.visible=this.reveal>.001
     this.uniforms.uMotion.value=reduced?0:1
     this.uniforms.uTime.value=this.clock
-    if(this.drag) {
-      if((performance.now()-this.drag.t)>45) this.drag.vel*=Math.exp(-dt*14)
-    } else if(!reduced && Math.abs(this.yawVelocity)>.0005) {
-      this.targetLogoYaw+=this.yawVelocity*dt
-      this.yawVelocity*=Math.exp(-dt*2.8)
-      if(Math.abs(this.yawVelocity)<=.0005) this.yawVelocity=0
-    }
-    if(reduced) {
-      this.logoYaw=this.targetLogoYaw
-      this.yawVelocity=0
-    } else {
-      this.logoYaw=THREE.MathUtils.lerp(this.logoYaw,this.targetLogoYaw,1-Math.exp(-dt*(this.drag?6:4.2)))
+    if(!inPortal) {
+      if(this.drag) {
+        if((performance.now()-this.drag.t)>45) this.drag.vel*=Math.exp(-dt*14)
+      } else if(!reduced && Math.abs(this.yawVelocity)>.0005) {
+        this.targetLogoYaw+=this.yawVelocity*dt
+        this.yawVelocity*=Math.exp(-dt*2.8)
+        if(Math.abs(this.yawVelocity)<=.0005) this.yawVelocity=0
+      }
+      if(reduced) {
+        this.logoYaw=this.targetLogoYaw
+        this.yawVelocity=0
+      } else {
+        this.logoYaw=THREE.MathUtils.lerp(this.logoYaw,this.targetLogoYaw,1-Math.exp(-dt*(this.drag?6:4.2)))
+      }
     }
     const yawSpeed=Math.abs(this.logoYaw-this.previousLogoYaw)/Math.max(dt,.001)
     this.previousLogoYaw=this.logoYaw

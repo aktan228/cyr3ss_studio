@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Config } from './Config.js'
 import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
 import { InspectionRejoin, enforceAsteroidClearance } from './JourneyInput.js'
@@ -46,6 +47,26 @@ export default class SceneNavigation {
     this.midFocus = new THREE.Vector3()
     this.midUp = new THREE.Vector3()
     this.inspecting = false
+    this.portalUnlocked = false
+    this.planetAssembled = true
+    this.portal = {
+      active: false,
+      t: 0,
+      target: 0,
+      velocity: 0,
+      speedScale: MIN_SCROLL_SPEED_SCALE,
+      reassemble: false,
+      showInstagram: false,
+      startYaw: 0,
+      targetYaw: 0,
+      homeQuat: new THREE.Quaternion(),
+      homeUp: new THREE.Vector3(),
+      homeDistance: Config.camera.position.z,
+    }
+    this.portalDir = new THREE.Vector3()
+    this.portalFar = new THREE.Vector3()
+    this.portalNear = new THREE.Vector3()
+    this.portalLook = new THREE.Vector3()
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     this.rail = document.querySelector('.world-route')
     this.steps = [...this.rail.querySelectorAll('.world-step')]
@@ -55,7 +76,14 @@ export default class SceneNavigation {
       const button = event.target.closest('.world-step')
       if (button && !button.disabled) this.select(Number(button.dataset.progress))
     }
-    this.onHint = () => this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? VISIT_STOPS.at(-2))
+    this.onHint = () => {
+      if (this.portal.active) return
+      if (this.progress >= 0.999) {
+        this.startPortal(1, MIN_SCROLL_SPEED_SCALE)
+        return
+      }
+      this.select(VISIT_STOPS.find(stop => stop > this.targetProgress + 0.001) ?? VISIT_STOPS.at(-2))
+    }
     this.onWheel = event => {
       if (!experience.ready || event.ctrlKey || event.target.closest('.scene-credits[open]')) return
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
@@ -73,6 +101,10 @@ export default class SceneNavigation {
       this.lastWheelDelta = absDelta
       const measuredSpeed = this.measureWheelSpeed(absDelta, gap, notch, rawWheelDelta, event.deltaMode)
       const freshIntent = notch || gap > WHEEL_TAIL_GAP_MS || (absDelta > prevDelta * 1.4 && absDelta >= 12)
+      if (this.portal.active) {
+        this.stepScroll(direction, measuredSpeed, freshIntent)
+        return
+      }
       const activeDir = this.transitioning ? Math.sign(this.targetProgress - this.progress) : 0
       if (activeDir === direction) {
         this.stepScroll(direction, measuredSpeed, freshIntent)
@@ -88,6 +120,18 @@ export default class SceneNavigation {
         if (event.repeat) return
         this.inputStopHeld = false
         const previous = ['ArrowUp', 'PageUp'].includes(event.key)
+        if (this.portal.active) {
+          this.stepScroll(previous ? -1 : 1, MIN_SCROLL_SPEED_SCALE, false)
+          return
+        }
+        if (!previous && this.progress >= 0.999) {
+          this.startPortal(1, MIN_SCROLL_SPEED_SCALE)
+          return
+        }
+        if (previous && this.progress <= 0.001) {
+          if (this.portalUnlocked) this.startPortal(0, MIN_SCROLL_SPEED_SCALE)
+          return
+        }
         this.select(previous ? VISIT_STOPS.findLast(stop => stop < this.progress) ?? 0
           : VISIT_STOPS.find(stop => stop > this.progress) ?? 1)
       }
@@ -186,6 +230,18 @@ export default class SceneNavigation {
     const dir = Math.sign(direction)
     if (!dir || !this.experience.ready) return false
     const speed = THREE.MathUtils.clamp(speedScale, MIN_SCROLL_SPEED_SCALE, MAX_SCROLL_SPEED_SCALE)
+    if (this.portal.active) {
+      const portalDir = this.portal.target === 1 ? 1 : -1
+      if (dir === portalDir) {
+        this.portal.speedScale = Math.max(this.portal.speedScale, speed)
+        return false
+      }
+      this.portal.target = dir > 0 ? 1 : 0
+      this.portal.speedScale = speed
+      this.inputDirection = dir
+      this.wheelLockedDirection = dir
+      return true
+    }
     const activeDir = this.transitioning ? Math.sign(this.targetProgress - this.progress) : 0
     if (activeDir === dir) {
       this.flightSpeedScale = Math.max(this.flightSpeedScale, speed)
@@ -205,6 +261,19 @@ export default class SceneNavigation {
         }
       }
       return false
+    }
+    if (!this.transitioning) {
+      if (this.progress >= 0.999 && dir > 0) {
+        this.inputDirection = dir
+        this.wheelLockedDirection = dir
+        return this.startPortal(1, speed)
+      }
+      if (this.progress <= 0.001 && dir < 0) {
+        if (!this.portalUnlocked) return false
+        this.inputDirection = dir
+        this.wheelLockedDirection = dir
+        return this.startPortal(0, speed)
+      }
     }
     const target = dir > 0
       ? VISIT_STOPS.find(stop => stop > this.progress + 1e-6)
@@ -239,11 +308,18 @@ export default class SceneNavigation {
   }
 
   select(progress, manual = false, scrub = false, speedScale = 1) {
-    if (!this.experience.ready) return
+    if (!this.experience.ready || this.portal.active) return
     const target = THREE.MathUtils.clamp(progress, 0, 1)
     if (target === this.targetProgress && (!this.transitioning || scrub === this.scrubbing)) {
       if (target === 0 && this.progress === 0) this.resetHome()
       return
+    }
+    if (target > 0 && this.progress <= 0.001) {
+      this.planetAssembled = false
+    } else if (target < 1 && this.progress >= 0.999 && this.planetAssembled) {
+      this.planetAssembled = false
+      this.experience.world.planetCore.group.visible = true
+      this.experience.world.planetCore.setFracture(1)
     }
     this.flightSpeedScale = speedScale
     const camera = this.experience.camera
@@ -290,8 +366,188 @@ export default class SceneNavigation {
     camera.angularVelocity = { x: 0, y: 0 }
   }
 
+  ensureRoute() {
+    if (this.route) return this.route
+    const camera = this.experience.camera
+    this.route = createJourneyPath(camera)
+    const { targets, approachDirections, burstTargets, up } = this.route
+    this.experience.world.planetCore.setShardRoute(targets.slice(0, 3), approachDirections.slice(0, 3), burstTargets, up)
+    this.experience.world.instagram.setTarget(targets[3], approachDirections[3], up)
+    return this.route
+  }
+
+  startPortal(targetEnd, speedScale = MIN_SCROLL_SPEED_SCALE) {
+    if (!this.experience.ready) return false
+    if (targetEnd === 0 && !this.portalUnlocked) return false
+    const camera = this.experience.camera
+    const world = this.experience.world
+    this.ensureRoute()
+    const portal = this.portal
+    portal.active = true
+    portal.velocity = 0
+    portal.speedScale = THREE.MathUtils.clamp(speedScale, MIN_SCROLL_SPEED_SCALE, MAX_SCROLL_SPEED_SCALE)
+    if (targetEnd === 1) {
+      portal.t = 0
+      portal.target = 1
+      portal.reassemble = !this.planetAssembled
+      portal.showInstagram = true
+      portal.homeQuat.copy(camera.homeQuaternion)
+      portal.homeDistance = this.route.homeDistance
+    } else {
+      portal.t = 1
+      portal.target = 0
+      portal.reassemble = false
+      portal.showInstagram = false
+      portal.homeQuat.copy(camera.orbitQuaternion)
+      portal.homeDistance = camera.distance
+    }
+    portal.homeUp.set(0, 1, 0).applyQuaternion(portal.homeQuat)
+    const ig = world.instagram
+    const startYaw = ig?.logoYaw ?? 0
+    const targetYaw = Math.round(startYaw / Math.PI) * Math.PI
+    portal.startYaw = startYaw
+    portal.targetYaw = targetYaw
+    if (ig) {
+      ig.drag = null
+      ig.yawVelocity = 0
+      ig.targetLogoYaw = targetYaw
+    }
+    this.transitioning = false
+    this.manual = false
+    this.scrubbing = false
+    this.scrubVelocity = 0
+    this.inspecting = false
+    this.inspectionRejoin.active = false
+    this.impactElapsed = IMPACT_DURATION
+    camera.isDragging = false
+    camera.angularVelocity = { x: 0, y: 0 }
+    if (this.reducedMotion.matches) {
+      portal.t = targetEnd
+      this.finishPortal()
+    } else {
+      this.updateUI()
+    }
+    return true
+  }
+
+  updatePortal(dt) {
+    const portal = this.portal
+    const dir = Math.sign(portal.target - portal.t)
+    if (dir !== 0) {
+      const dist = Math.abs(portal.target - portal.t)
+      const baseSpeed = 0.36 * portal.speedScale
+      const desiredSpeed = dir * baseSpeed * THREE.MathUtils.clamp(dist * 4.5, 0.25, 1)
+      const accel = 1 - Math.exp(-dt * 12)
+      portal.velocity = THREE.MathUtils.lerp(portal.velocity, desiredSpeed, accel)
+      const step = portal.velocity * dt
+      if (Math.abs(step) >= dist || Math.sign(portal.target - (portal.t + step)) !== dir) {
+        portal.t = portal.target
+        portal.velocity = 0
+      } else {
+        portal.t = THREE.MathUtils.clamp(portal.t + step, 0, 1)
+      }
+    }
+    const camera = this.experience.camera
+    const world = this.experience.world
+    const t = portal.t
+    const reduced = this.reducedMotion.matches
+    const warpPulse = Math.exp(-Math.pow((t - 0.5) / 0.14, 2))
+    camera.instance.fov = Config.camera.fov + (reduced ? 0 : 7 * warpPulse)
+    camera.instance.updateProjectionMatrix()
+    world.nebula.setReveal(1 - 0.45 * warpPulse)
+    world.stars.setReveal(1 - 0.25 * warpPulse)
+
+    if (t < 0.5) {
+      portal.showInstagram = true
+      world.planetCore.group.visible = false
+      const u = THREE.MathUtils.clamp(t / 0.5, 0, 1)
+      const dive = Math.pow(u, 1.55)
+      const ringCenter = this.route.targets[3]
+      const heroPos = this.route.positions[5]
+      this.portalDir.copy(ringCenter).sub(heroPos).normalize()
+      this.portalNear.copy(ringCenter).addScaledVector(this.portalDir, 0.45)
+      camera.instance.position.copy(heroPos).lerp(this.portalNear, dive)
+      this.portalLook.copy(ringCenter).addScaledVector(this.portalDir, 10 * dive)
+      camera.instance.up.copy(this.route.ups[5])
+      camera.instance.lookAt(this.portalLook)
+      const ig = world.instagram
+      if (ig && 'logoYaw' in ig) {
+        const align = THREE.MathUtils.smootherstep(u, 0, 0.55)
+        const yaw = THREE.MathUtils.lerp(portal.startYaw, portal.targetYaw, align)
+        ig.logoYaw = yaw
+        ig.targetLogoYaw = yaw
+        ig.yawVelocity = 0
+      }
+    } else {
+      portal.showInstagram = false
+      world.planetCore.group.visible = true
+      const v = THREE.MathUtils.clamp((t - 0.5) / 0.5, 0, 1)
+      const emerge = 1 - Math.pow(1 - v, 2.2)
+      this.portalDir.set(0, 0, 1).applyQuaternion(portal.homeQuat).normalize()
+      this.portalFar.copy(this.portalDir).multiplyScalar(portal.homeDistance + 28)
+      this.portalNear.copy(this.portalDir).multiplyScalar(portal.homeDistance)
+      camera.instance.position.copy(this.portalFar).lerp(this.portalNear, emerge)
+      camera.instance.up.copy(portal.homeUp)
+      camera.instance.lookAt(0, 0, 0)
+      if (portal.reassemble) {
+        world.planetCore.setFracture(1 - THREE.MathUtils.smootherstep(v, 0.04, 0.92))
+      } else {
+        world.planetCore.setFracture(0)
+      }
+    }
+    camera.instance.updateMatrixWorld()
+    this.updateUI()
+    if (portal.t === portal.target) this.finishPortal()
+  }
+
+  finishPortal() {
+    const landedHome = this.portal.target === 1
+    const camera = this.experience.camera
+    const world = this.experience.world
+    camera.instance.fov = Config.camera.fov
+    camera.instance.updateProjectionMatrix()
+    world.nebula.setReveal(1)
+    world.stars.setReveal(1)
+    this.portal.active = false
+    this.portal.showInstagram = false
+    this.portal.velocity = 0
+    this.transitioning = false
+    this.manual = false
+    this.scrubbing = false
+    this.scrubVelocity = 0
+    if (landedHome) {
+      this.progress = 0
+      this.targetProgress = 0
+      this.planetAssembled = true
+      world.planetCore.group.visible = true
+      world.planetCore.setFracture(0)
+      camera.focus.set(0, 0, 0)
+      camera.orbitQuaternion.copy(this.portal.homeQuat)
+      camera.distance = this.portal.homeDistance
+      camera.targetDistance = this.portal.homeDistance
+      camera.updateCameraTransform()
+      this.route = null
+    } else {
+      this.progress = 1
+      this.targetProgress = 1
+      this.portalUnlocked = true
+      world.planetCore.group.visible = !this.planetAssembled
+      world.planetCore.setFracture(this.planetAssembled ? 0 : 1)
+      camera.focus.copy(this.route.targets[3])
+      const dist = arrivalDistance(camera, 3)
+      camera.instance.position.copy(this.route.positions[5])
+      camera.instance.up.copy(this.route.ups[5])
+      camera.instance.lookAt(camera.focus)
+      camera.distance = dist
+      camera.targetDistance = dist
+      camera.orbitQuaternion.copy(camera.instance.quaternion)
+      camera.updateCameraTransform()
+    }
+    this.updateUI()
+  }
+
   beginInspection() {
-    if (!this.experience.ready || (this.transitioning && (!this.manual || this.progress !== this.targetProgress))) return false
+    if (!this.experience.ready || this.portal.active || (this.transitioning && (!this.manual || this.progress !== this.targetProgress))) return false
     if (!this.route || this.inspecting) return true
     const resting = VISIT_STOPS.some(stop => this.progress === stop)
     if (!resting) this.parkCamera()
@@ -337,6 +593,16 @@ export default class SceneNavigation {
   }
 
   updateUI() {
+    if (this.portal.active) {
+      this.hint.dataset.direction = this.portal.target === 1 ? 'down' : 'up'
+      this.hint.setAttribute('aria-label', this.portal.target === 1
+        ? 'Traveling through Instagram ring to Home'
+        : 'Traveling through Instagram ring to Instagram')
+      if (this.status.textContent !== 'PORTAL TRANSITION') this.status.textContent = 'PORTAL TRANSITION'
+      document.body.dataset.world = 'journey'
+      document.body.dataset.worldTransition = 'active'
+      return
+    }
     const p = this.progress
     this.index = p < 0.40 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     this.steps.forEach((step, i) => {
@@ -347,8 +613,8 @@ export default class SceneNavigation {
     while (segment < VISIT_STOPS.length - 2 && p > VISIT_STOPS[segment + 1]) segment++
     const fraction = (p - VISIT_STOPS[segment]) / (VISIT_STOPS[segment + 1] - VISIT_STOPS[segment])
     this.rail.style.setProperty('--route-progress', (segment + fraction) / (this.steps.length - 1))
-    this.hint.dataset.direction = p > 0.999 ? 'up' : 'down'
-    this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll back to the previous asteroid' : 'Scroll through the asteroids to Instagram')
+    this.hint.dataset.direction = 'down'
+    this.hint.setAttribute('aria-label', p > 0.999 ? 'Scroll through Instagram ring back to Home' : 'Scroll through the asteroids to Instagram')
     const number = Math.max(1, this.index).toString().padStart(2, '0')
     const title = this.index === 4 ? 'INSTAGRAM / @cyr3s_com' : 'ASTEROID ' + number
     const stage = p < 0.001 ? 'HOME WORLD' : p < 0.40 ? 'THREE PLANET FRAGMENTS' : title
@@ -359,8 +625,13 @@ export default class SceneNavigation {
   }
 
   update() {
-    if (!this.experience.ready || !this.route || document.hidden || !this.transitioning) return
+    if (!this.experience.ready || !this.route || document.hidden) return
     const dt = Math.min(this.experience.time.delta, 64) / 1000
+    if (this.portal.active) {
+      this.updatePortal(dt)
+      return
+    }
+    if (!this.transitioning) return
     if (this.scrubbing && !this.reducedMotion.matches) {
       // Exact critically damped spring. Retargeting preserves the current velocity.
       const offset = this.progress - this.targetProgress
@@ -410,6 +681,8 @@ export default class SceneNavigation {
     this.updateUI()
     if (stop >= 0) {
       this.transitioning = false
+      if (stop === 4) this.portalUnlocked = true
+      if (stop === 0) this.planetAssembled = true
       camera.focus.copy(atHome ? new THREE.Vector3() : this.route.targets[stop - 1])
       camera.distance = atHome ? this.route.homeDistance : camera.instance.position.distanceTo(camera.focus)
       camera.targetDistance = camera.distance

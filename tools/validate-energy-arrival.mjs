@@ -34,7 +34,10 @@ assert(computeSteps>0,'GPU compute wakes on pointer hover over icon')
 const wokenSteps=computeSteps
 preference.matches=true;h.update();const reducedSteps=computeSteps;h.update()
 assert.equal(computeSteps,reducedSteps,'GPU compute stops under reduced motion')
-preference.matches=false;e.navigation.progress=.80;e.navigation.transitioning=true
+preference.matches=false;e.navigation.progress=.70;e.navigation.transitioning=false
+h.update()
+assert.equal(h.group.visible,false,'Instagram is immediately hidden from Asteroid 2')
+e.navigation.progress=.80;e.navigation.transitioning=true
 for(let i=0;i<40;i++)h.update()
 assert.equal(h.group.visible,false,'reverse scroll cleanly hides hologram')
 const time=h.clock;document.hidden=true;h.update();assert.equal(h.clock,time);document.hidden=false
@@ -46,34 +49,59 @@ for(const aspect of [1.6,390/844,844/390])for(const rolled of [false,true]){
  camera.instance.lookAt(0,0,0);camera.instance.updateMatrixWorld()
  const route=createJourneyPath(camera),target=route.targets[3],p=new THREE.Vector3(),f=new THREE.Vector3(),up=new THREE.Vector3()
  const sample=x=>{journeyPose(route,x,p,f,up);return p.clone()}
- const start=sample(.8),crown=sample(.98),front=sample(1)
- assert(start.clone().sub(target).dot(route.up)>crown.clone().sub(target).dot(route.up),'arrive from sky without first climbing')
- assert(crown.clone().sub(target).dot(route.up)>3,'pass above crown')
- assert(crown.distanceTo(target)<arrivalDistance(camera)*1.1,'approach close to statue crown')
- for(const progress of [.896,.90,.92,.95,.98]) {
+ const start=sample(.8),peak=sample(.91),front=sample(1)
+ const startHeight=start.clone().sub(target).dot(route.up)
+ const peakHeight=peak.clone().sub(target).dot(route.up)
+ assert(startHeight>peakHeight && peakHeight>1,'overhead bezier peak stays strictly between Asteroid 3 and Instagram')
+ sample(.91)
+ const peakLookDir=f.clone().sub(p).normalize()
+ const peakLookUp=peakLookDir.dot(route.up)
+ assert(peakLookUp<-0.975,`steep near-90° top-down peak: ${peakLookUp}`)
+ assert(Math.abs(peakLookDir.dot(up))<0.05,`orbitUp stays perpendicular to sight: ${peakLookDir.dot(up)}`)
+ for(const progress of [.91,.94,.97,1]) {
   sample(progress)
-  const offset=p.clone().sub(target)
-  assert(offset.clone().addScaledVector(route.up,-offset.dot(route.up)).length()<1e-9,'dive stays exactly above target center')
-  assert(f.clone().sub(p).normalize().dot(route.up)<-1+1e-12,'view is perpendicular straight down')
-  assert(Math.abs(up.dot(route.up))<1e-10,'horizontal up prevents top-down lookAt singularity')
+  const lookDir=f.clone().sub(p).normalize()
+  const camRight=new THREE.Vector3().crossVectors(lookDir,up).normalize()
+  assert(camRight.dot(route.side)>0.98,'zero roll twist throughout the overhead-to-front descent')
  }
+ const tangentAt=(prog,eps=1e-4)=>sample(Math.min(1,prog+eps)).sub(sample(Math.max(0,prog-eps))).normalize()
+ const cornerAtA3=THREE.MathUtils.radToDeg(tangentAt(0.798).angleTo(tangentAt(0.802)))
+ assert(cornerAtA3<15,`sharp corner entering Instagram path at Asteroid 3: ${cornerAtA3.toFixed(1)}deg`)
+ let prevTan=null,maxTurnDeg=0
+ for(let i=0;i<=40;i++) {
+  const tan=tangentAt(0.80+i*0.005,0.0005)
+  if(prevTan) maxTurnDeg=Math.max(maxTurnDeg,THREE.MathUtils.radToDeg(tan.angleTo(prevTan)))
+  prevTan=tan
+ }
+ assert(maxTurnDeg<14,`sharp curvature corner inside 0.80->1.00: ${maxTurnDeg.toFixed(1)}deg`)
  assert(Math.abs(front.clone().sub(target).dot(route.up))<1e-9,'finish at statue center height')
  assert(Math.abs(front.distanceTo(target)-arrivalDistance(camera))<1e-9)
- let height=Infinity,min=Infinity
+ const probeCam=new THREE.PerspectiveCamera()
+ let prevQ=null,maxAngSpd=0
+ let height=Infinity,prevDist=Infinity,min=Infinity
+ const targetDist=arrivalDistance(camera)
  for(let i=0;i<=2000;i++){
   const x=.8+i/10000;sample(x)
-  const y=p.clone().sub(target).dot(route.up)
+  probeCam.position.copy(p);probeCam.up.copy(up);probeCam.lookAt(f)
+  if(prevQ) maxAngSpd=Math.max(maxAngSpd,probeCam.quaternion.angleTo(prevQ)/0.0001)
+  prevQ=probeCam.quaternion.clone()
+  const offset=p.clone().sub(target)
+  const y=offset.dot(route.up)
+  const dist=offset.length()
   assert(y<=height+1e-7,'camera only descends, no preliminary rise');height=y
+  assert(dist<=prevDist+0.002,'camera never pulls back in 3D distance from icon');prevDist=dist
+  assert(dist>=targetDist-1e-6,'camera distance never dips below arrival framing')
   min=Math.min(min,...route.targets.map(c=>c.distanceTo(p)))
   assert([...p.toArray(),...up.toArray()].every(Number.isFinite))
   assert(Math.abs(f.clone().sub(p).normalize().dot(up))<.99,'no lookAt flip')
   const reverse=sample(1-(2000-i)/10000)
   assert(reverse.distanceTo(sample(x))<1e-9,'reverse uses same route')
  }
+ assert(maxAngSpd<32,`camera angular speed whips too fast: ${maxAngSpd}`)
  assert(min>1.6,`clearance ${min}`)
  for(const join of [.836,.896,.98,1])assert(sample(Math.max(.8,join-1e-7)).distanceTo(sample(Math.min(1,join+1e-7)))<.001,'continuous joins')
  camera.instance.aspect=aspect<1?1.6:.46;const d=arrivalDistance(camera)
  route.targets.forEach((t,i)=>route.positions[i+2].copy(t).addScaledVector(arrivalDirection(i,route.approachDirections[i],route.up),d))
  assert(Math.abs(sample(1).distanceTo(target)-d)<1e-9,'resize keeps final framing')
 }
-console.log('PASS: alignment → perpendicular vertical dive → front, fixed installation, energy morph <.56 s before crown, 3 aspects/rotated frames, clearance, joins, reverse, resize, pause, reduced motion and disposal.')
+console.log('PASS: near-90° top-down overhead spiral without icon or cone pullback, Asteroid 2 hidden, roll-free orbitUp, fixed installation, energy morph <.56 s before arrival, 3 aspects/rotated frames, clearance, joins, reverse, resize, pause, reduced motion and disposal.')

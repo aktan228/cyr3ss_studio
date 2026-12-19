@@ -183,10 +183,6 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   for (const [start, end, index] of VISIT_STOPS.slice(1, -1).map((start, i) => [start, VISIT_STOPS[i+2], i+2])) {
     const position = new THREE.Vector3(), focus = new THREE.Vector3()
     journeyPose(route, start + (end - start) * 0.12, position, focus, new THREE.Vector3())
-    if (index === 4) {
-      assert.ok(position.distanceTo(route.positions[index]) < 1e-8, 'The final approach aligns before the dive')
-      continue
-    }
     assert.ok(position.distanceTo(route.positions[index]) > 0.5, 'The camera is already moving during the turn')
     const gaze = focus.clone().sub(position)
     const startGaze = route.focuses[index].clone().sub(route.positions[index])
@@ -478,3 +474,123 @@ assert.ok(shader.vertexShader.includes('float spinAngle = spinProgress * 6.28318
 assert.equal(shader.uniforms.uBurst, uniforms.uBurst)
 assert.equal(shader.uniforms.uBurstTargets, uniforms.uBurstTargets)
 console.log('Explosion leaves desktop/mobile viewport; spinning fragments, reverse scroll and reduced motion passed.')
+
+// Portal loop state-machine tests (Instagram ⇄ HOME)
+for (const aspect of [1440 / 900, 390 / 844]) {
+  const { navigation: nav, camera, core } = setup(aspect)
+  const ig = {
+    logoYaw: 0,
+    targetLogoYaw: 0,
+    yawVelocity: 0,
+    drag: null,
+    setTarget(target) { this.target = target.clone() },
+  }
+  nav.experience.world.instagram = ig
+  let stamp = 0
+  const wheel = (deltaY, gap = 300, deltaMode = 1) => nav.onWheel({
+    deltaY, deltaMode, ctrlKey: false, timeStamp: stamp += gap, target: { closest: () => null },
+  })
+  const settleNormal = () => { for (let i = 0; i < 1500 && nav.transitioning; i++) nav.update() }
+  const settlePortal = (onFrame) => {
+    for (let i = 0; i < 600 && nav.portal.active; i++) {
+      nav.update()
+      if (onFrame) onFrame(nav)
+    }
+    assert.equal(nav.portal.active, false, 'Portal transition must complete')
+  }
+
+  // 1. Locked on initial load at HOME: scrolling UP must NOT trigger portal.
+  assert.equal(nav.portalUnlocked, false)
+  assert.equal(nav.planetAssembled, true)
+  wheel(-3)
+  assert.equal(nav.portal.active, false, 'Portal stays locked on initial load at HOME')
+  assert.equal(nav.progress, 0)
+
+  // 2. Reaching Instagram (1) unlocks portal and marks planetAssembled=false.
+  nav.select(1)
+  settleNormal()
+  assert.equal(nav.progress, 1)
+  assert.equal(nav.portalUnlocked, true, 'Reaching Instagram unlocks the portal')
+  assert.equal(nav.planetAssembled, false, 'Departing HOME marks planet unassembled')
+
+  // 3. Rotated logoYaw=2.4 aligns shortest path to Math.PI; reassemble=true lands HOME intact with fov=45.
+  ig.logoYaw = 2.4
+  ig.targetLogoYaw = 2.4
+  ig.yawVelocity = 1.5
+  wheel(3)
+  assert.equal(nav.portal.active, true, 'Scroll down at Instagram enters forward portal')
+  assert.equal(nav.portal.target, 1)
+  assert.equal(nav.portal.reassemble, true, 'First loop through ring reassembles planet')
+  assert.equal(nav.portal.startYaw, 2.4)
+  assert.equal(nav.portal.targetYaw, Math.PI, 'Shortest-path alignment picks PI over 0 for yaw=2.4')
+  assert.equal(ig.yawVelocity, 0)
+  let sawReassembly = false
+  let maxFov = 45
+  settlePortal(n => {
+    maxFov = Math.max(maxFov, camera.instance.fov)
+    if (n.portal.t >= 0.55 && core.fracture > 0 && core.fracture < 1) sawReassembly = true
+  })
+  assert(sawReassembly, 'Forward portal after asteroids smoothly reassembles planet (0 < fracture < 1)')
+  assert(maxFov > 45, 'Warp pulse widens FOV briefly mid-portal')
+  assert.equal(nav.progress, 0)
+  assert.equal(nav.planetAssembled, true)
+  assert.equal(core.fracture, 0)
+  assert.equal(core.group.visible, true)
+  assert.equal(camera.instance.fov, 45, 'FOV returns to Config.camera.fov after portal')
+
+  // 4. Reverse portal HOME -> IG keeps fracture=0 throughout and lands with planetAssembled=true.
+  wheel(-3)
+  assert.equal(nav.portal.active, true, 'Scroll up at HOME enters reverse portal once unlocked')
+  assert.equal(nav.portal.target, 0)
+  assert.equal(nav.portal.reassemble, false)
+  settlePortal(() => {
+    assert.equal(core.fracture, 0, 'Reverse portal keeps planet intact with fracture=0')
+  })
+  assert.equal(nav.progress, 1)
+  assert.equal(nav.planetAssembled, true)
+  assert.equal(core.fracture, 0)
+  assert.equal(core.group.visible, false)
+
+  // 5. Forward portal IG -> HOME while planetAssembled=true has reassemble=false and fracture=0 throughout.
+  wheel(3)
+  assert.equal(nav.portal.active, true)
+  assert.equal(nav.portal.reassemble, false, 'Assembled loop must NOT replay reassembly animation')
+  settlePortal(() => {
+    assert.equal(core.fracture, 0, 'Intact planet never fractures during assembled IG -> HOME portal')
+  })
+  assert.equal(nav.progress, 0)
+  assert.equal(nav.planetAssembled, true)
+  assert.equal(core.fracture, 0)
+
+  // 6. Reverse portal back to IG, then scroll UP to 0.8 immediately sets planetAssembled=false, fracture=1.
+  wheel(-3)
+  settlePortal()
+  assert.equal(nav.progress, 1)
+  assert.equal(nav.planetAssembled, true)
+  wheel(-3)
+  assert.equal(nav.targetProgress, 0.8)
+  assert.equal(nav.planetAssembled, false, 'Leaving Instagram for Asteroid 3 clears planetAssembled')
+  assert.equal(core.group.visible, true)
+  assert.equal(core.fracture, 1, 'Fracture immediately snaps to 1 so asteroids are cleanly shown')
+  settleNormal()
+  assert.equal(nav.progress, 0.8)
+
+  // 7. Mid-portal reversal flips portal.target immediately with zero delay/queue and lands cleanly.
+  nav.select(1)
+  settleNormal()
+  wheel(3)
+  assert.equal(nav.portal.active, true)
+  assert.equal(nav.portal.target, 1)
+  for (let i = 0; i < 12; i++) nav.update()
+  assert(nav.portal.t > 0 && nav.portal.t < 1, 'Mid-portal before reversal')
+  wheel(-3, 16)
+  assert.equal(nav.portal.target, 0, 'Opposite scroll mid-portal flips target immediately')
+  settlePortal()
+  assert.equal(nav.progress, 1)
+  assert.equal(nav.planetAssembled, false)
+  assert.equal(core.group.visible, true)
+  assert.equal(core.fracture, 1)
+
+  nav.destroy()
+}
+console.log('Instagram-ring bidirectional portal loop state machine passed.')
