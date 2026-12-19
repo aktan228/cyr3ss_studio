@@ -5,7 +5,7 @@ export const SHARD_OPEN_DISTANCE = 3.2
 // The silhouette, the hit test and the material must agree, even after a
 // long pause at another stop. Keep the inscription facing the arrival lens.
 const AMPLITUDE = [0.293, -0.235, 0.262]
-const FREQUENCY = [0.192, 0.224, 0.171]
+const FREQUENCY = [0.164, 0.262, 0.139]
 export function shardIdle(index, time, offset) {
   const phase = time * FREQUENCY[index]
   offset.set(
@@ -116,7 +116,7 @@ export function applyFractureMotion(material, uniforms) {
         // Each blade rotates through its own limited arc before aligning
         // with the authored arrival frame. The end tangent is zero.
         float spinProgress = shardPhase(uSpin / 6.28318530718);
-        float arc = fractureParams.z < .5 ? .84 : (fractureParams.z < 1.5 ? -1.44 : 1.16);
+        float arc = fractureParams.z < .5 ? .72 : (fractureParams.z < 1.5 ? -1.61 : 1.03);
         float spinAngle = sin(spinProgress * 3.14159265) * arc + .046 * plateLift() * sign(arc);
         spinAngle += uShardIdle[int(fractureParams.z)].w * uArrange;
         float sc = cos(spinAngle), ss = sin(spinAngle);

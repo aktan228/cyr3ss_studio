@@ -16,13 +16,16 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
     flight.apply(route,p,camera,reduced)
     return {position:camera.position.clone(), quaternion:camera.quaternion.clone(), fov:camera.fov}
   }
-  let clearance=Infinity, maxFov=45
+  let clearance=Infinity, maxFov=45, previousFov=45
   for(let i=0;i<=10000;i++) {
     const p=i/10000, pose=sample(p)
     assert([...pose.position.toArray(),...pose.quaternion.toArray()].every(Number.isFinite))
     assert(Math.abs(pose.quaternion.length()-1)<1e-9)
     maxFov=Math.max(maxFov,pose.fov)
-    assert.equal(pose.fov,45,'no lens zoom anywhere along the route')
+    assert(pose.fov >= 45 && pose.fov <= 46.85, 'bounded lens travel')
+    assert(Math.abs(pose.fov - previousFov) < .006, 'continuous lens along the route')
+    if (p <= .193 || p >= .896) assert.equal(pose.fov,45)
+    previousFov = pose.fov
     if(p>=.4) clearance=Math.min(clearance,...route.targets.map(t=>pose.position.distanceTo(t)))
     if(p>=.896) {
       const base=new THREE.Vector3();journeyPose(route,p,base,new THREE.Vector3(),new THREE.Vector3())
@@ -30,7 +33,13 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
     }
   }
   assert(clearance>1.6,`camera clearance ${clearance}`)
-  assert.equal(maxFov,45)
+  assert(Math.abs(maxFov - (45 + 1.85 * (1 - .42 * route.portrait))) < 1e-6)
+  for (const p of [.31, .6, .75, .848]) {
+    const lens = sample(p).fov
+    assert(lens > 45)
+    assert.equal(sample(p,true).fov,45)
+    assert.equal(sample(p).fov,lens,'revisiting a shot restores its lens')
+  }
   for(const stop of VISIT_STOPS) {
     const before=sample(Math.max(0,stop-1e-7)), exact=sample(stop), after=sample(Math.min(1,stop+1e-7))
     assert.equal(exact.fov,45)

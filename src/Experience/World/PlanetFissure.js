@@ -52,10 +52,16 @@ export function applyPlanetFissure(material, uniforms) {
         vec2 jointWidth = min(vec2(.19), fwidth(vJoints.xy) * .38);
         if (uFissureHeat > 0. || hover > 0.) {
           float reach = distance(vFissure, vec3(-.54, .41, .73));
-          float pulse = uFissureWeb * 2.65 - reach + .16 * sin(dot(vFissure, vec3(14., -7., 8.)));
+          // Dense pockets retard the front. Secondary joints ignite behind it.
+          float delay = .16 * sin(dot(vFissure, vec3(14., -7., 8.)));
+          #ifdef CRUST_BASALT
+            delay += (dust - .5) * .24;
+          #endif
+          float pulse = uFissureWeb * 2.65 - reach + delay;
           float arrival = smoothstep(-.17, .31, pulse);
           float fracture = arrival * uFissureHeat;
-          float secondary = smoothstep(.03, .47, pulse + .075 * sin(dot(vFissure, vec3(-19.,31.,7.))));
+          float branchTime = pulse + .09 * sin(dot(vFissure, vec3(-19.,31.,7.)));
+          float secondary = smoothstep(.13, .53, branchTime);
           float branch = smoothstep(.63 - jointWidth.y, .97 + jointWidth.y, vJoints.y)
             * (.27 + .43 * uFissureOpen) * max(secondary, hover);
           float seam = max(smoothstep(.63 - jointWidth.x, .98 + jointWidth.x, vJoints.x), branch);
@@ -63,7 +69,10 @@ export function applyPlanetFissure(material, uniforms) {
           float flicker = .55 + .25 * sin(dot(vFissure, vec3(28., 17., 41.)));
           outgoingLight *= 1. + hover * .58 - uFissureOpen * .28;
           float front = 1. - smoothstep(.0, .13, abs(pulse - .07));
-          outgoingLight += vec3(.09,.34,.65) * front * seam * uFissureHeat;
+          float wake = 1. - smoothstep(.03, .28, abs(branchTime - .42));
+          float bounce = uFissureOpen * arrival * (halo + .25 * seam);
+          outgoingLight += vec3(.06,.21,.43) * bounce;
+          outgoingLight += vec3(.09,.34,.65) * (front * seam + wake * branch * .84) * uFissureHeat;
           outgoingLight += vec3(.13, .59, 1.39) * (seam + halo) * (fracture + hover * .37) * flicker;
           #ifdef USE_EMISSIVEMAP
             vec3 trace = texture2D(emissiveMap, vEmissiveMapUv).rgb;

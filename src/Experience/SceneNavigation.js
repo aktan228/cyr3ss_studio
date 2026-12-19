@@ -157,7 +157,8 @@ export default class SceneNavigation {
       }
       if (this.touch.axis === 'vertical') {
         const swipeDy = this.touch.anchorY - event.clientY
-        if (Math.abs(swipeDy) >= TOUCH_SWIPE_THRESHOLD) {
+        const threshold = THREE.MathUtils.clamp(this.experience.sizes.height * .024, 15, TOUCH_SWIPE_THRESHOLD + 5)
+        if (Math.abs(swipeDy) >= threshold) {
           const dir = Math.sign(swipeDy)
           const now = event.timeStamp ?? performance.now()
           const dt = Math.max((now - this.touch.anchorTime) / 1000, 0.016)

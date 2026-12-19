@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as THREE from 'three'
 import FlightScenery, { INTRO_PLANET_PLACEMENTS } from '../src/Experience/World/FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, LENS_TRAVEL, RINGED_PLANET_VIEW_TIME } from '../src/Experience/World/FlightPath.js'
+import { flightPose, FLIGHT_DURATION, RINGED_PLANET_VIEW_TIME } from '../src/Experience/World/FlightPath.js'
 assert.deepEqual(INTRO_PLANET_PLACEMENTS.map(([name, index]) => [name, index]), [
   ['Tatooine', 5], ['Commerce', 7], ['Mercury', 6], ['Ice Planet Blink', 8],
 ])
@@ -54,8 +54,8 @@ for (const mobile of [false, true]) {
     }
     for (let tick = 0; tick <= FLIGHT_DURATION * 100; tick++) {
       const t = tick / 100
-      const { rush, fade } = flightPose(t, mobile ? 14 : 6, camera.position, camera.rotation, mobile, aspect)
-      camera.fov = 45 + LENS_TRAVEL * rush
+      const { rush, fade, lensOffset } = flightPose(t, mobile ? 14 : 6, camera.position, camera.rotation, mobile, aspect)
+      camera.fov = 45 + lensOffset
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

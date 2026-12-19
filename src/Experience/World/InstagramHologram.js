@@ -165,6 +165,7 @@ export default class InstagramHologram {
     this.zeroTexture.needsUpdate = true
     this.uniforms = {
       uTime: { value: 0 }, uMotion: { value: 1 }, uStir: { value: 0 }, uFlow: { value: 0 },
+      uFineMotion: { value: 1 },
       uReveal: { value: 0 }, uGather: { value: 0 }, uMorph: { value: 0 },
       uSize: { value: .0355 * 192 / side }, uProjection: { value: 1 },
       uOffset: { value: this.zeroTexture }, uParticleVelocity: { value: this.zeroTexture },
@@ -293,7 +294,7 @@ export default class InstagramHologram {
     // reverses every stage, including a partially folded lens, without a timer.
     this.reveal = reduced ? 1 : smoothstep(progress, .802, .842)
     this.assembly = reduced ? 1 : smoothstep(progress, .815, .93)
-    this.morph = reduced ? 1 : clamp((progress - .972) / .027, 0, 1)
+    this.morph = reduced ? 1 : clamp((progress - .968) / .031, 0, 1)
     // A narrow screen has headroom above the glyph. Let the sculpture grow
     // into it once the camera clears the wide orbital outline.
     const portrait = 1 - smoothstep(sizes.width / sizes.height, .56, 1.12)
@@ -303,6 +304,7 @@ export default class InstagramHologram {
     uniforms.uGather.value = reduced ? 1 : smoothstep(progress, .810, .98)
     uniforms.uMorph.value = this.morph
     uniforms.uMotion.value = reduced ? 0 : 1
+    uniforms.uFineMotion.value = this.experience.postProcessing?.level === 2 ? 0 : 1
     uniforms.uTime.value = this.clock
     uniforms.uFlow.value = reduced ? 0 : instagramFlowPulse(this.clock)
     uniforms.uProjection.value = .5 * sizes.height * this.group.scale.x *

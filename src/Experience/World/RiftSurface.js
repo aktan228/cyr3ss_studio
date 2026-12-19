@@ -30,9 +30,10 @@ function applyPlateMotion(material, uniforms) {
       float reach = distance(motion.xyz, vec3(-.54, .41, .73));
       float release = .312 + .034 * mass + .016 * reach + .028 * phase;
       float age = clamp((uPressure - release) / (.54 - release), 0., 1.);
-      float speed = (1. - .53 * mass) * (1. + .15 * phase);
+      float speed = (1. - .59 * mass) * (1. + .19 * phase);
       float travel = age * age * (1.95 - .95 * age);
-      float pitch = phase * (travel * speed * 4.7 + .045 * motion.w);
+      float peel = smoothstep(release - .085, release, uPressure) * (1. - age);
+      float pitch = phase * (travel * speed * 4.7 + .045 * motion.w + .048 * peel * (1. - mass));
       vec3 axis = uHomeFrame * normalize(cross(motion.xyz, vec3(phase * .54, 1., .34)));
       objectNormal = tilt(objectNormal, axis, pitch);
     `).replace('#include <begin_vertex>', `
@@ -72,7 +73,8 @@ function applyPlateMotion(material, uniforms) {
           #endif
           float density = smoothstep(.28, 1.63, inclusions + granite);
           float stone = (.009 + .068 * key + rim * .036) * (.1 + 1.27 * density);
-          outgoingLight = vec3(.56, .72, .95) * stone
+          float reflected = vWall.y * depth * (.25 + .75 * density) * (1. - .65 * key);
+          outgoingLight = vec3(.56, .72, .95) * stone + vec3(.016, .061, .14) * reflected
             + vec3(.07, .29, .64) * depth * vWall.y * smoothstep(.59, .87, inclusions) * granite;
         }
         #include <opaque_fragment>

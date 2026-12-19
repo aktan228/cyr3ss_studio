@@ -69,6 +69,7 @@ export default class Experience {
     if (!this.intro.active && !this.navigation.transitioning) this.camera.update()
     this.camera.applyViewOffset()
     this.navigation.applyBurstCamera()
+    this.postProcessing?.adaptQuality()
     this.world.update()
     this.asteroidHologram.update()
 

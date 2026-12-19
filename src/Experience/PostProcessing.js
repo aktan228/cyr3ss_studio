@@ -36,6 +36,10 @@ export default class PostProcessing {
     this.instance.addPass(this.outputPass)
     this.pixelRatio = this.renderer.getPixelRatio()
     this.bloomScale = 1
+    this.level = 0
+    this.recoveryWindows = 6
+    this.windowsSinceUpgrade = Infinity
+    this.slowWindows = 0
     this.sampleCount = this.sampleDuration = this.fastWindows = 0
   }
 
@@ -56,19 +60,44 @@ export default class PostProcessing {
     this.sampleCount = this.sampleDuration = this.fastWindows = 0
   }
 
-  adaptBloom() {
-    // Resize only the glow buffers, between shots. Keep stars, lettering,
-    // material detail and the canvas at their original resolution.
-    const { ready, navigation, contactPanel, explorePanel, time, camera } = this.experience
-    if (!ready || contactPanel?.isOpen || explorePanel?.isOpen || document.hidden) return
+  adaptQuality() {
+    const { ready, navigation, contactPanel, explorePanel, time, camera, world } = this.experience
+    if (!ready || contactPanel?.isOpen || explorePanel?.isOpen || document.hidden || this.water?.enabled) return
     this.sampleDuration += time.delta
     this.sampleCount++
-    if (this.sampleCount < 90 || navigation.transitioning || camera.isDragging) return
+    // Include the cost of travel. Only allocate buffers at a settled stop,
+    // never while scrubbing, inspecting a paused shot or turning the logo.
+    if (this.sampleCount < 90 || navigation.transitioning || navigation.resumeTarget != null ||
+      camera.isDragging || camera.recenter || world.instagram.drag || world.instagram.stir > .01) return
     const mean = this.sampleDuration / this.sampleCount
     this.sampleCount = this.sampleDuration = 0
+    this.slowWindows = mean > 22 ? this.slowWindows + 1 : 0
     this.fastWindows = mean < 17.6 ? this.fastWindows + 1 : 0
-    if (mean > 23 && this.bloomScale > .7) this.setBloomScale(.7)
-    else if (this.fastWindows >= 5 && this.bloomScale < 1) this.setBloomScale(1)
+    this.windowsSinceUpgrade++
+    const next = this.slowWindows >= 2 ? Math.min(2, this.level + 1)
+      : this.fastWindows >= this.recoveryWindows ? Math.max(0, this.level - 1) : this.level
+    if (next === this.level) return
+    // Back off if restoring detail immediately dropped the frame rate.
+    if (next < this.level) this.windowsSinceUpgrade = 0
+    else if (this.windowsSinceUpgrade <= 4) {
+      this.recoveryWindows = Math.min(48, this.recoveryWindows * 2)
+      this.windowsSinceUpgrade = Infinity
+    } else this.recoveryWindows = 6
+    this.level = next
+    this.slowWindows = 0
+    const low = next === 2
+    const sizes = this.sizes
+    sizes.renderScale = low ? .8 : 1
+    const ratio = sizes.scaledRatio()
+    if (ratio !== sizes.pixelRatio) {
+      sizes.pixelRatio = this.pixelRatio = ratio
+      this.renderer.setPixelRatio(ratio)
+      this.instance.setPixelRatio(ratio)
+    }
+    this.setBloomScale(low ? .56 : next ? .75 : 1)
+    const density = low ? .62 : next ? .84 : 1
+    world.planetCore.setQuality(density, !low)
+    world.debris.density = density
   }
 
   warmExploreWater() {
@@ -101,7 +130,6 @@ export default class PostProcessing {
   }
 
   update() {
-    this.adaptBloom()
     this.instance.render()
   }
 

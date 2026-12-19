@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, LENS_TRAVEL, BACKDROP_REVEAL_START, LANDING_START } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START, LANDING_START } from './FlightPath.js'
 
 const { degToRad, lerp, smootherstep } = THREE.MathUtils
 // Give the loading UI a chance to paint between unique GPU states. A hidden
@@ -148,7 +148,7 @@ export default class EclipseIntro {
     this.turn.setFromEuler(this.rotation)
     instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
     instance.up.set(0, 1, 0).applyQuaternion(instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * LENS_TRAVEL
+    const fov = Config.camera.fov + pose.lensOffset
     if (instance.fov !== fov) {
       instance.fov = fov
       instance.updateProjectionMatrix()

@@ -7,7 +7,8 @@ export default class Sizes extends EventEmitter {
 
     this.width = window.innerWidth
     this.height = window.innerHeight
-    this.pixelRatio = Math.min(window.devicePixelRatio, Config.performance.maxPixelRatio)
+    this.renderScale = 1
+    this.pixelRatio = this.scaledRatio()
 
     this.onResize = () => {
       if (this.pendingResize != null) return
@@ -15,7 +16,7 @@ export default class Sizes extends EventEmitter {
         this.pendingResize = null
         const width = Math.max(window.innerWidth, 1)
         const height = Math.max(window.innerHeight, 1)
-        const pixelRatio = Math.min(window.devicePixelRatio, Config.performance.maxPixelRatio)
+        const pixelRatio = this.scaledRatio()
         if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return
         this.width = width
         this.height = height
@@ -24,6 +25,11 @@ export default class Sizes extends EventEmitter {
       })
     }
     window.addEventListener('resize', this.onResize)
+  }
+
+  scaledRatio() {
+    const base = Math.min(window.devicePixelRatio, Config.performance.maxPixelRatio)
+    return Math.min(base, Math.max(1, base * this.renderScale))
   }
 
   destroy() {

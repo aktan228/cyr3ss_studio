@@ -37,6 +37,7 @@ export default class PlanetCore {
     this.group.add(this.burst.group)
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
+    this.detail = { value: 1 }
     this.interiorHeat = { value: 0 }
     this.shardVeins = { value: 0 }
     this.fractureProgress = 0
@@ -115,13 +116,13 @@ export default class PlanetCore {
     this.field = mineralField()
     this.engraving = createPlanetEngraving(this.body, home)
     for (const material of [crust, remainder]) {
-      applyCrustSurface(material, this.field)
+      applyCrustSurface(material, this.field, this.detail)
       applyPlanetEngraving(material, this.engraving, this.engravingStrength, material === crust ? this.marks : null)
       applyPlanetFissure(material, this.fissureUniforms)
       this.materials.add(material)
     }
     applyFractureMotion(crust, this.fractureUniforms)
-    applyRockSurface(interior, { glow: true, heat: this.interiorHeat, veins: this.shardVeins, field: this.field })
+    applyRockSurface(interior, { glow: true, heat: this.interiorHeat, veins: this.shardVeins, field: this.field, detail: this.detail })
     applyFractureMotion(interior, this.fractureUniforms)
     const signSurfaces = []
     const toHome = home.clone().invert().multiply(this.body.getWorldQuaternion(new THREE.Quaternion()))
@@ -222,6 +223,18 @@ export default class PlanetCore {
       this.fractureUniforms.uBurstTargets.value[index].copy(exit))
   }
 
+  setQuality(density, fine) {
+    this.detail.value = fine ? 1 : 0
+    const { points, rubble } = this.burst
+    const grains = points.geometry
+    grains.setDrawRange(0, Math.round(grains.attributes.position.count * density * 2 / 3))
+    rubble.count = Math.round(rubble.instanceMatrix.count * density)
+    if (this.chips) {
+      const geometry = this.chips.mesh.geometry
+      geometry.setDrawRange(0, Math.round(geometry.attributes.position.count * density))
+    }
+  }
+
   setFracture(progress) {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
     const phases = fracturePhases(this.fractureProgress)
@@ -247,7 +260,7 @@ export default class PlanetCore {
     if (this.chips) {
       this.chips.progress.value = p
       this.chips.mesh.visible = !reduced && p > 0.14 && p < 0.88
-      this.chips.resolution.value = this.experience.sizes.height * this.experience.sizes.pixelRatio
+      if (this.chips.mesh.visible) this.chips.resolution.value = this.experience.sizes.height * this.experience.sizes.pixelRatio
     }
     if (!this.fracturesReady) return
     this.cutMesh.visible = this.rift.setProgress(p)

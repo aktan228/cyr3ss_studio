@@ -23,7 +23,10 @@ void main() {
   float end = 1. - smoothstep(uBuild - .17, uBuild, vArc.y);
   float glint = .5 + .5 * sin(vArc.y * 6.28 - uTime * uMotion * .39);
   float strength = uBuild * start * end * (.13 + .245 * glint + uStir * .12);
-  float alpha = (line * .68 + glow * glow * .14) * strength;
+  float head = 1. - smoothstep(.012, .16, abs(vArc.y - uBuild + .075));
+  float ignition = head * sin(uBuild * 3.14159265) * start * end;
+  float alpha = (line * .68 + glow * glow * .14) * strength
+    + ignition * (.28 * line + .085 * glow);
   if (alpha < .001) discard;
   gl_FragColor = vec4(.22, .54, .91, alpha);
 }`
@@ -58,8 +61,8 @@ export default class InstagramContainerRings {
   update(progress) {
     for (const { group, material, direction } of this.levels) {
       const uniforms = material.uniforms
-      const build = direction < 0 ? THREE.MathUtils.smoothstep(progress, .02, .78)
-        : THREE.MathUtils.smoothstep(progress, .2, 1)
+      const build = direction < 0 ? THREE.MathUtils.smootherstep(progress, .02, .69)
+        : THREE.MathUtils.smootherstep(progress, .29, 1)
       uniforms.uBuild.value = build
       group.visible = build > .001
       group.rotation.y = direction * (.53 + .7 * build + .072 * uniforms.uTime.value * uniforms.uMotion.value)

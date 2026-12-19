@@ -171,7 +171,13 @@ const reliefSurface = `
     float mouth = engravingDistance(entry);
     if (vMark.y > 0.5 && abs(entry.a - (vMark.y - 1.0)) > 0.5) mouth = 1.;
     float lip = (1.0 - smoothstep(0.0, 0.022, abs(mouth))) * vMark.x;
-    diffuseColor.rgb *= 1.0 - lip * 0.55;
+    float flake = smoothstep(.22, .76, entry.b);
+    diffuseColor.rgb *= 1.0 - lip * (.38 + .31 * flake);
+    // Light caught on the broken outer lip, beyond the parallax opening.
+    float proximity = vMark.y < .5 ? uEngravingTouch.w *
+      (1. - smoothstep(.03, .32, distance(uEngravingTouch.xyz, vEngravingPosition))) : 0.;
+    float spill = lip * smoothstep(-edgeWidth, edgeWidth, mouth) * (.32 + .68 * flake);
+    engravingGlow = vec3(.026, .105, .21) * spill * uEngravingReveal * (.5 + proximity);
     engravingMask = (1.0 - smoothstep(-edgeWidth, edgeWidth, mouth)) * vMark.x;
     if (engravingMask > 0.001) {
       // Convert view-space directions to coordinates on the original rock.
@@ -228,7 +234,7 @@ const reliefSurface = `
         distance(uEngravingTouch.xyz, vEngravingPosition)));
       vec3 quartz = mix(vec3(0.54, 0.74, 0.86), vec3(0.065, 0.355, 0.82), mineral.a);
       float facet = (0.58 + mineral.b * 0.65) * (1.0 - engravingShadow * 0.31);
-      engravingGlow = (quartz * (0.06 + 0.68 * inset + touch * 0.48) * facet
+      engravingGlow += (quartz * (0.06 + 0.68 * inset + touch * 0.48) * facet
           + vec3(0.12, 0.43, 0.80) * deposit) * engravingMask * uEngravingReveal;
       vec3 stone = mix(diffuseColor.rgb * 0.38, quartz * facet * 0.52, inset);
       diffuseColor.rgb = mix(diffuseColor.rgb, stone, engravingMask);

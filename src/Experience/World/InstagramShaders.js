@@ -75,7 +75,8 @@ void main() {
     vec3 segment = uPointer - uPointerFrom;
     segment -= uAxis * dot(segment, uAxis);
     delta -= segment * clamp(dot(delta, segment) / max(dot(segment, segment), .000001), 0., 1.);
-    float weight = exp(-dot(delta, delta) * 10.5 - depth * depth * 1.35);
+    float weight = exp(-dot(delta, delta) * mix(13., 8.5, smoothstep(0., 5., speed))
+      - depth * depth * 1.65);
     vec3 radial = delta / max(length(delta), .055);
     vec3 curl = cross(uAxis, radial);
     vec3 force = uVelocity + speed * (.45 * radial + .48 * curl - (.14 + .17 * anchor.w) * uAxis);
@@ -102,7 +103,7 @@ export const particleVertex = noise + /* glsl */`
 attribute vec3 aOrbit;
 attribute float aSeed;
 uniform sampler2D uOffset, uParticleVelocity;
-uniform float uTime, uReveal, uGather, uMorph, uSize, uProjection, uMotion, uStir, uFlow;
+uniform float uTime, uReveal, uGather, uMorph, uSize, uProjection, uMotion, uStir, uFlow, uFineMotion;
 varying vec4 vLight;
 varying vec2 vDisc;
 
@@ -114,7 +115,8 @@ vec2 turn(vec2 p, float angle) {
 void main() {
   float t = uTime * uMotion;
   float dist = length(position.xy);
-  float delay = .135 * aSeed + .155 * smoothstep(.65, 1.55, dist);
+  float layer = smoothstep(-.31, .31, position.z);
+  float delay = .078 * aSeed + .128 * smoothstep(.65, 1.55, dist) + .084 * layer;
   float phase = smoothstep(delay, delay + .71, uMorph);
   float free = 1. - phase;
   float pulse = phase * free * 4.;
@@ -132,7 +134,7 @@ void main() {
   // The outer filaments linger behind the central fold. Both endpoints
   // stay fixed so a reversal cannot leave a seam in the finished icon.
   float filamentPhase = 5. * radius + 2. * aOrbit.y + aSeed * .53;
-  p.z += pulse * (.19 * sin(filamentPhase) + .34 * (aSeed - .5));
+  p.z += pulse * (.16 * sin(filamentPhase) + .23 * (aSeed - .5) + .38 * (layer - .5));
   p.xy = turn(p.xy, pulse * (.17 + .11 * aSeed) * (1. - uGather * .4));
 
   // The camera first looks down -Y with screen-up -Z, then arcs to +Z.
@@ -142,7 +144,7 @@ void main() {
   vec3 off = texture2D(uOffset, uv).xyz;
   float wake = smoothstep(.04, 2.2, length(texture2D(uParticleVelocity, uv).xyz));
   p += phase * off;
-  if (uMotion > .5 && phase > .001) {
+  if (uMotion > .5 && uFineMotion > .5 && phase > .001) {
     p += phase * livingOffset(position, normal, aSeed, t, uStir, uFlow);
   }
   vec4 view = modelViewMatrix * vec4(p, 1.);
@@ -168,6 +170,8 @@ void main() {
   silver += vec3(.025, .098, .26) * side + vec3(.047, .11, .23) * fresnel * fresnel;
   silver += vec3(.38, .55, .73) * glint;
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
+  silver *= mix(vec3(.62,.76,.94), vec3(1.07,1.04,1.), layer);
+  silver += vec3(.035,.073,.11) * pulse * (1. - layer);
   silver += vec3(.19, .44, .68) * (wake * .76 + .27 * bright + uStir * .21);
   silver *= .76 + .24 * smoothstep(-.22,.18,position.z);
   silver += vec3(.035,.12,.23) * fresnel * (1. - diffuse) * phase;

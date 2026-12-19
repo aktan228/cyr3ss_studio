@@ -61,7 +61,7 @@ const debrisVertex = `
   void main() {
     float lifetime = aDebris.z;
     float age = clamp((uProgress - aDebris.y) / lifetime, 0.0, 1.0);
-    float travel = age * (1.47 - age * .47);
+    float travel = age * (1.47 - age * .47) * (1. - .24 * age * aDebris.w);
     vec3 center = (position * (0.52 + travel * aDebris.x) + vec3(0.0, ${WAVE_HEIGHT}, 0.0)) * uRadius;
     center.z = min(center.z, uRadius * 1.34);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
@@ -203,12 +203,13 @@ export default class PlanetBurst {
           #include <beginnormal_vertex>
           float age = clamp((uProgress - aTiming.y) / aTiming.z, 0., 1.);
           vec3 axis = normalize(vec3(aEjecta.y, -aEjecta.x, aEjecta.z));
-          float spin = aTiming.w + age * (2.2 + aEjecta.w * 1.6);
+          float inertia = smoothstep(.006, .043, aTiming.x);
+          float spin = aTiming.w + age * (2.2 + aEjecta.w * 1.6) * (1. - .44 * inertia);
           objectNormal = tumble(objectNormal, axis, spin);
         `)
         .replace('#include <begin_vertex>', `
           #include <begin_vertex>
-          float travel = age * (1.55 - age * .55);
+          float travel = age * (1.55 - age * .55) * (1. - .22 * inertia);
           float scale = aTiming.x * smoothstep(0., .12, age) * (1. - smoothstep(.55, 1., age));
           vec3 center = vec3(aEjecta.xy * (.33 + travel * aEjecta.w), aEjecta.z * (.76 + travel));
           center.y += ${WAVE_HEIGHT};

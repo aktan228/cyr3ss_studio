@@ -66,6 +66,7 @@ export default class JourneyFlight {
     while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
     const end = index === 4 ? .896 : PATH_STOPS[index + 1]
     const u = clamp((progress - PATH_STOPS[index]) / (end - PATH_STOPS[index]), 0, 1)
+    let lens = Config.camera.fov
     if (!reduced && u > 0 && u < 1) {
       const weight = Math.sin(Math.PI * u) ** 2
       if (index === 0) {
@@ -77,8 +78,10 @@ export default class JourneyFlight {
         camera.translateX(-.13 * weight)
         this.rotation.set(.002 * weight, -.012 * weight, .012 * (load - release))
       } else {
-        // Keep the lens fixed. A small roll into the bend, followed by a
-        // gentler counter-roll, conveys acceleration without a lateral shake.
+        // Follow the speed profile of the shot, independent of wheel bursts.
+        // Zero slope at both ends keeps pauses and reverse travel continuous.
+        const aperture = index === 3 ? 1.85 : index === 2 ? 1.15 : .85
+        lens += aperture * weight * (1 - .42 * route.portrait)
         const sign = index === 2 || index === 4 ? -1 : 1
         const bank = sign * weight * (.6 + .9 * Math.cos(Math.PI * u))
         this.rotation.set(0, 0, (index === 1 ? .018 : .052) * bank)
@@ -87,8 +90,8 @@ export default class JourneyFlight {
       camera.quaternion.multiply(this.turn)
       camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
     }
-    if (camera.fov !== Config.camera.fov) {
-      camera.fov = Config.camera.fov
+    if (camera.fov !== lens) {
+      camera.fov = lens
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()

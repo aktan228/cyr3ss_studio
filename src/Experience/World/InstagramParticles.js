@@ -62,6 +62,10 @@ export function sampleInstagram(count) {
       p.set(.79 + .14 * x, .79 + .14 * y, .248 * z)
       n.set(x, y, .565 * z).normalize()
     }
+    // Keep the brush rest coordinates and the rendered sculpture identical.
+    p.z *= 1.18
+    n.z /= 1.18
+    n.normalize()
     p.toArray(positions, i * 3)
     n.toArray(normals, i * 3)
     seeds[i] = random()

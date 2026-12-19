@@ -110,7 +110,7 @@ export default class TransitDebris {
 
   showLeg(index) {
     const { count, matrices, motion } = this.fields[index]
-    this.mesh.count = count
+    this.mesh.count = Math.round(count * (this.density ?? 1))
     this.mesh.instanceMatrix.array.set(matrices)
     this.samples.array.set(motion)
     this.mesh.instanceMatrix.needsUpdate = this.samples.needsUpdate = true

@@ -84,7 +84,8 @@ export default class Camera {
   }
 
   dragBy(dx, dy, milliseconds, touch = false) {
-    const gain = touch ? .0062 : clamp(3.05 / this.sizes.height, .0027, .0048)
+    const gain = touch ? clamp(2.42 / this.sizes.width, .0039, .0066)
+      : clamp(3.05 / this.sizes.height, .0027, .0048)
     const dt = clamp(milliseconds / 1000 || 1 / 60, .004, .065)
     const follow = 1 - Math.exp(-dt * 29)
     const speed = this.angularVelocity
@@ -155,8 +156,9 @@ export default class Camera {
     } else if (!this.isDragging) {
       const speed = this.angularVelocity
       if (!reduced && Math.abs(speed.x) + Math.abs(speed.y) > .0002) {
-        const decay = Math.exp(-coastRate * dt)
-        const area = (1 - decay) / coastRate
+        const rate = coastRate + (navigation?.index === 1 ? 1.25 : navigation?.index === 2 ? -.55 : 0)
+        const decay = Math.exp(-rate * dt)
+        const area = (1 - decay) / rate
         this.applyOrbitRotation(speed.x * area, speed.y * area)
         speed.x *= decay
         speed.y *= decay

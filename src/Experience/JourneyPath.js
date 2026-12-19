@@ -11,7 +11,7 @@ export function arrivalDistance(camera, targetIndex = 3) {
   const aspect = camera.instance.aspect
   // Frame the widest silhouette against the short edge. Reserve space above
   // and below for the two projected labels in short landscape viewports.
-  if (targetIndex === 3) return Math.max(6.8, 6.45 / aspect)
+  if (targetIndex === 3) return Math.max(6.8, 6.45 / aspect) * (1 + .045 * (1 - smoothstep(aspect, .55, .94)))
   const narrow = 1 - smoothstep(aspect, .58, 1.18)
   const occupancy = lerp(.67, .76, narrow) - .04 * smoothstep(aspect, 1.95, 2.65)
   return Math.max(5.25, [1.60, 1.65, 1.62][targetIndex] / (halfFov * Math.min(1, aspect) * occupancy))
@@ -63,10 +63,13 @@ export function refreshAsteroidArcs(route) {
     const side = turnSides[i], back = approachDirections[i]
     // Cross the sight line between the two bodies. Looking in the direction
     // of travel here would leave both rocks outside a phone's field of view.
-    const c1 = start.clone().addScaledVector(side, sign * (8.4 + 1.8 * route.portrait))
+    // Broader low sweep at 01, closer rising pass at 02. Retain lateral
+    // clearance on phones where the lens starts farther from the rock.
+    const span = lerp(i ? 7.65 : 9.65, i ? 9.95 : 10.3, route.portrait)
+    const c1 = start.clone().addScaledVector(side, sign * span)
       .addScaledVector(back, -.36 * near).addScaledVector(up, sign * 2.15)
     const c2 = targets[i].clone().addScaledVector(side, sign * (2.6 + route.portrait * 2))
-      .addScaledVector(back, -5.8).addScaledVector(up, sign * 2.7)
+      .addScaledVector(back, i ? -6.55 : -5.35).addScaledVector(up, sign * (i ? 1.95 : 3.25))
     const curve = new THREE.CubicBezierCurve3(start, c1, c2, end)
     return { curve, near, far }
   })
@@ -147,7 +150,9 @@ export function journeyPose(route, progress, position, focus, up) {
   up.copy(route.up)
   if (index >= 2) {
     const { curve, near, far } = route.arcs[index - 2]
+    const envelope = raw * raw * (1 - raw) ** 2
     const u = lerp(raw, smoothstep(raw, 0, 1), index === 2 ? .73 : .79)
+      + envelope * (index === 2 ? -.38 : .46)
     curve.getPoint(u, position)
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
@@ -171,9 +176,10 @@ export function journeyPose(route, progress, position, focus, up) {
   focus.copy(route.focuses[index]).lerp(route.focuses[index + 1], flight)
   if (index === 1) {
     const bow = Math.sin(flight * Math.PI)
-    position.addScaledVector(route.side, bow * 2.25).addScaledVector(route.up, -.82 * bow)
+    const span = lerp(1, .68, route.portrait)
+    position.addScaledVector(route.side, bow * 2.25 * span).addScaledVector(route.up, -.82 * bow)
     const followExit = smootherstep(raw, .035, .31) * (1 - smootherstep(raw, .32, .60))
-    focus.addScaledVector(route.side, bow * 1.24 + followExit * .44)
+    focus.addScaledVector(route.side, (bow * 1.24 + followExit * .44) * span)
       .addScaledVector(route.up, -.22 * bow + followExit * .16)
   }
   return position

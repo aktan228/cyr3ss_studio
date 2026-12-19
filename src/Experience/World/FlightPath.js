@@ -29,7 +29,7 @@ const course = [
                 [  6,   3.5,   97,      9,    3,     4.1 ],
   /* belt    */ [ -7,  11.0,   65,     20,   30,     2.0 ],
   /* descent */ [ -4,   3.5,   25,     -2,   -2,    -2.1 ],
-                [  2,   2.1,    7.5,    0,    0,    -1.4 ],
+                [  1.55, 1.65,   8.3,    0,    0,    -.94 ],
   /* rest    */ [  0,   0,      0,      0,    0,     0   ],
                 [  0,   0,      0,      0,    0,     0   ],
                 [  0,   0,      0,      0,    0,     0   ],
@@ -59,9 +59,11 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
   const pitch = -Math.atan2(position.y, Math.hypot(position.z, position.x))
   const yaw = Math.atan2(position.x, position.z)
   rotation.set(lerp(degToRad(value(4)), pitch, focus),
-    lerp(degToRad(value(3)) * lateral, yaw, focus), degToRad(value(5)), 'YXZ')
+    lerp(degToRad(value(3)) * lateral, yaw, focus), degToRad(value(5)) * lerp(.68, 1, width), 'YXZ')
 
   out.rush = smootherstep(t, .15, 2.6) * (1 - smootherstep(t, 3.6, 6.55))
+  const settle = smootherstep(t, 5.35, 6.35) * (1 - smootherstep(t, 6.35, FLIGHT_DURATION))
+  out.lensOffset = out.rush * LENS_TRAVEL + .42 * settle
   out.fade = 1 - smootherstep(t, 4.85, 6.6)
   out.arrival = smootherstep(t, 5.4, FLIGHT_DURATION)
   return out

@@ -18,7 +18,8 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   // threshold. Only the leader endpoints follow the silhouette exactly.
   const compact = height <= 540
   const stacked = width / height < 1.22 || width < 710 && !compact
-  const sideMargin = compact && !stacked ? 64 : 20
+  const railAtBottom = width / height <= .8 || (width <= 760 && height >= width)
+  const sideMargin = railAtBottom ? 20 : compact ? 64 : 86
   const margin = width < 600 ? 20 : 32
   const titleWidth = Math.min(compact ? 157 : 215, width - 2 * margin)
   const buttonWidth = compact ? 117 : 142
@@ -26,7 +27,7 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   const cy = (minY + maxY) * .5
   const top = compact ? 68 : 96
   const gap = Math.min(54, height * .058)
-  const reserve = stacked ? (height < 620 ? 79 : 110) : 58
+  const reserve = stacked ? (height < 620 ? 88 : 114) : 58
   const fit = THREE.MathUtils.clamp
   const tx = stacked ? cx + width * .23 - titleWidth / 2 : Math.max(maxX + gap, width * .686)
   const ty = stacked ? minY - gap - 54 : cy - height * .19 - 27
@@ -116,6 +117,20 @@ export default class AsteroidHologram {
       if (this.canExplore()) this.experience.explorePanel?.open(this.index, this.explore)
     }
     this.explore.addEventListener('click', this.onExplore)
+    this.onMagnet = event => {
+      const rect = this.previousButton
+      if (!rect || event.pointerType === 'touch' || this.experience.navigation.reducedMotion?.matches) return
+      const dx = (event.clientX - rect.x) / rect.width - .5
+      const dy = (event.clientY - rect.y) / rect.height - .5
+      this.explore.style.setProperty('--pull-x', (dx * 6).toFixed(1) + 'px')
+      this.explore.style.setProperty('--pull-y', (dy * 4).toFixed(1) + 'px')
+    }
+    this.clearMagnet = () => {
+      this.explore.style.removeProperty?.('--pull-x')
+      this.explore.style.removeProperty?.('--pull-y')
+    }
+    this.explore.addEventListener('pointermove', this.onMagnet)
+    this.explore.addEventListener('pointerleave', this.clearMagnet)
   }
 
   destroy() {
@@ -123,6 +138,8 @@ export default class AsteroidHologram {
     this.experience.canvas?.removeEventListener('pointermove', this.onMove)
     this.experience.canvas?.removeEventListener('pointerleave', this.onLeave)
     this.explore.removeEventListener('click', this.onExplore)
+    this.explore.removeEventListener('pointermove', this.onMagnet)
+    this.explore.removeEventListener('pointerleave', this.clearMagnet)
   }
 
   canExplore() {
@@ -143,7 +160,7 @@ export default class AsteroidHologram {
     }
     if (node === this.panel) this.previousName = rect
     else this.previousButton = rect
-    const transform = 'translate3d(' + Math.round(rect.x) + 'px,' + Math.round(rect.y) + 'px,0)'
+    const transform = 'translate3d(' + rect.x.toFixed(2) + 'px,' + rect.y.toFixed(2) + 'px,0)'
     if (node.style.transform !== transform) node.style.transform = transform
     if (!previous || previous.width !== rect.width || previous.height !== rect.height) {
       node.style.width = rect.width + 'px'
@@ -152,6 +169,8 @@ export default class AsteroidHologram {
   }
 
   hide() {
+    if (this.root.hidden) return
+    this.clearMagnet()
     this.moveFocusToRail()
     this.root.hidden = true
     this.onLeave()
@@ -229,7 +248,8 @@ export default class AsteroidHologram {
     const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
     const lower = layout.explore
     const snap = this.root.hidden || this.index !== index || this.width !== width || this.height !== height
-    const follow = snap || nav.reducedMotion?.matches ? 1 : 1 - Math.exp(-.012 * (e.time?.delta ?? 16))
+    const rate = e.camera.isDragging ? .017 : .009
+    const follow = snap || nav.reducedMotion?.matches ? 1 : 1 - Math.exp(-rate * (e.time?.delta ?? 16))
     this.width = width
     this.height = height
     this.place(this.panel, layout, follow)
