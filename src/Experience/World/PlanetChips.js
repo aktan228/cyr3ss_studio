@@ -43,18 +43,21 @@ export function createPlanetChips(body, crust, exitFrame, mobile) {
         vec3 a = transpose(uExitFrame) * position / uRadius;
         float start = .14 + distance(a, vec3(-.54, .41, .73)) * .062 + grainSeed.x * .16;
         float age = clamp((uProgress - start) / (.27 + .18 * grainSeed.y), 0., 1.);
-        float travel = age * age * (2.15 - age * 1.15);
+        float travel = mix(age * age * (2.15 - age * 1.15), age * (2. - age), .42 * grainSeed.w);
         vec3 dir = vec3(a.xy + grainSeed.xy - .5, a.z * .29 - .23);
         float angle = age * (grainSeed.z - .5) * .83;
         dir.xy = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * dir.xy;
         vec3 p = a + dir * ((.46 + grainSeed.z * 2.96) * travel + .23 * age);
+        p.z += (grainSeed.y - .5) * travel * 1.26;
+        p.xy += vec2(-dir.y, dir.x) * grainSeed.w * age * age * .27;
         vec4 view = modelViewMatrix * vec4((uExitFrame * p) * uRadius, 1.);
         float visibility = smoothstep(0., .10, age) * (1. - smoothstep(.38, 1., age));
         float size = mix(.003 + grainSeed.y * .008, .05 + .20 * age, grainSeed.w);
         float scale = uResolution * projectionMatrix[1][1] * uRadius / max(-view.z, 1.);
         gl_PointSize = clamp(scale * size, 1., 64.);
         gl_Position = projectionMatrix * view;
-        vDust = vec3(visibility, grainSeed.w, grainSeed.z);
+        float key = clamp(.55 + .35 * dot(a, vec3(.54,.76,.35)), .2, 1.);
+        vDust = vec3(visibility * (.47 + .66 * key) * smoothstep(.55, 2., -view.z), grainSeed.w, grainSeed.z);
       }
     `,
     fragmentShader: `

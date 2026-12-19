@@ -92,6 +92,7 @@ export default class EclipseIntro {
         if (this.destroyed) return
       }
       world.passingStars.group.visible = true
+      if (world.debris && !this.skipFlight) world.debris.mesh.visible = true
       world.instagram?.prepareWarm?.()
       postProcessing.update()
       if (!this.reducedMotion.matches && matchMedia('(any-hover: hover)').matches) {
@@ -102,6 +103,7 @@ export default class EclipseIntro {
         world.instagram?.finishWarm?.()
         if (this.planet.fractureProgress) this.planet.setFracture(0)
         world.passingStars.group.visible = false
+        if (world.debris) world.debris.mesh.visible = false
       }
     }
 

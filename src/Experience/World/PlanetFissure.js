@@ -45,18 +45,25 @@ export function applyPlanetFissure(material, uniforms) {
         varying vec2 vJoints;
       `)
       .replace('#include <opaque_fragment>', `
-        float hover = (1. - smoothstep(.01, .46, distance(uFissureTouch.xyz, vFissure))) *
-          uFissureTouch.w * (1. - uFissureWeb);
+        float brushDistance = distance(uFissureTouch.xyz, vFissure);
+        float pressure = clamp(uFissureTouch.w, 0., 1.);
+        float spread = .17 + .39 * pressure;
+        float hover = (1. - smoothstep(.01, spread, brushDistance)) * pressure * (1. - uFissureWeb);
+        vec2 jointWidth = min(vec2(.19), fwidth(vJoints.xy) * .38);
         if (uFissureHeat > 0. || hover > 0.) {
           float reach = distance(vFissure, vec3(-.54, .41, .73));
           float pulse = uFissureWeb * 2.65 - reach + .16 * sin(dot(vFissure, vec3(14., -7., 8.)));
           float arrival = smoothstep(-.17, .31, pulse);
           float fracture = arrival * uFissureHeat;
-          float branch = smoothstep(.63, .97, vJoints.y) * (.27 + .43 * uFissureOpen);
-          float seam = max(smoothstep(.63, .98, vJoints.x), branch);
+          float secondary = smoothstep(.03, .47, pulse + .075 * sin(dot(vFissure, vec3(-19.,31.,7.))));
+          float branch = smoothstep(.63 - jointWidth.y, .97 + jointWidth.y, vJoints.y)
+            * (.27 + .43 * uFissureOpen) * max(secondary, hover);
+          float seam = max(smoothstep(.63 - jointWidth.x, .98 + jointWidth.x, vJoints.x), branch);
           float halo = max(vJoints.x * .22, vJoints.y * .09);
           float flicker = .55 + .25 * sin(dot(vFissure, vec3(28., 17., 41.)));
           outgoingLight *= 1. + hover * .58 - uFissureOpen * .28;
+          float front = 1. - smoothstep(.0, .13, abs(pulse - .07));
+          outgoingLight += vec3(.09,.34,.65) * front * seam * uFissureHeat;
           outgoingLight += vec3(.13, .59, 1.39) * (seam + halo) * (fracture + hover * .37) * flicker;
           #ifdef USE_EMISSIVEMAP
             vec3 trace = texture2D(emissiveMap, vEmissiveMapUv).rgb;

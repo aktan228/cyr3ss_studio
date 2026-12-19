@@ -91,8 +91,24 @@ export default class AsteroidHologram {
     this.turn = new THREE.Quaternion()
     this.idle = new THREE.Quaternion()
     this.axis = new THREE.Vector3()
+    this.clipFromLocal = new THREE.Matrix4()
+    this.modelFromHull = new THREE.Matrix4()
+    this.unitScale = new THREE.Vector3(1, 1, 1)
     this.anchor = new THREE.Vector2()
     this.index = -1
+    this.pointer = new THREE.Vector2()
+    this.onMove = event => {
+      if (event.pointerType === 'touch' || event.buttons || !this.canExplore()) return
+      this.pointer.set(event.clientX, event.clientY)
+      this.cursorDirty = true
+    }
+    this.onLeave = () => {
+      this.cursorDirty = false
+      this.hovering = false
+      this.experience.canvas?.classList?.remove('over-fragment')
+    }
+    experience.canvas?.addEventListener('pointermove', this.onMove, { passive: true })
+    experience.canvas?.addEventListener('pointerleave', this.onLeave)
     this.onExplore = event => {
       event.preventDefault()
       if (this.canExplore()) this.experience.explorePanel?.open(this.index, this.explore)
@@ -100,11 +116,16 @@ export default class AsteroidHologram {
     this.explore.addEventListener('click', this.onExplore)
   }
 
-  destroy() { this.explore.removeEventListener('click', this.onExplore) }
+  destroy() {
+    this.onLeave()
+    this.experience.canvas?.removeEventListener('pointermove', this.onMove)
+    this.experience.canvas?.removeEventListener('pointerleave', this.onLeave)
+    this.explore.removeEventListener('click', this.onExplore)
+  }
 
   canExplore() {
-    const { navigation, explorePanel } = this.experience
-    return !this.root.hidden && !explorePanel?.isOpen && !navigation.transitioning
+    const { navigation, explorePanel, contactPanel } = this.experience
+    return !this.root.hidden && !explorePanel?.isOpen && !contactPanel?.isOpen && !navigation.transitioning
       && navigation.progress === VISIT_STOPS[this.index + 1]
   }
 
@@ -128,16 +149,24 @@ export default class AsteroidHologram {
     }
   }
 
+  hide() {
+    this.root.hidden = true
+    this.onLeave()
+  }
+
   update() {
     const e = this.experience, nav = e.navigation, core = e.world.planetCore
-    if (!e.ready || !nav.route || document.hidden) { this.root.hidden = true; return }
+    if (this.hovering && (!this.canExplore() || e.camera.isDragging)) {
+      this.onLeave()
+    }
+    if (!e.ready || !nav.route || document.hidden) return this.hide()
     let index = 0
     for (let i = 1; i < 3; i++) if (Math.abs(nav.progress - VISIT_STOPS[i + 1]) < Math.abs(nav.progress - VISIT_STOPS[index + 1])) index = i
     const stop = VISIT_STOPS[index + 1]
     const span = Math.abs(stop - VISIT_STOPS[index + (nav.progress < stop ? 0 : 2)])
     const remaining = Math.abs(nav.progress - stop) / span
     const opacity = 1 - THREE.MathUtils.smoothstep(remaining, .005, nav.targetProgress === stop ? .155 : .08)
-    if (opacity < 0.01 || !core.fractureAsset?.visible) { this.root.hidden = true; return }
+    if (opacity < 0.01 || !core.fractureAsset?.visible || !core.shardOutlines) return this.hide()
     const target = nav.route.targets[index], camera = e.camera.instance
     const asset = core.fractureAsset
     asset.updateWorldMatrix(true, false)
@@ -152,7 +181,7 @@ export default class AsteroidHologram {
     this.center.add(targets[label])
     camera.updateMatrixWorld(true)
     this.point.copy(this.center).applyMatrix4(asset.matrixWorld).project(camera)
-    if (this.point.z < -1 || this.point.z > 1 || Math.abs(this.point.x) > 1.15 || Math.abs(this.point.y) > 1.15) { this.root.hidden = true; return }
+    if (this.point.z < -1 || this.point.z > 1 || Math.abs(this.point.x) > 1.15 || Math.abs(this.point.y) > 1.15) return this.hide()
     const { width, height } = e.sizes
     const x = (this.point.x * 0.5 + 0.5) * width, y = (-this.point.y * 0.5 + 0.5) * height
     // The labels appear after the fragments have reached their final formation.
@@ -161,15 +190,29 @@ export default class AsteroidHologram {
     const turn = core.fractureUniforms.uShardTurns.value[label]
     this.turn.setFromAxisAngle(this.axis.set(turn.x, turn.y, turn.z), turn.w)
     this.idle.setFromAxisAngle(core.shardAxes[label], angle).multiply(this.turn)
+    // One homogeneous transform per hull vertex. The hit area and both
+    // leaders share the same projected coordinates.
+    this.modelFromHull.compose(this.center, this.idle, this.unitScale)
+    this.clipFromLocal.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(asset.matrixWorld).multiply(this.modelFromHull)
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
     for (let i = 0; i < outline.offsets.length; i++) {
-      this.base.copy(outline.offsets[i]).applyQuaternion(this.idle).add(this.center).applyMatrix4(asset.matrixWorld).project(camera)
+      this.base.copy(outline.offsets[i]).applyMatrix4(this.clipFromLocal)
       const px = (this.base.x * 0.5 + 0.5) * width, py = (-this.base.y * 0.5 + 0.5) * height
       outline.projected[i].set(px, py)
       minX = Math.min(minX, px)
       maxX = Math.max(maxX, px)
       minY = Math.min(minY, py)
       maxY = Math.max(maxY, py)
+    }
+    if (this.cursorDirty) {
+      this.cursorDirty = false
+      const { x: px, y: py } = this.pointer
+      this.hovering = px >= minX && px <= maxX && py >= minY && py <= maxY && this.hits(px, py)
+      e.canvas.classList.toggle('over-fragment', this.hovering)
+    } else if (this.hovering && (this.pointer.x < minX || this.pointer.x > maxX
+      || this.pointer.y < minY || this.pointer.y > maxY)) {
+      this.onLeave()
     }
     const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
     const lower = layout.explore

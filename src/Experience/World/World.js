@@ -8,6 +8,7 @@ import DistantGalaxy from './DistantGalaxy.js'
 import InstagramHologram from './InstagramHologram.js'
 import AsteroidFlybys from './AsteroidFlybys.js'
 import PassingStars from './PassingStars.js'
+import TransitDebris from './TransitDebris.js'
 
 export default class World {
   constructor() {
@@ -28,6 +29,7 @@ export default class World {
     this.instagram = new InstagramHologram(this.experience)
     this.asteroidFlybys = new AsteroidFlybys(this.experience)
     this.passingStars = new PassingStars(this.experience)
+    this.debris = new TransitDebris(this.experience)
   }
 
   update() {
@@ -43,12 +45,14 @@ export default class World {
     }
     this.asteroidFlybys.update()
     this.passingStars.update()
+    this.debris.update()
   }
 
   destroy() {
     this.instagram.destroy()
     this.asteroidFlybys.destroy()
     this.passingStars.destroy()
+    this.debris.destroy()
     this.planetCore.destroy()
     this.stars.dispose()
     this.nebula.dispose()

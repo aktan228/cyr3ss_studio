@@ -75,15 +75,15 @@ void main() {
     vec3 segment = uPointer - uPointerFrom;
     segment -= uAxis * dot(segment, uAxis);
     delta -= segment * clamp(dot(delta, segment) / max(dot(segment, segment), .000001), 0., 1.);
-    float weight = exp(-dot(delta, delta) * 9. - depth * depth * .86);
+    float weight = exp(-dot(delta, delta) * 10.5 - depth * depth * 1.35);
     vec3 radial = delta / max(length(delta), .055);
     vec3 curl = cross(uAxis, radial);
-    vec3 force = uVelocity + speed * (.5 * radial + .36 * curl - .22 * uAxis);
+    vec3 force = uVelocity + speed * (.45 * radial + .48 * curl - (.14 + .17 * anchor.w) * uAxis);
     vel += force * weight * mix(10., 19., anchor.w) * uDt;
   }
   // Slightly underdamped. The coordinator caps the integrator step at 1/60 s.
-  float frequency = mix(10., 15., anchor.w);
-  vel -= (off * frequency + 1.66 * vel) * frequency * uDt;
+  float frequency = mix(10.5, 16., anchor.w);
+  vel -= (off * frequency + 1.81 * vel) * frequency * uDt;
   vel *= min(1., 4. / max(length(vel), .001));
   gl_FragColor = vec4(vel * (1. - uReset), 1.);
 }`
@@ -129,6 +129,11 @@ void main() {
   // the travel lens needs a legible silhouette even at sub-pixel grain size.
   float spread = 1. + .38 * farView;
   vec3 p = vec3(radial * mix(radius * spread, dist, phase), mix(height, position.z, phase));
+  // The outer filaments linger behind the central fold. Both endpoints
+  // stay fixed so a reversal cannot leave a seam in the finished icon.
+  float filamentPhase = 5. * radius + 2. * aOrbit.y + aSeed * .53;
+  p.z += pulse * (.19 * sin(filamentPhase) + .34 * (aSeed - .5));
+  p.xy = turn(p.xy, pulse * (.17 + .11 * aSeed) * (1. - uGather * .4));
 
   // The camera first looks down -Y with screen-up -Z, then arcs to +Z.
   // Fold the disk upright as the lens locks, just behind the camera's turn.
@@ -143,7 +148,7 @@ void main() {
   float delayLight = (1. - aSeed) * .56;
   float scan = smoothstep(delayLight, delayLight + .44, uReveal);
   float scale = uProjection * projectionMatrix[1][1] / max(.1, -view.z);
-  float diameter = uSize * scale * (.8 + aSeed * .4) * mix(.52, 1., phase);
+  float diameter = uSize * scale * (.74 + aSeed * .46 + .08 * wake) * mix(.52, 1., phase);
   float radiusPx = max(.63, .5 * diameter);
   gl_PointSize = 2. * radiusPx + 1.;
   vDisc = vec2(radiusPx, gl_PointSize);
@@ -160,7 +165,9 @@ void main() {
   silver += vec3(.025, .098, .26) * side + vec3(.047, .11, .23) * fresnel * fresnel;
   silver += vec3(.49, .65, .81) * glint;
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
-  silver += vec3(.19, .44, .68) * (wake + .27 * bright + uStir * .21);
+  silver += vec3(.19, .44, .68) * (wake * .76 + .27 * bright + uStir * .21);
+  silver *= .76 + .24 * smoothstep(-.22,.18,position.z);
+  silver += vec3(.035,.12,.23) * fresnel * (1. - diffuse) * phase;
 
   float core = 1. - smoothstep(.21, .88, radius);
   float filament = .5 + .5 * cos(10. * radius - twist - t * .57);

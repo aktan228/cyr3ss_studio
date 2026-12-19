@@ -80,7 +80,7 @@ export default class AsteroidFlybys {
     const view = camera.instance
     const n = this.sequence++
     const radius = world.planetCore.bodyRadius || 1.65
-    const depth = view.position.distanceTo(camera.focus) + radius * (1.6 + (n % 3) * 0.6)
+    const depth = view.position.distanceTo(camera.focus) + radius * (1.65 + (n % 3) * .82)
     const halfHeight = Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * depth
     const halfWidth = halfHeight * view.aspect
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(view.quaternion)
@@ -91,6 +91,7 @@ export default class AsteroidFlybys {
     const span = halfWidth * 1.18
     rock.userData.flight = {
       age: 0,
+      crossingRate: 1 + .105 * Math.sin(n * 2.37),
       origin: view.position.clone().addScaledVector(forward, depth)
         .addScaledVector(right, -span * sign).addScaledVector(up, halfHeight * lane),
       velocity: right.multiplyScalar(2 * span * sign / ASTEROID_CROSSING)
@@ -132,7 +133,7 @@ export default class AsteroidFlybys {
     this.rocks.forEach(rock => {
       const flight = rock.userData.flight
       if (!rock.visible || !flight) return
-      flight.age += dt
+      flight.age += dt * flight.crossingRate
       if (flight.age >= ASTEROID_LIFETIME) { rock.visible = false; return }
       rock.position.copy(flight.origin).addScaledVector(flight.velocity, flight.age)
       rock.quaternion.setFromAxisAngle(flight.axis, flight.age * flight.speed).multiply(flight.rotation)

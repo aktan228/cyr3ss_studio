@@ -180,8 +180,8 @@ export default class Camera {
       const rest = !navigation.transitioning && !this.isDragging
       const amount = rest ? (navigation.index === 4 ? .32 : 1) : 0
       const follow = 1 - Math.exp(-dt * (rest ? 4.4 : 9.5))
-      const x = this.cursor.x * .029 + .0036 * Math.sin(this.viewTime * .43)
-      const y = this.cursor.y * .019 + .0026 * Math.sin(this.viewTime * .61)
+      const x = this.cursor.x * .029 + .0052 * Math.sin(this.viewTime * .43) + .0018 * Math.sin(this.viewTime * .19)
+      const y = this.cursor.y * .019 + .0038 * Math.sin(this.viewTime * .61)
       this.parallax.x += (x * amount - this.parallax.x) * follow
       this.parallax.y += (y * amount - this.parallax.y) * follow
     }

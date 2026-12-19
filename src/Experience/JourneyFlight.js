@@ -35,7 +35,9 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
     const limit = motion ? cruise + (1.25 + .16 * boost - cruise) * tilt : cruise
     const speed = clamp(remaining * (motion ? 5.8 + .6 * boost : 10), -limit, limit)
     const reversing = speed * velocity < 0
-    const rate = reversing ? 24 : 10 + 5 * (1 - smoothstep(Math.abs(remaining), 0, .55))
+    const braking = smoothstep(Math.abs(velocity), Math.abs(speed), Math.abs(speed) + .7)
+    const rate = reversing ? 18 + 6 * smoothstep(Math.abs(velocity), 0, 2)
+      : 9.4 + 2.1 * braking + 5 * (1 - smoothstep(Math.abs(remaining), 0, .55))
     const decay = Math.exp(-rate * h)
     // Integral of exponential damping, including the fraction of a frame
     // spent braking in the old direction. Retargeting never zeros velocity.

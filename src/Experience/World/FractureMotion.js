@@ -141,7 +141,10 @@ export function applyFractureMotion(material, uniforms) {
       vec3 openingOffset = fractureCenter - uOpeningOrigin;
       float pressure = smoothstep(.16 + .11 * fractureParams.z, 1., uFissure);
       vec3 fissureCenter = fractureCenter + openingOffset * (.119 * pressure);
-      float arcT = uBurst;
+      // Release the heavier core more slowly, then catch up before arrival.
+      // The derivative stays positive for all three pieces, including rewind.
+      float inertia = fractureParams.z < .5 ? -.044 : (fractureParams.z < 1.5 ? .086 : .021);
+      float arcT = uBurst + inertia * uBurst * (1. - uBurst);
       float invArc = 1.0 - arcT;
       vec3 arcCenter = invArc * invArc * fissureCenter + 2.0 * invArc * arcT * burstTarget + arcT * arcT * target;
       vec3 shardOffset = shardRotate(position - fractureCenter);

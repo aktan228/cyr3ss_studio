@@ -143,12 +143,18 @@ export function journeyPose(route, progress, position, focus, up) {
   up.copy(route.up)
   if (index >= 2) {
     const { curve, near, far } = route.arcs[index - 2]
-    const u = lerp(raw, smoothstep(raw, 0, 1), .68)
+    const u = lerp(raw, smoothstep(raw, 0, 1), index === 2 ? .73 : .79)
     curve.getPoint(u, position)
-    const blend = smootherstep(raw, .035, .49)
+    // The second turn is wider. Pick up its destination earlier, while
+    // the near silhouette is still crossing the frame. Rewind retraces it.
+    const lead = (index === 2 ? .024 : .048) * (1 - route.portrait * .55)
+    const blend = smootherstep(raw, .03, .49 - lead)
     outgoing.subVectors(route.targets[index - 2], position).normalize()
     incoming.subVectors(route.targets[index - 1], position).normalize()
-    focus.copy(outgoing).lerp(incoming, blend).normalize()
+    const shoulder = Math.sin(Math.PI * raw) ** 2 * (index === 2 ? 1 : -1)
+    focus.copy(outgoing).lerp(incoming, blend)
+      .addScaledVector(route.up, shoulder * .024)
+      .addScaledVector(route.turnSides[index - 2], shoulder * (.025 - .017 * route.portrait)).normalize()
       .multiplyScalar(lerp(near, far, u)).add(position)
     return position
   }

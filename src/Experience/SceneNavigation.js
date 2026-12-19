@@ -308,6 +308,7 @@ export default class SceneNavigation {
     camera.endDrag?.(true)
     if (!this.route) {
       this.route = createJourneyPath(camera)
+      if (!this.reducedMotion.matches) this.experience.world.debris?.layout(this.route)
       const { targets, approachDirections, burstTargets, up } = this.route
       const core = this.experience.world.planetCore
       core.setShardRoute(frameShardCenters(core, this.route), approachDirections.slice(0, 3), burstTargets, up)
@@ -419,12 +420,17 @@ export default class SceneNavigation {
       if (stop > 0) camera.focus.copy(route.targets[stop - 1])
       camera.distance = camera.targetDistance = stop ? arrivalDistance(camera, stop - 1) : route.homeDistance
       camera.updateCameraTransform()
-    } else if (this.inspectionRejoin.active) {
-      // Keep the current view as the new source instead of joining a stale
-      // destination after orientationchange.
+    } else if (this.transitioning && !this.reducedMotion.matches && this.targetProgress !== this.progress) {
+      // Rebuild from the view on screen after a resize, even on a canonical
+      // leg. Otherwise the next tick starts from the resized path in one jump.
       const target = this.targetProgress
+      const velocity = this.flight.velocity
+      const scrubVelocity = this.scrubVelocity
+      const wasScrubbing = this.scrubbing
       this.beginInspection()
-      this.select(target, this.manual, false, this.flightSpeedScale)
+      this.select(target, this.manual, wasScrubbing, this.flightSpeedScale)
+      this.flight.velocity = velocity
+      this.scrubVelocity = scrubVelocity
     }
   }
 

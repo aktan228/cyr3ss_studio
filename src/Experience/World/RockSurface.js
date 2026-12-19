@@ -62,7 +62,13 @@ export function applyCrustSurface(material, field) {
         float dust = rockNoise(vStonePoint * 24.0);
         float albedo = dot(diffuseColor.rgb, vec3(.23, .69, .08));
         vec3 basalt = mix(vec3(.62, .70, .83), vec3(.99, .98, .96), smoothstep(.14, .54, albedo));
-        diffuseColor.rgb = basalt * albedo * (.53 + .37 * crustGrain + .20 * dust);
+        float cavity = (1. - smoothstep(.02, .28, albedo)) * (1. - dust);
+        diffuseColor.rgb = basalt * albedo * (.53 + .37 * crustGrain + .20 * dust) * (1. - .26 * cavity);
+      `)
+      .replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        float crystals = smoothstep(.52, .84, crustGrain) * smoothstep(.18, .56, albedo);
+        roughnessFactor = clamp(roughnessFactor + .1 * cavity - .26 * crystals, .46, .98);
       `)
       .replace('#include <emissivemap_fragment>', `
         #ifdef USE_EMISSIVEMAP
@@ -79,13 +85,13 @@ export function applyCrustSurface(material, field) {
         float flecks = max(0., dot(normal, vec3(.52, .78, .35)));
         reflectedLight.indirectDiffuse *= mix(vec3(.16, .19, .27), vec3(1.1), facing);
         reflectedLight.directDiffuse *= .88;
-        reflectedLight.directSpecular *= .72 + .28 * dust;
+        reflectedLight.directSpecular *= .72 + .28 * dust + .33 * crystals;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (.03 + .24 * flecks) * facing;
         reflectedLight.indirectSpecular += vec3(.16, .34, .60) * horizon *
           (.11 + .50 * facing) * (.36 + flecks + .35 * crustGrain);
       `)
   }
-  material.customProgramCacheKey = () => 'persistent-planet-basalt-v1'
+  material.customProgramCacheKey = () => 'persistent-planet-basalt-v2'
 }
 
 // Off-axis cleavage planes, fractured quartz and fine grain follow the
@@ -96,6 +102,14 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
   material.onBeforeCompile = shader => {
     if (heat) shader.uniforms.uRockHeat = heat
     if (veins) shader.uniforms.uShardVeins = veins
+    if (veins) {
+      // Only the cut faces of the three rigid bodies carry fractureParams.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vCutId;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCutId = fractureParams.z;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vCutId;')
+    }
     if (field) shader.uniforms.uMinerals = { value: field }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRockPosition;')
@@ -131,10 +145,30 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
       float hostDensity = clamp(.65 * beds + .54 * grit + .57 * quartz + .66 * powder - .82, .08, 1.65);
       vec3 host = mix(vec3(.079, .093, .128), vec3(.35, .36, .365), strata);
       diffuseColor.rgb = host * hostDensity + vec3(.13, .19, .27) * (seams + fleck);
+      ${veins ? `
+        float basaltCut = 1. - step(.5, vCutId);
+        float ironCut = step(1.5, vCutId);
+        float iceCut = 1. - basaltCut - ironCut;
+        float iron = ironCut * smoothstep(.42,.71,beds) * smoothstep(.33,.62,grit);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.66,.84,1.07), iceCut);
+        diffuseColor.rgb *= 1. - .31 * ironCut;
+        diffuseColor.rgb += iron * vec3(.12,.14,.17);
+        diffuseColor.rgb *= 1. - basaltCut * .32 * (1. - grit);
+      ` : ''}
     `)
+    if (veins) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + .09 * basaltCut - .21 * iceCut - .46 * iron, .34, .98);
+      `)
+      .replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, .72, iron);
+      `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
       float rockHeight = (beds * .0058 + grain * .006 + grit * .0023 + powder * .0014 - seams * .0016);
+      ${veins ? 'rockHeight *= 1. + .32 * basaltCut - .24 * iron;' : ''}
       vec3 rockDx = dFdx(-vViewPosition), rockDy = dFdy(-vViewPosition);
       vec3 rockR1 = cross(rockDy, normal), rockR2 = cross(normal, rockDx);
       float rockDet = dot(rockDx, rockR1);
@@ -151,6 +185,7 @@ export function applyRockSurface(material, { glow = false, glowStrength = 1, hea
       ${glow ? `
         float hotVeins = seams * (.40 + 1.05 * fleck + .6 * powder);
         float blueHeat = hotVeins + fleck * .14;
+        ${veins ? 'blueHeat *= .7 + iceCut * .62 + ironCut * .16;' : ''}
         ${heat ? 'outgoingLight += vec3(.10,.43,.85) * uRockHeat * (hostDensity * .47 + blueHeat);' : ''}
         outgoingLight += vec3(.04, .43, 1.12) * blueHeat * ${veins ? 'uShardVeins' : strength.toFixed(3)};
       ` : ''}

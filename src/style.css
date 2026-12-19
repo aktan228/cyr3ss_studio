@@ -41,6 +41,7 @@ html, body {
 }
 
 #webgl { touch-action: none; cursor: grab; }
+#webgl.over-fragment { cursor: pointer; }
 #webgl.is-orbiting { cursor: grabbing; }
 #app {
   --ink: #f2f7ff;
@@ -336,6 +337,37 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
   .holo-project { font-size: 18px; }
   .home-brand { width: 112px; }
   .instagram-contact-root { left: auto; right: var(--edge); transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes hud-enter {
+    from { opacity: 0; translate: 0 7px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes trace-edge {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  .scene-ready .hud-header button { animation: hud-enter .54s var(--ease-out) backwards; }
+  .scene-ready .hud-header .contact-open { animation-delay: .075s; }
+  .scene-ready .world-route-list { animation: hud-enter .56s .12s var(--ease-out) backwards; }
+  .scene-ready .site-legal { animation: hud-enter .45s .19s var(--ease-out) backwards; }
+  .asteroid-hologram:not([hidden]) polyline {
+    stroke-dasharray: 1 1;
+    animation: trace-edge .38s var(--ease-out) backwards;
+  }
+  .asteroid-hologram:not([hidden]) .holo-explore-leader { animation-delay: .065s; }
+  .holo-title { animation: hud-enter .28s .07s var(--ease-out) backwards; }
+  .holo-project { animation: hud-enter .36s .11s var(--ease-out) backwards; }
+  .holo-explore .holo-action-label { animation: hud-enter .3s .14s var(--ease-out) backwards; }
+  .world-step-label { transition-delay: 0s; }
+  .world-route:hover li:nth-child(2) .world-step-label { transition-delay: .025s; }
+  .world-route:hover li:nth-child(3) .world-step-label { transition-delay: .05s; }
+  .world-route:hover li:nth-child(4) .world-step-label { transition-delay: .075s; }
+  .world-route:hover li:nth-child(5) .world-step-label { transition-delay: .1s; }
+  .instagram-contact-root .holo-panel { translate: 0 6px; transition: translate .24s, background .28s, border-color .22s; }
+  body[data-world='socials'] .instagram-contact-root .holo-panel {
+    translate: 0 0; transition: translate .5s .09s var(--ease-out), background .28s, border-color .22s;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   #app *, #app *::before, #app *::after { transition: none !important; animation: none !important; }
