@@ -63,6 +63,7 @@ uniform vec3 uPointer, uPointerFrom, uVelocity, uAxis;
 `
 
 export const velocityShader = physicsUniforms + /* glsl */`
+uniform sampler2D uLinks;
 void main() {
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 anchor = texture2D(uRest, uv);
@@ -88,6 +89,12 @@ void main() {
     vel += curl * (speed * skirt * 3.2 * uDt);
     vel += force * weight * mix(10., 19., anchor.w) * uDt / (1. + .048 * speed);
   }
+  // Couple offsets, not absolute positions. The stationary logo is an
+  // exact equilibrium, including the gap between the lens and its frame.
+  vec4 peers = floor(texture2D(uLinks, uv) * 255. + .5);
+  vec3 leftOff = texture2D(textureOffset, (peers.xy + .5) / resolution.xy).xyz;
+  vec3 rightOff = texture2D(textureOffset, (peers.zw + .5) / resolution.xy).xyz;
+  vel += (leftOff + rightOff - 2. * off) * (32. * uDt);
   // Slightly underdamped. The coordinator caps the integrator step at 1/60 s.
   float frequency = mix(10.5, 16., anchor.w) * (1. + .17 * smoothstep(.035, .24, length(off)));
   vel -= (off * frequency + 1.81 * vel) * frequency * uDt;
@@ -109,7 +116,7 @@ export const particleVertex = noise + /* glsl */`
 attribute vec3 aOrbit;
 attribute float aSeed;
 uniform sampler2D uOffset, uParticleVelocity;
-uniform float uTime, uReveal, uGather, uMorph, uSize, uProjection, uMotion, uStir, uFlow, uFineMotion;
+uniform float uTime, uReveal, uGather, uMorph, uSize, uProjection, uMotion, uStir, uFlow, uFineMotion, uTurnLight;
 varying vec4 vLight;
 varying vec2 vDisc;
 
@@ -122,7 +129,9 @@ void main() {
   float t = uTime * uMotion;
   float dist = length(position.xy);
   float layer = smoothstep(-.31, .31, position.z);
-  float delay = .078 * aSeed + .128 * smoothstep(.65, 1.55, dist) + .084 * layer;
+  // Resolve the lens first, the outer ribbon next and the corner last.
+  float corner = smoothstep(.56, .73, min(position.x, position.y)) * (1. - smoothstep(.17, .23, length(position.xy - vec2(.79))));
+  float delay = .052 * aSeed + .14 * smoothstep(.68, 1.16, dist) + .072 * layer + .026 * corner;
   float phase = smoothstep(delay, delay + .71, uMorph);
   float free = 1. - phase;
   float pulse = phase * free * 4.;
@@ -140,7 +149,8 @@ void main() {
   // The outer filaments linger behind the central fold. Both endpoints
   // stay fixed so a reversal cannot leave a seam in the finished icon.
   float filamentPhase = 5. * radius + 2. * aOrbit.y + aSeed * .53;
-  p.z += pulse * (.16 * sin(filamentPhase) + .23 * (aSeed - .5) + .38 * (layer - .5));
+  p.z += pulse * (.17 * sin(filamentPhase) + .19 * (aSeed - .5) + .54 * (layer - .5));
+  p.xy += pulse * radial * (.10 * (layer - .5) + .043 * sin(2. * filamentPhase));
   p.xy = turn(p.xy, pulse * (.17 + .11 * aSeed) * (1. - uGather * .4));
 
   // The camera first looks down -Y with screen-up -Z, then arcs to +Z.
@@ -178,6 +188,8 @@ void main() {
   silver *= (.54 + .4 * band) * (.52 + .82 * aSeed);
   silver *= mix(vec3(.62,.76,.94), vec3(1.07,1.04,1.), layer);
   float bevel = (1. - abs(normal.z)) * (.36 + .64 * side);
+  float turnRim = smoothstep(.27, .92, fresnel) * (.53 + .47 * N.x * uTurnLight);
+  silver += vec3(.055,.13,.23) * turnRim * uStir * phase;
   float shoulder = bevel * (1. - smoothstep(.48, .95, bevel));
   silver += vec3(.043,.076,.098) * shoulder * phase;
   silver += vec3(.039,.114,.204) * bevel * (.51 + .49 * layer + .28 * uStir);

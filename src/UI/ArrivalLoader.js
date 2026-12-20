@@ -28,14 +28,16 @@ export default class ArrivalLoader {
   }
 
   update() {
-    if (this.failed) return
+    if (this.failed || this.revealed) return
     const now = performance.now()
     const dt = Math.min(120, now - this.lastTick)
     this.lastTick = now
     const delta = this.target - this.progress
     if (delta <= 0) return
-    this.progress += (this.motion.matches || document.hidden || delta < .4)
-      ? delta : delta * (1 - Math.exp(-dt / (this.finished ? 62 : 130)))
+    // Do not let the meter race far ahead of the number on a warm cache.
+    const duration = this.finished ? 58 : this.preparing ? 93 : 125
+    this.progress += (this.motion.matches || document.hidden || delta < .35)
+      ? delta : delta * (1 - Math.exp(-dt / duration))
     const percent = Math.floor(this.progress)
     if (percent !== this.lastPercent) {
       this.number.textContent = percent + '%'
@@ -52,6 +54,7 @@ export default class ArrivalLoader {
     clearTimeout(this.timeout)
     this.target = 90
     this.status.textContent = 'PREPARING SCENE'
+    this.root.classList.add('is-preparing')
     try {
       await this.prepareScene?.(fraction => {
         this.target = Math.max(this.target, 90 + 10 * fraction)
@@ -68,6 +71,8 @@ export default class ArrivalLoader {
   }
 
   reveal() {
+    if (this.revealed || this.failed) return
+    this.revealed = true
     clearInterval(this.tick)
     this.root.classList.add('is-complete')
     this.status.textContent = 'LOADING COMPLETE'

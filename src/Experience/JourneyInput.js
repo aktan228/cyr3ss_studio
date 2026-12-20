@@ -1,6 +1,19 @@
 import * as THREE from 'three'
 import { VISIT_STOPS } from './JourneyPath.js'
 
+// Navigation and the SOCIALS turntable must choose the same axis. Wait
+// through diagonal jitter, then prefer travel on an exact diagonal.
+export function touchAxis(dx, dy) {
+  const x = Math.abs(dx), y = Math.abs(dy)
+  const distance = Math.max(x, y)
+  if (distance < 8 || (distance < 19 && Math.abs(x - y) < .22 * distance)) return null
+  return x > y ? 'horizontal' : 'vertical'
+}
+
+export function releaseWeight(milliseconds) {
+  return 1 - THREE.MathUtils.smootherstep(milliseconds, 12, 92)
+}
+
 export const ASTEROID_CLEARANCE_MIN = 2.55
 export const ASTEROID_CLEARANCE_MARGIN = 0.50
 const clearanceOffset = new THREE.Vector3()

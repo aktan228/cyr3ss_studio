@@ -27,6 +27,34 @@ function roundedProfile(out, t, x, y, radius) {
   }
 }
 
+// Pair nearby samples twice, with staggered cells so the response can
+// cross a cell boundary. Each spring is reciprocal. An unmatched texel
+// points at itself. The two UV pairs fit in one RGBA8 texel (side <= 256).
+export function brushLinks(positions, side) {
+  if (side > 256 || side * side * 3 !== positions.length) throw new RangeError('Invalid brush grid')
+  const links = new Uint8Array(side * side * 4)
+  const pending = new Int32Array(64 * 64 * 16)
+  for (let pass = 0; pass < 2; pass++) {
+    pending.fill(-1)
+    const shift = pass * .5
+    for (let i = 0; i < side * side; i++) {
+      const x = Math.floor(positions[3*i] * 16 + shift) + 32
+      const y = Math.floor(positions[3*i+1] * 16 + shift) + 32
+      const z = Math.floor(positions[3*i+2] * 16 + shift) + 8
+      const cell = x + 64 * (y + 64 * z)
+      const peer = pending[cell]
+      pending[cell] = peer < 0 ? i : -1
+      const j = peer < 0 ? i : peer
+      const a = i * 4 + pass * 2, b = j * 4 + pass * 2
+      links[a] = j % side
+      links[a+1] = Math.floor(j / side)
+      links[b] = i % side
+      links[b+1] = Math.floor(i / side)
+    }
+  }
+  return links
+}
+
 // Surface and orbit are two poses of the same particle. A low-discrepancy
 // sequence covers the bevel without clumping at the mesh triangulation.
 export function sampleInstagram(count) {

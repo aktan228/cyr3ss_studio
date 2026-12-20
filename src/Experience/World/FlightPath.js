@@ -61,10 +61,13 @@ export function flightPose(time, homeDistance, position, rotation, mobile = fals
   rotation.set(lerp(degToRad(value(4)), pitch, focus),
     lerp(degToRad(value(3)) * lateral, yaw, focus), degToRad(value(5)) * lerp(.68, 1, width), 'YXZ')
 
-  out.rush = smootherstep(t, .15, 2.6) * (1 - smootherstep(t, 3.6, 6.55))
+  // Let the foreground streaks lead the widening lens by a fraction of
+  // a second. Pull them back before the engraving crosses the frame.
+  const surge = smootherstep(t, .15, 2.6) * (1 - smootherstep(t, 3.6, 6.55))
+  out.rush = smootherstep(t, .12, 2.32) * (1 - smootherstep(t, 3.45, 6.06))
   const settle = smootherstep(t, 5.35, 6.35) * (1 - smootherstep(t, 6.35, FLIGHT_DURATION))
   // Let the lens settle a little ahead of the final positional stop.
-  out.lensOffset = out.rush * LENS_TRAVEL + lerp(.27, .38, width) * settle * (1 - smootherstep(t, 6.5, 7.55))
+  out.lensOffset = surge * LENS_TRAVEL + lerp(.27, .38, width) * settle * (1 - smootherstep(t, 6.5, 7.55))
   out.fade = 1 - smootherstep(t, 4.85, 6.6)
   out.arrival = smootherstep(t, 5.4, FLIGHT_DURATION)
   return out

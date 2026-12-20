@@ -37,7 +37,19 @@ export default class EclipseIntro {
     experience.world.stars.points.visible = false
     experience.renderer.instance.setClearColor(Config.colors.bg)
     this.scenery = new FlightScenery(experience, !this.skipFlight)
-    this.onSkip = () => { if (this.active) this.finish() }
+    this.onSkip = () => {
+      if (!this.active) return
+      // Commit HOME and return focus synchronously. A short exposure change
+      // softens a long cut without delaying input or moving the camera.
+      const remaining = FLIGHT_DURATION - this.elapsed
+      this.finish()
+      if (!this.reducedMotion.matches && remaining > .35) {
+        this.exposure = this.experience.canvas?.animate?.(
+          [{ opacity: 1 - .36 * smootherstep(remaining, .35, 1.8) }, { opacity: 1 }],
+          { duration: 295, easing: 'cubic-bezier(.18,.67,.3,1)' },
+        )
+      }
+    }
     this.motionChanged = () => { if (this.reducedMotion.matches) this.onSkip() }
     this.onKey = event => { if (event.key === 'Escape') this.onSkip() }
     this.onVisibilityChange = () => {
@@ -239,6 +251,7 @@ export default class EclipseIntro {
   destroy() {
     if (this.destroyed) return
     this.destroyed = true
+    this.exposure?.cancel()
     this.active = false
     this.unbind()
     if (this.disposeHandle !== null) window.cancelIdleCallback?.(this.disposeHandle)

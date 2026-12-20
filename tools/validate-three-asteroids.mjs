@@ -137,6 +137,9 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   const paused = input.progress
   let horizontalRotation = 0
   input.experience.camera.applyOrbitRotation = dx => { horizontalRotation += dx }
+  input.onTouchMove({ pointerType: 'touch', pointerId: 2, clientX: 10, clientY: 109 })
+  assert.equal(input.touch.axis, null)
+  assert.equal(horizontalRotation, 0)
   input.onTouchMove({ pointerType: 'touch', pointerId: 2, clientX: 28, clientY: 101 })
   assert(horizontalRotation < 0, 'horizontal drag rotates the view')
   assert.equal(input.targetProgress, paused, 'horizontal inspection does not scroll')
@@ -145,6 +148,15 @@ for (const aspect of [1440 / 900, 390 / 844]) {
   // 6. Step-by-step reverse scroll from 1 through [.8, .7, .5, 0].
   input.select(1)
   arrive(1)
+  let turned = 0, consumed = 0
+  input.experience.world.instagram.rotateByKey = sign => { turned += sign; return true }
+  const key = { key: 'ArrowRight', target: { closest: () => null }, preventDefault() { consumed++ } }
+  input.onKey(key)
+  assert.equal(turned, 1)
+  assert.equal(consumed, 1)
+  input.onKey({ ...key, target: { closest: () => true } })
+  assert.equal(turned, 1, 'A focused button retains its keys')
+  assert.equal(input.hudSpeed, 0)
   for (const stop of [.8, .7, .5, 0]) {
     wheel(-3, 300, 1)
     assert.equal(input.targetProgress, stop)

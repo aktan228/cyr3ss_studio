@@ -16,21 +16,23 @@ export function hitsOutline(x, y, { projected, triangles }) {
   return false
 }
 
-export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
+export function hologramLayout(width, height, { minX, maxX, minY, maxY }, safe = {}) {
   // Pick the layout by viewport, never by a rotating face crossing a pixel
   // threshold. Only the leader endpoints follow the silhouette exactly.
   const compact = height <= 540
   const stacked = width / height < 1.22 || width < 710 && !compact
   const railAtBottom = width / height <= .8 || (width <= 760 && height >= width)
-  const sideMargin = railAtBottom ? 20 : compact ? 64 : 86
+  const sideMargin = (railAtBottom ? 20 : compact ? 64 : 86) + (safe.left || 0)
   const margin = width < 600 ? 20 : 32
-  const titleWidth = Math.min(compact ? 157 : 215, width - 2 * margin)
+  const right = margin + (safe.right || 0)
+  const titleWidth = Math.min(compact ? 157 : 215, width - margin - right)
   const buttonWidth = compact ? 117 : 142
   const cx = (minX + maxX) * .5
   const cy = (minY + maxY) * .5
-  const top = compact ? 68 : 96
+  const top = Math.max(compact ? 68 : 96, (safe.top || 0) + 58)
   const gap = Math.min(54, height * .058)
-  const reserve = stacked ? (height < 620 ? 88 : 114) : 58
+  const reserve = Math.max(stacked ? (height < 620 ? 88 : 114) : 58,
+    (safe.bottom || 0) + (railAtBottom ? 78 : 48))
   const fit = THREE.MathUtils.clamp
   const tx = stacked ? cx + width * .23 - titleWidth / 2 : Math.max(maxX + gap, width * .686)
   const ty = stacked ? minY - gap - 54 : cy - height * .19 - 27
@@ -42,11 +44,11 @@ export function hologramLayout(width, height, { minX, maxX, minY, maxY }) {
   const by = stacked ? maxY + gap : THREE.MathUtils.lerp(cy + height * .19 - 23,
     Math.min(buttonBottom, maxY + gap), avoid)
   return {
-    x: fit(tx, margin, width - titleWidth - margin),
+    x: fit(tx, margin, width - titleWidth - right),
     y: fit(ty, top, height * .5 - 56),
     width: titleWidth, height: 54,
     explore: {
-      x: fit(bx, Math.max(sideMargin, margin), width - buttonWidth - margin),
+      x: fit(bx, Math.max(sideMargin, margin), width - buttonWidth - right),
       y: fit(by, Math.min(height * .5 + 8, buttonBottom), buttonBottom),
       width: buttonWidth, height: 46,
     },
@@ -125,17 +127,23 @@ export default class AsteroidHologram {
     }
     this.explore.addEventListener('click', this.onExplore)
     this.onMagnet = event => {
+      this.touchInput = event.pointerType === 'touch'
       const rect = this.previousButton
       if (!rect || event.pointerType === 'touch' || this.experience.navigation.reducedMotion?.matches) return
-      const dx = (event.clientX - rect.x) / rect.width - .5
-      const dy = (event.clientY - rect.y) / rect.height - .5
-      this.explore.style.setProperty('--pull-x', (dx * 6).toFixed(1) + 'px')
-      this.explore.style.setProperty('--pull-y', (dy * 4).toFixed(1) + 'px')
+      const dx = Math.tanh(((event.clientX - rect.x) / rect.width - .5) * 2.35)
+      const dy = Math.tanh(((event.clientY - rect.y) / rect.height - .5) * 2.35)
+      this.explore.style.setProperty('--pull-x', (dx * 4.8).toFixed(1) + 'px')
+      this.explore.style.setProperty('--pull-y', (dy * 2.6).toFixed(1) + 'px')
     }
     this.clearMagnet = () => {
       this.explore.style.removeProperty?.('--pull-x')
       this.explore.style.removeProperty?.('--pull-y')
     }
+    this.onButtonPointer = event => {
+      this.touchInput = event.pointerType === 'touch'
+      if (this.touchInput) this.clearMagnet()
+    }
+    this.explore.addEventListener('pointerdown', this.onButtonPointer)
     this.explore.addEventListener('pointermove', this.onMagnet)
     this.explore.addEventListener('pointerleave', this.clearMagnet)
   }
@@ -145,6 +153,7 @@ export default class AsteroidHologram {
     this.experience.canvas?.removeEventListener('pointermove', this.onMove)
     this.experience.canvas?.removeEventListener('pointerleave', this.onLeave)
     this.explore.removeEventListener('click', this.onExplore)
+    this.explore.removeEventListener('pointerdown', this.onButtonPointer)
     this.explore.removeEventListener('pointermove', this.onMagnet)
     this.explore.removeEventListener('pointerleave', this.clearMagnet)
   }
@@ -245,7 +254,7 @@ export default class AsteroidHologram {
       minY = Math.min(minY, py)
       maxY = Math.max(maxY, py)
     }
-    if (this.cursorDirty) {
+    if (this.cursorDirty && this.canExplore() && !e.camera.isDragging) {
       this.cursorDirty = false
       const { x: px, y: py } = this.pointer
       this.hovering = px >= minX && px <= maxX && py >= minY && py <= maxY && this.hits(px, py)
@@ -254,7 +263,8 @@ export default class AsteroidHologram {
       || this.pointer.y < minY || this.pointer.y > maxY)) {
       this.onLeave()
     }
-    const highlighted = this.explore.matches?.(':hover, :focus-visible')
+    const highlighted = this.explore.matches?.(':focus-visible') ||
+      (this.experience.navigation.progress === stop && this.explore.matches?.(':hover') && !this.touchInput)
     const light = core.inspectLight?.value
     if (light) {
       const dt = Math.min(e.time.delta, 64) / 1000
@@ -269,16 +279,27 @@ export default class AsteroidHologram {
       light.z = light.w < .01 ? radius : THREE.MathUtils.damp(light.z, radius, 12, dt)
       light.w = THREE.MathUtils.damp(light.w, active ? (highlighted ? .58 : 1) : 0, active ? 11 : 7, dt)
     }
-    const layout = hologramLayout(width, height, { minX, maxX, minY, maxY })
+    if ((width !== this.width || height !== this.height) && typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(this.root)
+      const inset = edge => parseFloat(style.getPropertyValue('--safe-' + edge)) || 0
+      this.safe = { top: inset('top'), bottom: inset('bottom'), left: inset('left'), right: inset('right') }
+    }
+    const layout = hologramLayout(width, height, { minX, maxX, minY, maxY }, this.safe)
     const lower = layout.explore
     const snap = this.root.hidden || this.index !== index || this.width !== width || this.height !== height
-    const rate = e.camera.isDragging ? .017 : .009
+    const rate = e.camera.isDragging ? .019 : approaching && nav.transitioning ? .014 : .008
     const follow = snap || nav.reducedMotion?.matches ? 1 : 1 - Math.exp(-rate * (e.time?.delta ?? 16))
     this.width = width
     this.height = height
     this.place(this.panel, layout, follow)
     const pinned = !snap && (highlighted || e.camera.isDragging)
     this.place(this.explore, lower, pinned ? 0 : follow)
+    const leaving = nav.transitioning && !approaching
+    if (leaving !== this.leaving) {
+      this.leaving = leaving
+      this.root.classList?.toggle('is-departing', leaving)
+      if (leaving || nav.reducedMotion?.matches) this.clearMagnet()
+    }
     const disabled = nav.transitioning || nav.progress !== stop
     if (disabled) this.moveFocusToRail()
     if (this.explore.disabled !== disabled || this.explore.tabIndex !== (disabled ? -1 : 0)) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import { touchAxis } from '../JourneyInput.js'
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js'
-import { sampleInstagram } from './InstagramParticles.js'
+import { sampleInstagram, brushLinks } from './InstagramParticles.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
 import InstagramInstallation from './InstagramInstallation.js'
 
@@ -74,12 +75,15 @@ export default class InstagramHologram {
       if (!drag) return
       if (!drag.horizontal) {
         const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y)
-        if (Math.max(dx, dy) < (e.pointerType === 'touch' ? 8 : 5)) return
-        if (dy > dx) {
+        const axis = e.pointerType === 'touch' ? touchAxis(dx, dy)
+          : Math.max(dx, dy) < 5 ? null : dy > dx ? 'vertical' : 'horizontal'
+        if (!axis) return
+        if (axis === 'vertical') {
           this.drag = null
           return
         }
         drag.horizontal = true
+        experience.canvas.classList?.add('is-turning')
       }
       const now = performance.now()
       const dt = clamp((now - drag.t) / 1000, .004, .08)
@@ -99,6 +103,7 @@ export default class InstagramHologram {
     }
     this.onUp = e => {
       if (this.drag?.id !== e.pointerId) return
+      experience.canvas.classList?.remove('is-turning')
       const released = e.type !== 'pointercancel' && !this.preference.matches
       const age = (performance.now() - this.drag.t) / 1000
       this.yawVelocity = released ? this.drag.velocity * .48 * Math.exp(-19 * age) : 0
@@ -109,6 +114,7 @@ export default class InstagramHologram {
       this.pointerInside = this.pointerReady = this.pointerSampled = false
     }
     this.onBlur = () => {
+      experience.canvas.classList?.remove('is-turning')
       this.onLeave()
       this.drag = null
       this.yawVelocity = 0
@@ -125,6 +131,13 @@ export default class InstagramHologram {
     const { navigation, contactPanel, explorePanel } = this.experience
     return this.group.visible && this.morph === 1 && navigation?.progress > .999 &&
       !navigation.transitioning && !contactPanel?.isOpen && !explorePanel?.isOpen
+  }
+
+  rotateByKey(direction) {
+    if (!this.isInteractive() || this.drag) return false
+    this.yawVelocity = 0
+    this.targetLogoYaw += direction * Math.PI / 12
+    return true
   }
 
   setTarget(target,approach,up) {
@@ -165,7 +178,7 @@ export default class InstagramHologram {
     this.zeroTexture.needsUpdate = true
     this.uniforms = {
       uTime: { value: 0 }, uMotion: { value: 1 }, uStir: { value: 0 }, uFlow: { value: 0 },
-      uFineMotion: { value: 1 },
+      uFineMotion: { value: 1 }, uTurnLight: { value: 0 },
       uReveal: { value: 0 }, uGather: { value: 0 }, uMorph: { value: 0 },
       uSize: { value: .0355 * 192 / side }, uProjection: { value: 1 },
       uOffset: { value: this.zeroTexture }, uParticleVelocity: { value: this.zeroTexture },
@@ -202,11 +215,13 @@ export default class InstagramHologram {
     }
     this.restTexture = new THREE.DataTexture(rest, side, side, THREE.RGBAFormat, THREE.FloatType)
     this.restTexture.needsUpdate = true
+    this.linkTexture = new THREE.DataTexture(brushLinks(positions, side), side, side)
+    this.linkTexture.needsUpdate = true
     this.gpu = new GPUComputationRenderer(side, side, this.experience.renderer.instance).setDataType(THREE.HalfFloatType)
     this.offset = this.gpu.addVariable('textureOffset', offsetShader, this.gpu.createTexture())
     this.velocity = this.gpu.addVariable('textureVelocity', velocityShader, this.gpu.createTexture())
     this.physics = {
-      uRest: { value: this.restTexture }, uDt: { value: 0 }, uActive: { value: 0 }, uReset: { value: 1 },
+      uLinks: { value: this.linkTexture }, uRest: { value: this.restTexture }, uDt: { value: 0 }, uActive: { value: 0 }, uReset: { value: 1 },
       uPointer: { value: new THREE.Vector3() }, uPointerFrom: { value: new THREE.Vector3() },
       uVelocity: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, 0, 1) },
     }
@@ -298,7 +313,9 @@ export default class InstagramHologram {
     // A narrow screen has headroom above the glyph. Let the sculpture grow
     // into it once the camera clears the wide orbital outline.
     const portrait = 1 - smoothstep(sizes.width / sizes.height, .56, 1.12)
-    this.group.scale.setScalar(.72 + .12 * portrait * smoothstep(this.morph, .52, 1))
+    const compact = (1 - smoothstep(sizes.height, 340, 530)) * (1 - portrait)
+    const framing = .14 * portrait - .058 * compact
+    this.group.scale.setScalar(.72 + framing * smoothstep(this.morph, .52, 1))
     const uniforms = this.uniforms
     uniforms.uReveal.value = this.reveal
     uniforms.uGather.value = reduced ? 1 : smoothstep(progress, .810, .98)
@@ -312,9 +329,9 @@ export default class InstagramHologram {
     uniforms.uProjection.value = .5 * sizes.height * this.group.scale.x *
       (renderer.instance.getPixelRatio?.() ?? sizes.pixelRatio ?? 1)
     this.particles.visible = this.reveal > .001
-    this.installation.update(this.assembly)
     const interactive = this.isInteractive()
     this.updateTurn(dt, interactive, reduced)
+    this.installation.update(this.assembly)
     if (this.gpu) this.updateBrush(dt, interactive && !this.drag && !reduced)
   }
 
@@ -323,6 +340,7 @@ export default class InstagramHologram {
     if (!interactive) {
       // Return by the shortest turn while the outline releases into the disk.
       // Wrapping at rest is invisible, and prevents unwinding multiple revolutions.
+      if (this.drag) this.experience.canvas.classList?.remove('is-turning')
       this.drag = null
       this.yawVelocity = 0
       // Clear latent rotation as soon as its visual weight reaches zero.
@@ -347,6 +365,7 @@ export default class InstagramHologram {
     this.stir = reduced ? 0 : THREE.MathUtils.damp(this.stir, speed, 6, dt)
     this.uniforms.uStir.value = this.stir
     this.model.rotation.y = this.logoYaw * smoothstep(this.morph, .25, 1)
+    this.uniforms.uTurnLight.value = reduced ? 0 : Math.sin(this.model.rotation.y) * this.stir
   }
 
   updateBrush(dt, enabled) {
@@ -409,13 +428,17 @@ export default class InstagramHologram {
       else if(typeof clearTimeout==='function') clearTimeout(this.prewarmHandle)
       this.prewarmHandle=null
     }
+    this.onBlur()
     const canvas=this.experience.canvas
     canvas.removeEventListener('pointerdown',this.onDown);canvas.removeEventListener('pointerleave',this.onLeave)
     window.removeEventListener('pointermove',this.onMove);window.removeEventListener('pointerup',this.onUp)
     window.removeEventListener('pointercancel',this.onUp);window.removeEventListener('blur',this.onBlur)
     this.group.removeFromParent()
     this.offset?.material.dispose();this.velocity?.material.dispose()
-    this.gpu?.dispose();this.restTexture?.dispose();this.zeroTexture?.dispose()
+    this.gpu?.dispose()
+    this.linkTexture?.dispose()
+    this.restTexture?.dispose()
+    this.zeroTexture?.dispose()
     this.geometry?.dispose();this.material?.dispose();this.installation?.destroy()
   }
 }

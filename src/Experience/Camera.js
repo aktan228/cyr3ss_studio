@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { releaseWeight } from './JourneyInput.js'
 import Experience from './Experience.js'
 import { Config } from './Config.js'
 
@@ -72,7 +73,7 @@ export default class Camera {
     }, options)
     const end = e => {
       if (this.pointer?.id !== e.pointerId) return
-      this.endDrag(e.type === 'pointercancel' || e.timeStamp - this.pointer.time > 64)
+      this.endDrag(e.type !== 'pointerup', e.timeStamp - this.pointer.time)
     }
     window.addEventListener('pointerup', end, options)
     window.addEventListener('pointercancel', end, options)
@@ -103,16 +104,16 @@ export default class Camera {
     this.applyOrbitRotation(dx * gain, dy * gain)
   }
 
-  endDrag(stop = false) {
+  endDrag(stop = false, held = 0) {
     if (this.pointer && this.canvas?.hasPointerCapture?.(this.pointer.id)) {
       this.canvas.releasePointerCapture(this.pointer.id)
     }
     this.canvas?.classList.remove('is-orbiting')
     this.isDragging = false
     this.pointer = null
-    if (stop || this.experience.navigation?.reducedMotion.matches) {
-      this.angularVelocity.x = this.angularVelocity.y = 0
-    }
+    const weight = stop || this.experience.navigation?.reducedMotion.matches ? 0 : releaseWeight(held)
+    this.angularVelocity.x *= weight
+    this.angularVelocity.y *= weight
   }
 
   applyOrbitRotation(deltaX, deltaY) {

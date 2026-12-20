@@ -42,8 +42,16 @@ html, body {
 
 #webgl { touch-action: none; cursor: grab; }
 #webgl.over-fragment { cursor: pointer; }
-#webgl.is-orbiting { cursor: grabbing; }
+body[data-world='home'] #webgl:not(.over-crust) { cursor: default; }
+body[data-world='socials'] #webgl { cursor: ew-resize; }
+body #webgl:is(.is-orbiting,.is-turning) { cursor: grabbing; }
+body[data-world='home'] #webgl.is-orbiting { cursor: grabbing; }
+#webgl.is-orbiting ~ #app .orbit-hint { opacity: .3; }
 #app {
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --ink: #f2f7ff;
   --secondary: #b9cce1;
   --accent: #81c5ff;
@@ -56,7 +64,7 @@ html, body {
   visibility: hidden;
   pointer-events: none;
   color: var(--ink);
-  font: 500 11px/1.35 var(--font-mono);
+  font: 500 clamp(11px,.77vw,13px)/1.35 var(--font-mono);
   letter-spacing: .12em;
   text-shadow: 0 1px 5px #000, 0 0 12px #010916;
 }
@@ -65,7 +73,7 @@ body.scene-ready #app { visibility: visible; }
 #app :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .hud-header {
   position: absolute;
-  inset: max(var(--inset),env(safe-area-inset-top)) var(--edge) auto;
+  inset: max(var(--inset),var(--safe-top)) calc(var(--edge) + var(--safe-right)) auto calc(var(--edge) + var(--safe-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -94,22 +102,36 @@ body.scene-ready #app { visibility: visible; }
   color: #ecf6ff;
   transition: opacity .46s cubic-bezier(.4, 0, .22, 1);
 }
-.arrival-content { text-align: center; width: clamp(190px, 22vw, 306px); }
+.arrival-content {
+  position: relative; text-align: center; width: min(72vw, clamp(204px, 22vw, 306px));
+  padding-bottom: 30px;
+}
+.arrival-loader:not(.is-error) .arrival-status {
+  position: absolute; width: auto; height: auto; margin: 0;
+  inset: auto auto 0 3px; clip: auto; overflow: visible;
+  font: 500 10px/1.2 var(--font-mono); letter-spacing: .15em; color: #9bb6d2;
+}
+.arrival-loader.is-complete .arrival-status { color: #d9eeff; }
 .arrival-logo {
   display: block;
   width: 100%;
   height: auto;
   transition: transform .48s ease, opacity .32s ease;
 }
-.arrival-meter { position: relative; margin: 32px 3px 0; height: 1px; background: #213041; }
+.arrival-meter { position: relative; margin: clamp(22px, 3.7vh, 34px) 3px 0; height: 1px; background: #213041; }
 .arrival-line {
   position: absolute;
   inset: 0;
   background: #92caff;
   transform-origin: left;
   transform: scaleX(var(--progress));
-  transition: transform .12s linear;
+  transition: transform .04s linear;
 }
+.arrival-line::after {
+  content: ''; position: absolute; right: 0; top: -1px; width: 5px; height: 3px;
+  background: #dcf3ff; box-shadow: 0 0 8px #91ceff9c;
+}
+.is-preparing .arrival-line { background: #bfdeff; }
 .arrival-number {
   position: absolute;
   top: 18px;
@@ -120,7 +142,15 @@ body.scene-ready #app { visibility: visible; }
   color: #b6cae0;
 }
 .arrival-loader.is-leaving { opacity: 0; pointer-events: none; }
-.is-leaving .arrival-logo { transform: scale(1.045); opacity: 0; }
+.is-leaving .arrival-logo { transform: scale(1.022); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .arrival-number { transition: color .16s; }
+  .is-complete .arrival-number { color: white; }
+  .arrival-meter, .arrival-status { transition: translate .28s ease, opacity .21s ease; }
+  .is-leaving :is(.arrival-meter,.arrival-status) { opacity: 0; translate: 0 5px; }
+  #skip-intro { transition: opacity .3s; }
+  body[data-intro='settling'] #skip-intro:not(:focus-visible,:hover) { opacity: .54; }
+}
 .arrival-retry { margin-top: 18px; padding: 12px 16px; border: 1px solid #6c87a1; background: transparent; color: #e7f3ff; font: 11px var(--font-mono); letter-spacing: .1em; cursor: pointer; }
 .arrival-retry:focus-visible, #skip-intro:focus-visible { outline: 2px solid #92caff; outline-offset: 4px; }
 .is-error .arrival-status { position: static; width: auto; height: auto; margin-top: 42px; padding: 0; overflow: visible; clip: auto; white-space: normal; font-size: 11px; line-height: 1.7; color: #d4e8ff; }
@@ -195,7 +225,7 @@ body.scene-ready #app { opacity: 1; }
 .world-route {
   --pitch: clamp(46px,7.5vh,74px);
   position: absolute;
-  left: calc(var(--edge) - 22px);
+  left: calc(var(--edge) + var(--safe-left) - 22px);
   top: 50%;
   transform: translateY(-50%);
   pointer-events: auto;
@@ -237,7 +267,7 @@ body:is([data-world='journey'],[data-world='paused']) .world-route::after { opac
 .world-step-dot {
   position: relative; width: 7px; height: 7px; border: 1px solid currentColor;
   background: #060e1c; border-radius: 50%; transform: translateX(.5px);
-  transition: background .24s, color .24s;
+  transition: background .24s, color .24s, scale .24s var(--ease-out);
 }
 .world-step-dot::after {
   content: ''; position: absolute; inset: -8px; border-radius: 50%;
@@ -252,22 +282,28 @@ body:is([data-world='journey'],[data-world='paused']) .world-route::after { opac
   pointer-events: none; opacity: 0; transform: translateX(-5px);
   transition: opacity .22s ease, transform .35s var(--ease-out);
 }
+.world-step:active .world-step-dot { scale: .76; }
 .world-step-number { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
-.world-step-label { letter-spacing: .115em; }
+.world-step-label { letter-spacing: .105em; font-weight: 600; }
+.world-route-list::after { opacity: calc(1 - .32 * var(--travel-speed,0)); }
 .asteroid-hologram .holo-explore-leader { transition: stroke .24s ease; }
 .asteroid-hologram:has(.holo-explore:is(:hover,:focus-visible)) .holo-explore-leader { stroke: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   body[data-world='journey'] .world-route::after {
-    box-shadow: calc(var(--trail-x, 0px) * var(--route-sign, 1)) calc(var(--trail-y, -5px) * var(--route-sign, 1)) 5px #93caffab;
+    --length: calc(.4 + 1.25 * var(--travel-speed,0));
+    box-shadow: calc(var(--trail-x, 0px) * var(--route-sign, 1) * var(--length))
+      calc(var(--trail-y, -5px) * var(--route-sign, 1) * var(--length)) 5px #93caffab;
     transition: box-shadow .22s ease-out;
   }
 }
 body[data-world='journey'] .world-step[aria-current]:not(:hover,:focus-visible) .world-step-dot::after {
-  opacity: .32; transform: scale(.74);
+  opacity: calc(.58 - .32 * var(--travel-speed,0)); transform: scale(calc(.9 - .22 * var(--travel-speed,0)));
 }
 .world-route::after { z-index: 2; box-shadow: 0 0 6px #93caff7a; }
 .asteroid-hologram .holo-title { font-variant-numeric: tabular-nums; }
-.asteroid-hologram .holo-project { text-wrap: nowrap; letter-spacing: -.028em; }
+.asteroid-hologram .holo-project { text-wrap: nowrap; letter-spacing: -.032em; }
+.asteroid-hologram .holo-title { letter-spacing: .19em; }
+.asteroid-hologram .holo-explore:active { background: #173e61; border-color: var(--ink); }
 .asteroid-hologram .holo-connection polyline { stroke-linejoin: round; stroke-linecap: round; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .asteroid-hologram .holo-explore::after {
@@ -303,8 +339,8 @@ body[data-world='paused'] #app .scroll-hint {
 }
 body[data-world='paused'] .scroll-hint > :not(.resume-label) { display: none; }
 body[data-world='paused'] .resume-label { display: inline; }
-.site-legal { left: var(--edge); letter-spacing: .065em; font-size: 10px; }
-.orbit-hint { right: var(--edge); font-size: 10px; transition: opacity .3s; }
+.site-legal { left: calc(var(--edge) + var(--safe-left)); letter-spacing: .065em; font-size: 10px; }
+.orbit-hint { right: calc(var(--edge) + var(--safe-right)); font-size: 10px; transition: opacity .3s; }
 .orbit-hint svg { color: var(--accent); }
 body:is([data-world-transition="active"],[data-world="socials"],[data-explore-open]) #app .scroll-hint,
 body:is([data-world-transition="active"],[data-world="socials"],[data-explore-open]) .orbit-hint {
@@ -356,7 +392,7 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
   #app { --inset: 18px; }
   .world-route {
     --pitch: clamp(48px,15vw,72px); top: auto; left: 50%;
-    bottom: max(28px,env(safe-area-inset-bottom)); transform: translateX(-50%);
+    bottom: max(28px,calc(var(--safe-bottom) + 24px)); transform: translateX(-50%);
   }
   .world-route-list { display: flex; }
   .world-route::after { --trail-x: -5px; --trail-y: 0px; top: 22.5px; left: calc(var(--pitch) / 2); translate: var(--distance) 0; }
@@ -367,20 +403,23 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
   .world-step-number, .world-step-label { display: none; }
   .site-legal, .orbit-hint { font-size: 9px; min-height: 24px; bottom: max(4px,env(safe-area-inset-bottom)); }
   .orbit-hint svg { width: 19px; }
-  #app .scroll-hint, .instagram-contact-root { bottom: max(74px,calc(env(safe-area-inset-bottom) + 50px)); }
+  #app .scroll-hint, .instagram-contact-root { bottom: max(74px,calc(var(--safe-bottom) + 72px)); }
   body[data-world='asteroid'] #app .scroll-hint { visibility: hidden; pointer-events: none; }
   .holo-project { font-size: 21px; }
 }
 @media (max-height: 540px) {
   #app { --inset: 7px; --edge: 24px; }
-  .world-route { --pitch: clamp(38px,12vh,46px); }
+  .world-route { --pitch: clamp(44px,12vh,46px); }
   .orbit-hint, .world-step-number { display: none; }
   .holo-project { font-size: 18px; }
   .home-brand { width: 112px; }
-  .instagram-contact-root { left: auto; right: var(--edge); transform: none; }
+  .instagram-contact-root { left: auto; right: calc(var(--edge) + var(--safe-right)); transform: none; }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   .world-route:is(:hover,:focus-within) .world-step { width: 44px; }
+  .holo-name { gap: 4px; }
+  .holo-explore { gap: 10px; font-size: 11px; }
+  .scroll-hint, .site-legal, .instagram-contact-root { bottom: max(6px, var(--safe-bottom)); }
   .world-route:is(:hover,:focus-within) .world-step-label { display: none; }
   .world-route .world-step:is(:hover,:focus-visible) .world-step-number {
     display: block; left: 20px; top: -3px; opacity: 1; transform: translateX(-35%);
@@ -396,7 +435,29 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
     from { stroke-dashoffset: 1; }
     to { stroke-dashoffset: 0; }
   }
-  .scene-ready .hud-header button { animation: hud-enter .54s var(--ease-out) backwards; }
+  @keyframes name-reveal {
+    from { clip-path: inset(0 0 100%); translate: 0 4px; }
+    to { clip-path: inset(-8px); translate: 0 0; }
+  }
+  .scene-ready .hud-header button { animation: hud-enter .48s var(--ease-out) backwards; }
+  .scene-ready .orbit-hint, .scene-ready[data-world="home"] .scroll-hint {
+    animation: hud-enter .46s .32s var(--ease-out) backwards;
+  }
+  .world-route .world-step-dot::after { transition: transform .42s var(--ease-out), opacity .25s; }
+  .site-legal { transition: opacity .38s ease; }
+  body[data-world='journey'] .site-legal { opacity: .62; }
+  .world-route-list .world-step-number { transition: opacity .18s, transform .32s var(--ease-out); }
+  .world-route:active .world-step:active .world-step-dot::after { transform: scale(1.18); }
+  .asteroid-hologram .holo-name { transition: translate .32s var(--ease-out); }
+  .asteroid-hologram .holo-connection polyline {
+    transition: stroke .2s, stroke-dashoffset .32s var(--ease-out);
+  }
+  .asteroid-hologram.is-departing .holo-name { translate: 0 -5px; }
+  .asteroid-hologram.is-departing .holo-connection polyline {
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset .24s cubic-bezier(.46,0,.8,.48);
+  }
+  .asteroid-hologram .holo-explore svg { translate: var(--pull-x,0px) var(--pull-y,0px); transition: translate .28s var(--ease-out), transform .22s, color .2s; }
   .scene-ready .hud-header .contact-open { animation-delay: .075s; }
   .scene-ready .world-route-list { animation: hud-enter .56s .12s var(--ease-out) backwards; }
   .scene-ready .site-legal { animation: hud-enter .45s .19s var(--ease-out) backwards; }
@@ -404,21 +465,26 @@ body[data-world='socials'] .instagram-contact-root .holo-panel { pointer-events:
     stroke-dasharray: 1 1;
     animation: trace-edge .38s var(--ease-out) backwards;
   }
-  .asteroid-hologram:not([hidden]) .holo-explore-leader { animation-delay: .065s; }
-  .holo-title { animation: hud-enter .28s .07s var(--ease-out) backwards; }
-  .holo-project { animation: hud-enter .36s .11s var(--ease-out) backwards; }
+  .asteroid-hologram:not([hidden]) .holo-explore-leader { animation-duration: .32s; animation-delay: .105s; }
+  .holo-title { animation: hud-enter .27s .12s var(--ease-out) backwards; }
+  .holo-project { animation: name-reveal .41s .17s cubic-bezier(.18,.7,.24,1) backwards; }
   .holo-explore .holo-action-label { animation: hud-enter .3s .14s var(--ease-out) backwards; }
   .asteroid-hologram .holo-action-label {
-    animation-delay: .19s;
+    animation-delay: .24s;
     transform: translate(var(--pull-x,0px), var(--pull-y,0px));
     transition: transform .22s var(--ease-out);
   }
   .world-route::after { transition: opacity .16s; }
+  .world-route-list::after { transition: opacity .24s; }
   .world-step-label { transition-delay: 0s; }
   .world-route:hover li:nth-child(2) .world-step-label { transition-delay: .025s; }
   .world-route:hover li:nth-child(3) .world-step-label { transition-delay: .05s; }
   .world-route:hover li:nth-child(4) .world-step-label { transition-delay: .075s; }
   .world-route:hover li:nth-child(5) .world-step-label { transition-delay: .1s; }
+  #app .world-route:focus-within li .world-step-label { transition-delay: 0s; }
+  .scene-ready .hud-header button:focus-visible,
+  .scene-ready .world-route-list:focus-within,
+  .scene-ready .scroll-hint:focus-visible { animation: none; }
   .instagram-contact-root .holo-panel { translate: 0 6px; transition: translate .24s, background .28s, border-color .22s; }
   body[data-world='socials'] .instagram-contact-root .holo-panel {
     translate: 0 0; transition: translate .5s .09s var(--ease-out), background .28s, border-color .22s;

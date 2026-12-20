@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
-import { InspectionRejoin, enforceAsteroidClearance } from './JourneyInput.js'
+import { InspectionRejoin, enforceAsteroidClearance, touchAxis } from './JourneyInput.js'
 import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
 import { frameShardCenters } from './World/ShardOutline.js'
 
@@ -86,7 +86,13 @@ export default class SceneNavigation {
       const button = event.target.closest('.world-step')
       if (!this.inputBlocked() && button && !button.disabled) this.select(Number(button.dataset.progress))
     }
-    this.onHint = () => this.select(this.resumeTarget ?? VISIT_STOPS.find(stop => stop > this.targetProgress) ?? VISIT_STOPS.at(-2))
+    this.onHint = event => {
+      if (this.inputBlocked()) return
+      const target = this.resumeTarget ?? VISIT_STOPS.find(stop => stop > this.targetProgress) ?? VISIT_STOPS.at(-2)
+      this.select(target)
+      // Keyboard activation hides Resume. Keep Tab on a visible control.
+      if (event?.detail === 0) this.steps[VISIT_STOPS.indexOf(target)]?.focus({ preventScroll: true })
+    }
     this.onWheel = event => {
       if (this.inputBlocked() || event.ctrlKey || event.metaKey || event.defaultPrevented) return
       if (!event.deltaY || Math.abs(event.deltaX || 0) > Math.abs(event.deltaY)) return
@@ -137,7 +143,11 @@ export default class SceneNavigation {
       }
       if (event.target.closest('button,a,input,textarea,select,summary,[contenteditable]')) return
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        if (this.progress === 1 || !this.beginInspection()) return
+        if (this.progress === 1) {
+          if (experience.world.instagram.rotateByKey?.(event.key === 'ArrowLeft' ? -1 : 1)) event.preventDefault()
+          return
+        }
+        if (!this.beginInspection()) return
         event.preventDefault()
         experience.camera.applyOrbitRotation(event.key === 'ArrowLeft' ? .11 : -.11, 0)
         return
@@ -188,8 +198,8 @@ export default class SceneNavigation {
       const dy = this.touch.y - event.clientY
       const dx = this.touch.x - event.clientX
       if (!this.touch.axis) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
-        this.touch.axis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal'
+        this.touch.axis = touchAxis(dx, dy)
+        if (!this.touch.axis) return
       }
       if (this.touch.axis === 'vertical') {
         const swipeDy = this.touch.anchorY - event.clientY
@@ -201,7 +211,7 @@ export default class SceneNavigation {
           const dir = Math.sign(swipeDy)
           const now = event.timeStamp ?? performance.now()
           const dt = Math.max((now - this.touch.anchorTime) / 1000, .004)
-          const pxPerSec = Math.abs(swipeDy) / dt
+          const pxPerSec = Math.abs(swipeDy) / dt * THREE.MathUtils.clamp(800 / experience.sizes.height, .8, 1.35)
           const swipeSpeed = THREE.MathUtils.lerp(
             MIN_SCROLL_SPEED_SCALE,
             MAX_SCROLL_SPEED_SCALE,
@@ -219,6 +229,7 @@ export default class SceneNavigation {
         const { camera } = this.experience
         const now = event.timeStamp ?? performance.now()
         camera.isDragging = true
+        this.experience.canvas.classList?.add('is-orbiting')
         if (camera.dragBy) camera.dragBy(dx, dy * .42, now - this.touch.time, true)
         else camera.applyOrbitRotation(dx * .004, 0)
         this.touch.time = now
@@ -230,7 +241,7 @@ export default class SceneNavigation {
       if (!this.touch || (event?.pointerId !== undefined && this.touch.id !== event.pointerId)) return
       if (this.touch.axis === 'horizontal') {
         const camera = this.experience.camera
-        camera.endDrag?.(event?.type !== 'pointerup' || event.timeStamp - this.touch.time > 72)
+        camera.endDrag?.(event?.type !== 'pointerup', (event?.timeStamp ?? this.touch.time) - this.touch.time)
         camera.isDragging = false
       }
       this.touch = null
@@ -502,6 +513,13 @@ export default class SceneNavigation {
     const pausedAtDeparture = this.inspecting && this.resumeTarget != null
     const world = resting && !pausedAtDeparture ? (p === 0 ? 'home' : p === 1 ? 'socials' : 'asteroid')
       : this.inspecting ? 'paused' : 'journey'
+    // Quantise the accent so slow tails do not invalidate styles every frame.
+    const speed = world === 'journey' && !this.reducedMotion.matches
+      ? Math.round(12 * THREE.MathUtils.smoothstep(Math.abs(this.flight.velocity), .12, 2.35)) : 0
+    if (speed !== this.hudSpeed) {
+      this.rail.style.setProperty('--travel-speed', speed / 12)
+      this.hudSpeed = speed
+    }
     if (world !== this.displayedWorld) {
       document.body.dataset.world = world
       document.body.dataset.worldTransition = world === 'paused' ? 'paused' : resting ? 'complete' : 'active'

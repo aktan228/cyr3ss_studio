@@ -120,6 +120,8 @@ assert.equal(h.model.rotation.y, 0, 'The glyph stays readable until deliberately
 h.onDown(event(800,370))
 h.onMove(event(900,370))
 h.update()
+assert(h.uniforms.uTurnLight.value > 0 && h.uniforms.uTurnLight.value <= 1)
+assert.equal(h.installation.rings.levels[0].material.uniforms.uTurnLight, h.uniforms.uTurnLight)
 assert(h.stir > .05, 'Drag mixes the particles')
 assert(h.logoYaw > 0 && h.logoYaw < h.targetLogoYaw, 'The handoff starts without a snap')
 frames(25)
@@ -134,6 +136,8 @@ h.onUp({ ...event(800,370), type: 'pointercancel' })
 assert.equal(h.drag, null)
 assert.equal(h.yawVelocity, 0)
 h.onDown(event(800,370,'touch'))
+h.onMove(event(810,381,'touch'))
+assert(h.drag && !h.drag.horizontal, 'A short diagonal needs more travel')
 h.onMove(event(804,400,'touch'))
 h.onMove(event(850,450,'touch'))
 h.update()
@@ -176,7 +180,12 @@ assert.equal(last, 0)
 e.navigation.transitioning = false
 stage(1)
 assert.equal(h.logoYaw, 0)
+assert(h.rotateByKey(1))
+assert.equal(h.targetLogoYaw, Math.PI / 12)
+assert(h.rotateByKey(-1))
+assert.equal(h.targetLogoYaw, 0)
 e.contactPanel = { isOpen: true }
+assert(!h.rotateByKey(1))
 h.onDown(event(720,350))
 assert.equal(h.drag, null, 'A modal prevents inspection')
 e.contactPanel.isOpen = false
@@ -197,6 +206,7 @@ h.onUp(event(720,400))
 frames(20)
 assert.equal(h.yawVelocity, 0)
 assert.equal(h.uniforms.uMotion.value, 0)
+assert.equal(h.uniforms.uTurnLight.value, 0)
 assert.equal(h.uniforms.uStir.value, 0)
 assert.equal(h.uniforms.uFlow.value, 0)
 assert.equal(h.clock, clock)
@@ -215,7 +225,7 @@ stage(0)
 assert.equal(h.group.visible, false)
 assert.equal(h.isInteractive(), false)
 
-const resources = [h.restTexture, h.zeroTexture, h.geometry, h.material,
+const resources = [h.linkTexture, h.restTexture, h.zeroTexture, h.geometry, h.material,
   h.offset.material, h.velocity.material, ...h.offset.renderTargets, ...h.velocity.renderTargets]
 let disposed = 0
 for (const r of resources) r.addEventListener('dispose', () => disposed++)
@@ -235,6 +245,9 @@ e.navigation.progress = 1
 phone.update()
 assert.equal(phone.count, 128 * 128)
 assert(phone.group.scale.x > overhead && phone.uniforms.uProjection.value > 700)
+e.sizes = { width: 844, height: 390, pixelRatio: 2 }
+phone.update()
+assert(phone.group.scale.x < overhead && phone.group.scale.x > .65)
 phone.destroy()
 assert.equal(win.handlers.size, 0)
 console.log('PASS: orbital volume, reversible assembly, deterministic geometry, steering at 30–144 Hz, active and sleeping GPU brush, touch, reduced motion, fallback, remount, disposal.')

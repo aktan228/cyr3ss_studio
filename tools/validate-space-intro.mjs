@@ -160,7 +160,15 @@ assert(Math.abs(e.intro.elapsed - 4.8) < 1e-9)
 const resizedDistance = e.camera.distance
 e.sizes.width = 1024
 assert.equal(e.intro.homeDistance(), resizedDistance, 'framing depends on aspect, not width breakpoints')
+let exposure = 0
+e.canvas = { animate(frames, timing) {
+  assert(frames[0].opacity < 1 && frames[1].opacity === 1 && timing.duration < 300)
+  exposure++
+} }
 window.listeners.get('keydown')({ key: 'Escape' })
+assert.equal(exposure, 1)
+e.intro.onSkip()
+assert.equal(exposure, 1, 'Skipping is idempotent')
 assert(e.ready)
 
 motion.matches = true

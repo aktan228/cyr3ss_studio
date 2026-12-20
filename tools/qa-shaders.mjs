@@ -12,6 +12,8 @@ import { createPlanetEngraving, applyPlanetEngraving } from './PlanetEngraving.j
 import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
 import { applyFractureMotion, createFractureUniforms } from './FractureMotion.js'
 import { createRift } from './RiftSurface.js'
+import { particleVertex, particleFragment, velocityShader, offsetShader } from './InstagramShaders.js'
+import InstagramContainerRings from './InstagramContainerRings.js'
 import TransitDebris from './TransitDebris.js'
 import PlanetBurst from './PlanetBurst.js'
 
@@ -37,6 +39,18 @@ for (const shard of [true, false]) {
 }
 scene.add(new PlanetBurst(1.65, false).group)
 new TransitDebris({scene})
+new InstagramContainerRings(scene, { uTime: {value: 0}, uMotion: {value: 1} })
+scene.add(new T.Points(body.geometry, new T.ShaderMaterial({
+  vertexShader: particleVertex, fragmentShader: particleFragment,
+})))
+// Mirror the dependency uniforms and grid define from GPUComputationRenderer.
+for (const fragment of [velocityShader, offsetShader]) {
+  const shader = new T.ShaderMaterial({
+    defines: { resolution: 'vec2(192.,192.)' },
+    fragmentShader: 'uniform sampler2D textureOffset, textureVelocity; ' + fragment,
+  })
+  scene.add(new T.Mesh(new T.PlaneGeometry(), shader))
+}
 scene.traverse(node => { node.visible = true })
 renderer.compile(scene, camera)
 const gl = renderer.getContext()
@@ -52,7 +66,7 @@ const browser = await chromium.launch({ channel: process.env.QA_BROWSER || 'chro
 try {
   const page = await browser.newPage()
   const result = await page.evaluate(bundle.outputFiles[0].text + '\n globalThis.report')
-  assert(result.length >= 9)
+  assert(result.length >= 13)
   for (const program of result) assert(program.linked, JSON.stringify(program))
   console.log(result.length, 'WebGL programs linked')
 } finally {

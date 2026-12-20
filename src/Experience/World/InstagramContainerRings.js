@@ -11,7 +11,7 @@ void main() {
 }`
 
 const arcFragment = /* glsl */`
-uniform float uBuild, uStir, uTime, uMotion, uPace;
+uniform float uBuild, uStir, uTime, uMotion, uPace, uTurnLight;
 varying vec2 vArc;
 void main() {
   float d = abs(vArc.x - 1.9);
@@ -23,8 +23,9 @@ void main() {
   float end = 1. - smoothstep(uBuild - .17, uBuild, vArc.y);
   float clock = uTime * uMotion * uPace;
   float glint = .5 + .5 * sin(vArc.y * 6.28 - clock * .39);
-  float wake = .5 + .5 * sin(12.56 * vArc.y - clock * 1.4);
-  float strength = uBuild * start * end * (.13 + .245 * glint + uStir * (.09 + .23 * wake));
+  float wake = .5 + .5 * sin(12.56 * vArc.y - clock * 1.4 - 1.9 * uTurnLight);
+  float sweep = 1. - smoothstep(.018, .19, abs(vArc.y - .5 - .31 * uTurnLight * sign(uPace)));
+  float strength = uBuild * start * end * (.13 + .245 * glint + uStir * (.065 + .18 * wake + .17 * sweep));
   float head = 1. - smoothstep(.012, .16, abs(vArc.y - uBuild + .075));
   float ignition = head * sin(uBuild * 3.14159265) * start * end;
   float alpha = (line * .68 + glow * glow * .14) * strength
@@ -45,7 +46,7 @@ export default class InstagramContainerRings {
       group.position.y = direction * FIELD_HALF_HEIGHT
       this.group.add(group)
       const material = new THREE.ShaderMaterial({
-        uniforms: { ...shared, uPace: { value: direction < 0 ? .79 : -1.12 }, uStir: shared.uStir ?? { value: 0 }, uBuild: { value: 0 } },
+        uniforms: { ...shared, uTurnLight: shared.uTurnLight ?? { value: 0 }, uPace: { value: direction < 0 ? .79 : -1.12 }, uStir: shared.uStir ?? { value: 0 }, uBuild: { value: 0 } },
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide, forceSinglePass: true,
         vertexShader: arcVertex, fragmentShader: arcFragment,

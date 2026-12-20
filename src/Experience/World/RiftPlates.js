@@ -259,16 +259,23 @@ export function createLift(centers, canvas) {
         hit = raycaster.ray.intersectSphere(sphere, local)
       }
       const speed = hit && tracking ? lastHit.distanceTo(hit) / Math.max(.001, dt) : 0
+      if (!!hit !== tracking) canvas.classList?.toggle('over-crust', !!hit)
       tracking = !!hit
       if (hit) lastHit.copy(hit)
       const impulse = smoothstep(speed, .22, 2.45)
       energy = lerp(energy, impulse, 1 - Math.exp(-dt * (impulse > energy ? 16 : 3.8)))
       const response = 1 - Math.exp(-dt * (hit ? 13 - 4 * energy : 5))
       if (hit) {
-        const follow = touchPoint.w < 0.01 ? 1 : response
+        // Keep the response on the sphere, including rapid limb-to-limb moves.
+        if (hit.dot(touchPoint) < -.4) touchPoint.w = 0
+        const follow = touchPoint.w < .01 ? 1 : response
         touchPoint.x = lerp(touchPoint.x, hit.x, follow)
         touchPoint.y = lerp(touchPoint.y, hit.y, follow)
         touchPoint.z = lerp(touchPoint.z, hit.z, follow)
+        const length = Math.hypot(touchPoint.x, touchPoint.y, touchPoint.z)
+        touchPoint.x /= length
+        touchPoint.y /= length
+        touchPoint.z /= length
       }
       touchPoint.w = lerp(touchPoint.w, hit ? (time < tapUntil ? 1 : .75 + .25 * energy) : 0, response)
       time += dt
@@ -282,6 +289,6 @@ export function createLift(centers, canvas) {
       }
       texture.needsUpdate = true
     },
-    dispose() { events.abort(); texture.dispose() },
+    dispose() { events.abort(); canvas.classList?.remove('over-crust'); texture.dispose() },
   }
 }

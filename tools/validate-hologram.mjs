@@ -20,6 +20,11 @@ const rectangle = { projected: [new THREE.Vector2(-10,-5), new THREE.Vector2(10,
 assert.match(hologramConnector(0, 0, new THREE.Vector2(40,0), rectangle), /^10,0 .* 40,0$/)
 assert.match(hologramConnector(0, 0, new THREE.Vector2(0,-40), rectangle), /^0,-5 .* 0,-40$/)
 assert.equal(hologramConnector(0, 0, new THREE.Vector2(4,0), rectangle), '')
+const safeLayout = hologramLayout(844, 390, {minX: 144, maxX: 720, minY: 65, maxY: 312},
+  {left: 47, right: 47, bottom: 21})
+assert(safeLayout.x + safeLayout.width <= 844 - 47)
+assert(safeLayout.explore.x >= 47 + 64)
+assert(safeLayout.explore.y + safeLayout.explore.height <= 390 - 21 - 48)
 const triangle = { projected: rectangle.projected, triangles: [0, 1, 2] }
 assert.equal(hitsOutline(5, 0, triangle), true)
 assert.equal(hitsOutline(-5, 0, triangle), false)

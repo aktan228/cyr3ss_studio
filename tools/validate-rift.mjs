@@ -126,6 +126,8 @@ const still = lift.touchPoint.w
 assert(Math.abs(still - .75) < .001)
 for (let x = 164; x <= 240; x += 4) { hover(x); run(1) }
 assert(lift.touchPoint.w > still + .1)
+const { x, y, z } = lift.touchPoint
+assert(Math.abs(Math.hypot(x,y,z) - 1) < 1e-7, 'Smoothed contact stays on the sphere')
 run(150)
 assert(Math.abs(lift.touchPoint.w - still) < .001)
 lift.dispose()
