@@ -21,17 +21,29 @@ try {
   } else server = await preview({ preview: local })
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = []
+  let testingLoss = false
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
   page.on('console', m => {
+    if (testingLoss && m.text().includes('THREE.WebGLRenderer: Context Lost')) return
     if (m.type() === 'error' || /INVALID_|context lost/i.test(m.text())) {
       errors.push(m.text())
-      console.error(m.text().slice(0, 1800))
+      console.error(m.location().url, m.text().slice(0, 1800))
     }
   })
   const ready = () => page.waitForFunction(() => window.experience?.ready, null, {timeout:120000})
   const shot = name => page.screenshot({path:dir+'/'+name+'.jpg',quality:88})
   await page.goto(server.resolvedUrls.local[0], { waitUntil:'domcontentloaded', timeout:120000 })
   await ready()
+  const metrics = await page.context().newCDPSession(page)
+  const memory = async () => {
+    await metrics.send('HeapProfiler.collectGarbage')
+    const heap = await metrics.send('Runtime.getHeapUsage')
+    console.log('memory', Math.round(heap.usedSize/1024), 'KiB', await metrics.send('Memory.getDOMCounters'))
+  }
+  console.log('startup', await page.evaluate(() => ({
+    readyMs: Math.round(performance.now()),
+    bytes: performance.getEntriesByType('resource').reduce((n, r) => n + r.encodedBodySize, 0)
+  })))
   console.log('GPU', await page.evaluate(() => {
     const gl = window.experience.renderer.instance.getContext()
     const ext = gl.getExtension('WEBGL_debug_renderer_info')
@@ -44,7 +56,13 @@ try {
     const result = await page.evaluate(async () => {
       const e = window.experience, nav = e.navigation
       const tick = () => new Promise(resolve => requestAnimationFrame(resolve))
-      const times = []
+      const times = [], cpu = []
+      const update = e.update
+      e.update = function() {
+        const start = performance.now()
+        update.call(this)
+        cpu.push(performance.now() - start)
+      }
       for (const stop of [.5,.7,.8,1,.8,.7,.5,0]) {
         nav.select(stop)
         let prev = await tick()
@@ -56,14 +74,17 @@ try {
         }
         if (nav.progress !== stop) throw Error('Missed stop '+stop)
       }
+      e.update = update
+      cpu.sort((a,b)=>a-b)
       times.sort((a,b)=>a-b)
       const info=e.renderer.instance.info
       return { frames:times.length, fps:1000*times.length/times.reduce((a,b)=>a+b,0), median:times[Math.floor(times.length*.5)],
         p95:times[Math.floor(times.length*.95)], ...info.memory, programs:info.programs.length,
-        level:e.postProcessing.level }
+        cpu95:cpu[Math.floor(cpu.length*.95)], over33:times.filter(t=>t>33.34).length, level:e.postProcessing.level }
     })
     console.log('pass',pass+1,result)
     runs.push(result)
+    await memory()
   }
   if (runs.length >= 3) {
     for (const key of ['geometries','textures','programs']) {
@@ -183,6 +204,38 @@ try {
   console.log('Quality transitions',levels)
   assert(levels.includes(2) && levels.at(-1)===0)
   console.log('PASS reload, skip, touch, resize, reduced motion')
+  testingLoss = true
+  await page.evaluate(async () => {
+    const e = window.experience, gl = e.renderer.instance.getContext()
+    const ext = gl.getExtension('WEBGL_lose_context')
+    if (!ext) throw Error('WEBGL_lose_context unavailable')
+    const once = type => new Promise((resolve,reject) => {
+      const timer = setTimeout(() => reject(Error(type+' timeout')),8000)
+      e.canvas.addEventListener(type, () => { clearTimeout(timer); resolve() }, {once:true})
+    })
+    const lost = once('webglcontextlost')
+    ext.loseContext()
+    await lost
+    const elapsed = e.time.elapsed
+    await new Promise(resolve => setTimeout(resolve,250))
+    if (!e.time.paused || elapsed !== e.time.elapsed) throw Error('clock running during context loss')
+    const restored = once('webglcontextrestored')
+    ext.restoreContext()
+    await restored
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    if (e.time.paused || elapsed === e.time.elapsed || gl.getError() !== gl.NO_ERROR) throw Error('restore failed')
+  })
+  testingLoss = false
+  await go(1)
+  await shot('restored')
+  await page.evaluate(async () => {
+    const e = window.experience
+    e.destroy()
+    const elapsed = e.time.elapsed
+    await new Promise(resolve => setTimeout(resolve,120))
+    if (window.experience || e.time.elapsed !== elapsed) throw Error('scene still running after destroy')
+  })
+  console.log('PASS context recovery and teardown')
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

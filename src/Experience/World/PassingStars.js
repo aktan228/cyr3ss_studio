@@ -114,7 +114,8 @@ export default class PassingStars {
       this.spawn()
       this.nextSpawn = this.clock + 1.5 + Math.random() * 0.9
     }
-    this.group.visible = true
+    if (!this.group.visible && !this.stars.some(star => star.active)) return
+    let visible = false
     this.headMaterial.uniforms.uPixelRatio.value = sizes.pixelRatio
     const positions = this.geometry.attributes.position
     const opacity = this.geometry.attributes.aOpacity
@@ -136,10 +137,12 @@ export default class PassingStars {
           positions.setXYZ(i * 2 + 1, this.head.x, this.head.y, this.head.z)
         }
       }
+      visible ||= star.active
       opacity.setX(i * 2, fade * 0.65)
       opacity.setX(i * 2 + 1, 0)
       headOpacity.setX(i, fade)
     })
+    this.group.visible = visible
     positions.needsUpdate = opacity.needsUpdate = true
     heads.needsUpdate = headOpacity.needsUpdate = true
   }

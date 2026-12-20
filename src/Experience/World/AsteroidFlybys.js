@@ -24,9 +24,18 @@ export default class AsteroidFlybys {
     this.sequence = 0
     this.destroyed = false
     const loader = new GLTFLoader()
-    this.assetsReady = Promise.all(ASTEROID_MODELS.map(name => loader.loadAsync(`/models/intro/${name}.glb`)
-      .then(gltf => this.install(gltf.scene, name))
-      .catch(error => console.warn(`Asteroid flyby unavailable: ${name}`, error))))
+    // HOME owns the buffers and maps for the entire lifetime of the scene.
+    // The intro only borrows them, with its own material and lighting.
+    this.sources = new Map()
+    for (const name of ASTEROID_MODELS) {
+      const source = loader.loadAsync(`/models/intro/${name}.glb`).then(({ scene }) => {
+        this.install(scene.clone(true), name)
+        return scene
+      })
+      this.sources.set(name, source)
+    }
+    this.assetsReady = Promise.all([...this.sources].map(([name, source]) =>
+      source.then(() => undefined).catch(error => console.warn(`Asteroid flyby unavailable: ${name}`, error))))
   }
 
   install(model, name) {
@@ -148,6 +157,8 @@ export default class AsteroidFlybys {
   destroy() {
     this.destroyed = true
     this.root.removeFromParent()
+    this.root.clear()
+    this.sources?.clear()
     this.disposeResources()
     this.rocks = []
   }

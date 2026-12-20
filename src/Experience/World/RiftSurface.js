@@ -149,6 +149,7 @@ export function createRift(body, home, canvas, remainder, field) {
   mantle.scale.setScalar(radius)
   body.add(shell, mantle)
   return {
+    motionTexture: lift.texture,
     touch: lift.touchPoint,
     exitFrame,
     setProgress(p) {

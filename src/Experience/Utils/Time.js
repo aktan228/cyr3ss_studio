@@ -13,9 +13,14 @@ export default class Time extends EventEmitter {
     this.onVisibility = () => {
       window.cancelAnimationFrame(this.frame)
       this.current = performance.now()
-      if (!document.hidden) this.frame = window.requestAnimationFrame(this.tick)
+      if (!this.paused && !document.hidden) this.frame = window.requestAnimationFrame(this.tick)
     }
     document.addEventListener('visibilitychange', this.onVisibility)
+    this.onVisibility()
+  }
+
+  suspend(paused) {
+    this.paused = paused
     this.onVisibility()
   }
 
@@ -26,11 +31,11 @@ export default class Time extends EventEmitter {
     this.elapsed += this.delta
 
     this.trigger('tick')
-
-    this.frame = window.requestAnimationFrame(this.tick)
+    if (!this.paused && !document.hidden) this.frame = window.requestAnimationFrame(this.tick)
   }
 
   destroy() {
+    this.paused = true
     window.cancelAnimationFrame(this.frame)
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.off('tick')

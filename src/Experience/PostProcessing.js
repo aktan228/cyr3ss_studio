@@ -39,11 +39,16 @@ export default class PostProcessing {
     this.level = 0
     this.recoveryWindows = 6
     this.windowsSinceUpgrade = Infinity
-    this.slowWindows = 0
-    this.sampleCount = this.sampleDuration = this.fastWindows = 0
+    this.resetSamples()
+  }
+
+  resetSamples() {
+    this.slowWindows = this.fastWindows = 0
+    this.sampleCount = this.sampleDuration = this.longFrames = 0
   }
 
   resize() {
+    this.resetSamples()
     this.instance.setSize(this.sizes.width, this.sizes.height)
     if (this.pixelRatio !== this.sizes.pixelRatio) {
       this.pixelRatio = this.sizes.pixelRatio
@@ -57,22 +62,26 @@ export default class PostProcessing {
     const { width, height, pixelRatio } = this.sizes
     this.bloomScale = scale
     this.bloomPass.setSize(Math.round(width * pixelRatio * scale), Math.round(height * pixelRatio * scale))
-    this.sampleCount = this.sampleDuration = this.fastWindows = 0
+    this.resetSamples()
   }
 
   adaptQuality() {
     const { ready, navigation, contactPanel, explorePanel, time, camera, world } = this.experience
     if (!ready || contactPanel?.isOpen || explorePanel?.isOpen || document.hidden || this.water?.enabled) return
-    this.sampleDuration += time.delta
+    if (!(time.delta > 0)) return
+    this.sampleDuration += Math.min(64, time.delta)
+    if (time.delta > 25) this.longFrames++
     this.sampleCount++
     // Include the cost of travel. Only allocate buffers at a settled stop,
     // never while scrubbing, inspecting a paused shot or turning the logo.
     if (this.sampleCount < 90 || navigation.transitioning || navigation.resumeTarget != null ||
       camera.isDragging || camera.recenter || world.instagram.drag || world.instagram.stir > .01) return
     const mean = this.sampleDuration / this.sampleCount
-    this.sampleCount = this.sampleDuration = 0
-    this.slowWindows = mean > 22 ? this.slowWindows + 1 : 0
-    this.fastWindows = mean < 17.6 ? this.fastWindows + 1 : 0
+    // Catch repeated stalls even when fast frames hide them in the mean.
+    const stalls = this.longFrames / this.sampleCount
+    this.sampleCount = this.sampleDuration = this.longFrames = 0
+    this.slowWindows = mean > 22 || stalls > .12 ? this.slowWindows + 1 : 0
+    this.fastWindows = mean < 17.6 && stalls < .03 ? this.fastWindows + 1 : 0
     this.windowsSinceUpgrade++
     const next = this.slowWindows >= 2 ? Math.min(2, this.level + 1)
       : this.fastWindows >= this.recoveryWindows ? Math.max(0, this.level - 1) : this.level
@@ -134,6 +143,17 @@ export default class PostProcessing {
   }
 
   destroy() {
+    this.releaseBuffers()
+  }
+
+  releaseBuffers() {
+    if (this.water) {
+      for (const target of this.water.targets) target.dispose()
+      this.water.simulation.dispose()
+      this.water.display.dispose()
+      this.water.quad.dispose()
+      this.water.clearPending = true
+    }
     for (const pass of this.instance.passes) pass.dispose?.()
     this.instance.dispose()
   }

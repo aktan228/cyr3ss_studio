@@ -67,7 +67,8 @@ export default class FlightScenery {
     const loader = new GLTFLoader(manager)
     const names = ['asteroid-1a', 'asteroid-1e', 'asteroid-2a', 'belt-planet', 'belt-rock',
       'tatooine', 'planet_mercury', 'planet_commerce', 'ice_planet_blink']
-    const models = names.map(name => loader.loadAsync(`/models/intro/${name}.glb`).then(gltf => {
+    const models = names.map(name => experience.world?.asteroidFlybys?.sources?.get(name)
+      ?? loader.loadAsync(`/models/intro/${name}.glb`).then(gltf => {
       gltf.scene.traverse(node => { if (node.isMesh) this.trackMesh(node) })
       if (this.destroyed) this.disposeResources()
       return gltf.scene
@@ -96,7 +97,9 @@ export default class FlightScenery {
 
   installAssets(meshes, manifest, mobile) {
     meshes.forEach((mesh, i) => {
-      this.trackMesh(mesh)
+      if (this.experience.world?.asteroidFlybys?.resources?.has(mesh.geometry)) {
+        mesh = meshes[i] = new THREE.Mesh(mesh.geometry, this.own(mesh.material.clone()))
+      } else this.trackMesh(mesh)
       applyIntroSurface(mesh.material, { planet: i === 3, sunDirection: this.sunDirection })
     })
     this.rockCount = mobile ? 32 : 60
@@ -256,6 +259,7 @@ export default class FlightScenery {
     this.light.intensity = 0
     this.root.removeFromParent()
     this.root.clear()
+    this.assetsReady = null
     this.disposeResources()
     this.planets.length = 0
     this.beltPlanet = this.planetSurface = this.belt = this.rocks = this.starMaterial = null

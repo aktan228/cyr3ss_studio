@@ -370,6 +370,8 @@ export default class InstagramHologram {
 
   updateBrush(dt, enabled) {
     const { uVelocity, uAxis, uPointerFrom, uPointer, uActive, uDt, uReset } = this.physics
+    if (!this.physicsCooldown && this.physicsResetPending && !this.pointerReady &&
+        (!enabled || !this.pointerInside)) return
     uActive.value = 0
     uVelocity.value.set(0, 0, 0)
     if (!enabled || !this.pointerInside) this.pointerReady = this.pointerSampled = false
