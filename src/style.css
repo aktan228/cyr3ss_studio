@@ -97,89 +97,90 @@ html, body {
 }
 
 /* Compact blue loading readout; EclipseIntro controls the following scene. */
+/* The opening frame is rendered behind a single opaque curtain. */
 .arrival-loader {
   position: fixed;
-  inset: 0;
   z-index: 10;
+  inset: 0;
   display: grid;
   place-items: center;
-  background: #000;
-  opacity: 1;
-  transition: opacity 180ms ease;
-  touch-action: none;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #02050a;
+  color: #ecf6ff;
+  transition: opacity .46s cubic-bezier(.4, 0, .22, 1);
 }
-.arrival-content { position: relative; text-align: center; padding: 24px; }
-.arrival-meter { position: relative; width: 112px; height: 30px; margin: auto; isolation: isolate; --loader-ink: #5bb3ff; }
+.arrival-content {
+  position: relative; text-align: center; width: min(72vw, clamp(204px, 22vw, 306px));
+  padding-bottom: 30px;
+}
+.arrival-loader:not(.is-error) .arrival-status {
+  position: absolute; width: auto; height: auto; margin: 0;
+  inset: auto auto 0 3px; clip: auto; overflow: visible;
+  font: 500 10px/1.2 var(--font-mono); letter-spacing: .15em; color: #9bb6d2;
+}
+.arrival-loader.is-complete .arrival-status { color: #d9eeff; }
+.arrival-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform .48s ease, opacity .32s ease;
+}
+.arrival-meter { position: relative; margin: clamp(22px, 3.7vh, 34px) 3px 0; height: 1px; background: #213041; }
 .arrival-line {
   position: absolute;
-  left: 9px;
-  top: 13px;
-  width: 94px;
-  height: 4px;
-  background: var(--loader-ink);
+  inset: 0;
+  background: #92caff;
+  transform-origin: left;
   transform: scaleX(var(--progress));
-  transform-origin: left center;
-  transition: transform 70ms linear;
-  box-shadow: 0 0 5px #0088ff45;
+  transition: transform .04s linear;
 }
+.arrival-line::after {
+  content: ''; position: absolute; right: 0; top: -1px; width: 5px; height: 3px;
+  background: #dcf3ff; box-shadow: 0 0 8px #91ceff9c;
+}
+.is-preparing .arrival-line { background: #bfdeff; }
 .arrival-number {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--loader-ink);
-  /* Equal blue channels cancel to black where the bar crosses a glyph. */
-  mix-blend-mode: difference;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -.09em;
+  top: 18px;
+  right: 0;
+  font: 500 11px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
-  animation: arrival-readout-jolt 1.15s steps(1) infinite;
+  letter-spacing: .1em;
+  color: #b6cae0;
 }
-.arrival-number::before, .arrival-number::after {
-  content: attr(data-value);
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  opacity: 0;
-}
-.arrival-number::before { color: #eef7ff; animation: arrival-readout-slice 1.15s steps(1) infinite; }
-.arrival-number::after { color: #0088ff; animation: arrival-readout-slice 1.15s steps(1) -.08s infinite reverse; }
-.arrival-registration { position: absolute; inset: 28px 32px; pointer-events: none; color: #536171; }
-.arrival-cross { position: absolute; top: 0; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 300; }
-.arrival-edge { position: absolute; top: 50%; font-size: 7px; letter-spacing: .14em; }
-.arrival-edge-left { left: 0; }
-.arrival-edge-right { right: 0; }
-.arrival-signature { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); color: #8492a3; font-size: 8px; letter-spacing: .34em; white-space: nowrap; }
 .arrival-loader.is-leaving { opacity: 0; pointer-events: none; }
-.is-complete .arrival-number { animation: arrival-readout-jolt 180ms steps(1) 2; }
-.arrival-retry { margin-top: 22px; padding: 10px 14px; border: 1px solid #344155; background: transparent; color: #d4e8ff; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .1em; cursor: pointer; }
-.arrival-retry:focus-visible { outline: 2px solid #0088ff; outline-offset: 4px; }
-.is-error .arrival-status { position: static; width: auto; height: auto; margin-top: 24px; padding: 0; overflow: visible; clip: auto; white-space: normal; font-size: 11px; line-height: 1.7; color: #d4e8ff; }
-.is-error .arrival-number, .is-error .arrival-number::before, .is-error .arrival-number::after { animation: none; }
-#app { opacity: 0; transition: opacity 650ms ease; }
+.is-leaving .arrival-logo { transform: scale(1.022); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .arrival-number { transition: color .16s; }
+  .is-complete .arrival-number { color: white; }
+  .arrival-meter, .arrival-status { transition: translate .28s ease, opacity .21s ease; }
+  .is-leaving :is(.arrival-meter,.arrival-status) { opacity: 0; translate: 0 5px; }
+  #skip-intro { transition: opacity .3s; }
+  body[data-intro='settling'] #skip-intro:not(:focus-visible,:hover) { opacity: .54; }
+}
+.arrival-retry { margin-top: 18px; padding: 12px 16px; border: 1px solid #6c87a1; background: transparent; color: #e7f3ff; font: 11px var(--font-mono); letter-spacing: .1em; cursor: pointer; }
+.arrival-retry:focus-visible, #skip-intro:focus-visible { outline: 2px solid #92caff; outline-offset: 4px; }
+.is-error .arrival-status { position: static; width: auto; height: auto; margin-top: 42px; padding: 0; overflow: visible; clip: auto; white-space: normal; font-size: 11px; line-height: 1.7; color: #d4e8ff; }
+#skip-intro {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom), 3.5vh);
+  right: max(18px, env(safe-area-inset-right), 3.5vw);
+  z-index: 3;
+  padding: 14px 4px;
+  font: 500 11px/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  color: #d2deed;
+  text-shadow: 0 1px 4px #000;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+#skip-intro svg { vertical-align: -2px; margin-left: 6px; transition: transform .28s ease; }
+#skip-intro:is(:hover, :focus-visible) svg { transform: translateX(4px); }
+#app { opacity: 0; transition: opacity .65s ease; }
 body.scene-ready #app { opacity: 1; }
-@keyframes arrival-readout-jolt {
-  0%, 12%, 20%, 58%, 70%, 100% { transform: translate(0); }
-  13% { transform: translate(-2px, 0); }
-  16% { transform: translate(2px, 1px); }
-  60% { transform: translate(1px, 0); }
-  64% { transform: translate(-1px, 0); }
-}
-@keyframes arrival-readout-slice {
-  0%, 12%, 22%, 58%, 72%, 100% { opacity: 0; transform: translateX(0); }
-  13%, 18% { opacity: .85; transform: translateX(4px); clip-path: inset(20% 0 48%); }
-  15% { opacity: .65; transform: translateX(-3px); clip-path: inset(58% 0 12%); }
-  60%, 68% { opacity: .8; transform: translateX(-4px); clip-path: inset(45% 0 35%); }
-}
-@media (max-width: 480px) { .arrival-registration { inset: 24px 18px; } .arrival-edge { font-size: 6px; } }
 @media (prefers-reduced-motion: reduce) {
-  .arrival-loader, .arrival-line, #app { transition: none; }
-  .arrival-number, .is-complete .arrival-number { animation: none; }
-  .arrival-number::before, .arrival-number::after { display: none; }
+  .arrival-loader, .arrival-logo, .arrival-line, #skip-intro svg, #app { transition: none; }
 }
 @keyframes arrival-brand-jolt {
   0%, 4%, 8%, 12%, 100% { transform: translate(0); }

@@ -61,6 +61,7 @@ export default class Experience {
   }
 
   update() {
+    if (!this.ready && !this.intro.active) return
     this.intro.update()
     this.navigation.update()
     if (!this.intro.active && !this.navigation.transitioning) this.camera.update()

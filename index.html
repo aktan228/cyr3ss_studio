@@ -13,11 +13,11 @@
   <body>
     <!-- Canvas for WebGL / Three.js Experience -->
     <div id="arrival-loader" class="arrival-loader" aria-label="Loading CYR3S">
-      <div class="arrival-registration" aria-hidden="true"><span class="arrival-cross">+</span><span class="arrival-edge arrival-edge-left">X / 003</span><span class="arrival-edge arrival-edge-right">Y / 026</span><span class="arrival-signature">CYR3S.com</span></div>
       <div class="arrival-content">
+        <img class="arrival-logo" src="/brand/cyr3s-wordmark.svg" alt="" width="268" height="38" />
         <div class="arrival-meter" role="progressbar" aria-label="Loading scene" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="--progress: 0">
           <span class="arrival-line" aria-hidden="true"></span>
-          <span class="arrival-number" data-value="0%" aria-hidden="true">0%</span>
+          <span class="arrival-number" aria-hidden="true">0%</span>
         </div>
         <p class="arrival-status sr-only" role="status" aria-live="polite">LOADING SCENE</p>
         <button class="arrival-retry" type="button" hidden>RETRY CONNECTION</button>
@@ -25,6 +25,7 @@
     </div>
     <noscript><div class="arrival-loader">Enable JavaScript to explore CYR3S.</div></noscript>
     <canvas id="webgl" tabindex="-1" aria-label="Interactive CYR3S planet"></canvas>
+    <button id="skip-intro" type="button" hidden>Skip intro <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path stroke="currentColor" fill="none" d="m2 1 6 5-6 5m7-10 6 5-6 5"/></svg></button>
 
     <!-- Overlay Minimal UI (HUD) -->
     <div id="app">

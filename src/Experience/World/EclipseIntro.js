@@ -1,7 +1,20 @@
 import * as THREE from 'three'
 import { Config } from '../Config.js'
 import FlightScenery from './FlightScenery.js'
-import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START, LANDING_START, LANDING_LEVEL_START } from './FlightPath.js'
+import { flightPose, FLIGHT_DURATION, BACKDROP_REVEAL_START, LANDING_START } from './FlightPath.js'
+
+const { degToRad, lerp, smootherstep } = THREE.MathUtils
+// Give the loading UI a chance to paint between unique GPU states. A hidden
+// document has no RAF, so loading there must not depend on a future frame.
+const nextPaint = () => new Promise(resolve => {
+  if (document.hidden || !window.requestAnimationFrame) {
+    setTimeout(resolve, 0)
+    return
+  }
+  // Also cover a tab becoming hidden between registration and the next RAF.
+  const timeout = setTimeout(() => { window.cancelAnimationFrame(frame); resolve() }, 120)
+  const frame = window.requestAnimationFrame(() => { clearTimeout(timeout); resolve() })
+})
 
 export default class EclipseIntro {
   constructor(experience) {
@@ -10,192 +23,239 @@ export default class EclipseIntro {
     this.elapsed = 0
     this.active = false
     this.done = false
-    this.bgTimer = null
-    this.lastWallTime = 0
+    this.destroyed = false
+    this.hiddenAt = null
+    this.disposeHandle = null
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+    this.skipFlight = this.reducedMotion.matches
+    this.skipButton = document.getElementById?.('skip-intro')
     this.position = new THREE.Vector3()
-    this.rotation = new THREE.Euler(0,0,0,'YXZ')
+    this.rotation = new THREE.Euler(0, 0, 0, 'YXZ')
     this.turn = new THREE.Quaternion()
+    this.pose = {}
     this.planet.group.visible = false
     experience.world.stars.points.visible = false
-    experience.renderer.instance.setClearColor(0x000000)
-    this.scenery = new FlightScenery(experience)
-    this.motionChanged = () => { if (this.active && this.reducedMotion.matches) this.finish() }
-    this.onKey = event => { if (this.active && event.key === 'Escape') this.finish() }
-    this.onVisibilityChange = () => {
+    experience.renderer.instance.setClearColor(Config.colors.bg)
+    this.scenery = new FlightScenery(experience, !this.skipFlight)
+    this.onSkip = () => {
       if (!this.active) return
-      if (document.hidden) {
-        this.lastWallTime = performance.now()
-      } else {
-        this.advanceHidden()
-        if (this.experience.time && 'current' in this.experience.time) this.experience.time.current = performance.now()
+      // Commit HOME and return focus synchronously. A short exposure change
+      // softens a long cut without delaying input or moving the camera.
+      const remaining = FLIGHT_DURATION - this.elapsed
+      this.finish()
+      if (!this.reducedMotion.matches && remaining > .35) {
+        this.exposure = this.experience.canvas?.animate?.(
+          [{ opacity: 1 - .36 * smootherstep(remaining, .35, 1.8) }, { opacity: 1 }],
+          { duration: 295, easing: 'cubic-bezier(.18,.67,.3,1)' },
+        )
       }
     }
-    this.reducedMotion.addEventListener('change', this.motionChanged)
-    window.addEventListener('keydown', this.onKey)
+    this.motionChanged = () => { if (this.reducedMotion.matches) this.onSkip() }
+    this.onKey = event => { if (event.key === 'Escape') this.onSkip() }
+    this.onVisibilityChange = () => {
+      const now = performance.now()
+      if (document.hidden) {
+        this.hiddenAt = now
+      } else if (this.hiddenAt !== null) {
+        // Account for suspended time once on resume. No hidden render timer.
+        const elapsed = Math.max(0, now - this.hiddenAt) / 1000
+        this.hiddenAt = null
+        this.experience.time.current = now
+        this.advance(elapsed)
+      }
+    }
+  }
+
+  homeDistance() {
+    const aspect = this.experience.camera.instance.aspect
+    const fill = lerp(.71, .60, smootherstep(aspect, .68, 1.45))
+    return this.planet.framingRadius / (Math.tan(degToRad(Config.camera.fov / 2)) * Math.min(1, aspect) * fill)
   }
 
   fitCamera() {
     const camera = this.experience.camera
-    const halfFov = THREE.MathUtils.degToRad(Config.camera.fov / 2)
-    const desktop = this.experience.sizes.width >= 1024
-    camera.distance = Math.max(desktop ? 5.75 : 5.5,
-      this.planet.framingRadius / (Math.tan(halfFov)*Math.min(1,camera.instance.aspect)*(desktop ? 0.635 : 0.71)))
-    camera.targetDistance = camera.distance
+    camera.distance = camera.targetDistance = this.homeDistance()
     if (this.active) this.apply(this.elapsed)
     else camera.updateCameraTransform()
   }
 
-  prepareHomeFrame() {
-    const { world, postProcessing } = this.experience
+  async prepareHomeFrame(report) {
+    if (this.destroyed || this.active || this.done) return
+    const { world, postProcessing, camera, sizes } = this.experience
     this.fitCamera()
-    // The backdrop reveal, descent and HOME have different views, so warm
-    // each through the normal renderer while the loader covers the canvas.
     world.nebula.setReveal(1)
     world.milkyWay.update()
-    this.planet.group.visible = true
     world.stars.setReveal(1)
-    world.passingStars.group.visible = true
-    world.instagram?.prepareWarm?.()
+    this.planet.group.visible = true
+    this.planet.setReveal(1)
     try {
-      this.planet.setReveal(1)
-      for (const time of [BACKDROP_REVEAL_START + 0.1, (LANDING_START + LANDING_LEVEL_START) / 2, FLIGHT_DURATION]) {
-        this.setFlightCamera(time)
-        postProcessing.update()
-      }
+      // Different programs are only visible during impact and once the
+      // glyphs have mounted. Warm them with their real buffers and materials.
       if (this.planet.burst) {
-        this.planet.setFracture(0.445)
-        this.planet.burst.faceView(this.experience.camera.instance, this.experience.sizes.pixelRatio)
+        this.planet.setFracture(.445)
+        this.planet.burst.faceView(camera.instance, sizes.pixelRatio)
         postProcessing.update()
+        report?.(.25)
+        await nextPaint()
+        if (this.destroyed) return
+        this.planet.setFracture(1)
+        postProcessing.update()
+        this.planet.setFracture(0)
+        report?.(.5)
+        await nextPaint()
+        if (this.destroyed) return
       }
-      if (!this.reducedMotion.matches && typeof matchMedia === 'function' && matchMedia('(any-hover: hover)').matches) {
+      world.passingStars.group.visible = true
+      if (world.debris && !this.skipFlight) world.debris.mesh.visible = true
+      world.instagram?.prepareWarm?.()
+      postProcessing.update()
+      if (!this.reducedMotion.matches && matchMedia('(any-hover: hover)').matches) {
         postProcessing.warmExploreWater?.()
       }
     } finally {
-      world.instagram?.finishWarm?.()
-      if (this.planet.burst) this.planet.setFracture(0)
-      world.nebula.setReveal(0)
-      world.milkyWay.update()
-      this.planet.group.visible = false
-      this.planet.setReveal(0)
-      world.stars.setReveal(0)
-      world.passingStars.group.visible = false
-      this.fitCamera()
+      if (!this.destroyed) {
+        world.instagram?.finishWarm?.()
+        if (this.planet.fractureProgress) this.planet.setFracture(0)
+        world.passingStars.group.visible = false
+        if (world.debris) world.debris.mesh.visible = false
+      }
     }
-  }
 
-  startBackgroundLoop() {
-    this.lastWallTime = performance.now()
-    document.addEventListener?.('visibilitychange', this.onVisibilityChange)
-    this.bgTimer = setInterval(() => {
-      if (document.hidden) this.advanceHidden()
-    }, 120)
-    this.bgTimer?.unref?.()
-  }
-
-  stopBackgroundLoop() {
-    if (this.bgTimer !== null) {
-      clearInterval(this.bgTimer)
-      this.bgTimer = null
-    }
-    document.removeEventListener?.('visibilitychange', this.onVisibilityChange)
-  }
-
-  advanceHidden() {
-    if (!this.active) return
-    const now = performance.now()
-    const dt = Math.max(0, (now - this.lastWallTime) / 1000)
-    this.lastWallTime = now
-    if (dt <= 0) return
-    this.elapsed += dt
-    if (this.elapsed >= FLIGHT_DURATION) this.finish()
-    else this.apply(this.elapsed)
+    report?.(.8)
+    // Stage the actual frame under the loader. All foreground GLBs are in
+    // the opening frustum, so the first fly-by won't trigger shader compiles.
+    await nextPaint()
+    if (this.destroyed) return
+    this.fitCamera()
+    this.skipFlight ||= this.reducedMotion.matches
+    this.scenery.root.visible = !this.skipFlight
+    this.apply(this.skipFlight ? FLIGHT_DURATION : 0)
+    world.milkyWay.update()
+    postProcessing.update()
   }
 
   start() {
-    if (this.active || this.done) return
+    if (this.active || this.done || this.destroyed) return
     this.fitCamera()
     this.active = true
-    this.experience.world.stars.points.visible = true
+    if (this.skipFlight || this.reducedMotion.matches) {
+      this.finish()
+      return
+    }
     this.scenery.root.visible = true
     this.apply(0)
-    this.startBackgroundLoop()
-    if (this.reducedMotion.matches) this.finish()
+    if (this.skipButton) {
+      this.skipButton.hidden = false
+      this.skipButton.addEventListener('click', this.onSkip)
+    }
+    this.reducedMotion.addEventListener('change', this.motionChanged)
+    window.addEventListener('keydown', this.onKey)
+    document.addEventListener?.('visibilitychange', this.onVisibilityChange)
+    if (document.hidden) this.hiddenAt = performance.now()
   }
 
   setFlightCamera(time) {
     const { camera } = this.experience
+    const instance = camera.instance
     const pose = flightPose(time, camera.distance, this.position, this.rotation,
-      this.experience.sizes.width < 768, camera.instance.aspect)
-    camera.instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
+      instance.aspect < 1, instance.aspect, this.pose)
+    instance.position.copy(this.position).applyQuaternion(camera.homeQuaternion)
     this.turn.setFromEuler(this.rotation)
-    camera.instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
-    camera.instance.up.set(0,1,0).applyQuaternion(camera.instance.quaternion)
-    const fov = Config.camera.fov + pose.rush * 5
-    if (camera.instance.fov !== fov) {
-      camera.instance.fov=fov
-      camera.instance.updateProjectionMatrix()
+    instance.quaternion.copy(camera.homeQuaternion).multiply(this.turn)
+    instance.up.set(0, 1, 0).applyQuaternion(instance.quaternion)
+    const fov = Config.camera.fov + pose.lensOffset
+    if (instance.fov !== fov) {
+      instance.fov = fov
+      instance.updateProjectionMatrix()
     }
-    camera.instance.updateMatrixWorld()
+    instance.updateMatrixWorld()
     return pose
   }
 
   apply(time) {
-    const {camera, world} = this.experience
+    const { camera, world } = this.experience
     const pose = this.setFlightCamera(time)
-    // Enable C3 at the start of the descent, while it is still below frame.
+    // C3 is already fully lit when its upper limb crosses the lower edge.
     const showPlanet = time >= LANDING_START
     if (this.planet.group.visible !== showPlanet) {
       this.planet.group.visible = showPlanet
       this.planet.setReveal(Number(showPlanet))
     }
-    const light = THREE.MathUtils.smoothstep(time,0,1)
-    world.environment.ambientLight.intensity=1.2*light
-    world.environment.fillLight.intensity=1.15*light
-    world.environment.keyLight.intensity=3.2*light
-    world.environment.rimLight.intensity=1.1*light
-    world.stars.setReveal(light*(0.45+pose.arrival*0.55))
-    // Keep the distant sky around the viewer while crossing the star shell.
-    world.stars.points.position.copy(camera.instance.position).multiplyScalar(1-pose.arrival)
-    world.nebula.setReveal(THREE.MathUtils.smoothstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION))
-    this.scenery.update(time,pose.rush,pose.fade)
-    this.experience.renderer.instance.setClearColor(Config.colors.bg)
-    const stage = time < 2 ? 'drift' : time < BACKDROP_REVEAL_START ? 'acceleration'
-      : time < FLIGHT_DURATION - 0.75 ? 'arrival' : 'settling'
+    // Put the finite sky shells behind the planets, even at the opening
+    // distance. Restore both original transforms before the HOME handoff.
+    const sky = smootherstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION)
+    const farSky = 1 - smootherstep(time, -.3, 5.2)
+    world.stars.setReveal(lerp(.54, 1, sky))
+    world.stars.points.position.copy(camera.instance.position).multiplyScalar(1 - pose.arrival)
+    world.stars.points.scale.setScalar(1 + 4.4 * farSky)
+    if (world.milkyWay?.group) {
+      world.milkyWay.group.position.copy(world.stars.points.position)
+      world.milkyWay.group.scale.setScalar(1 + 2 * farSky)
+    }
+    world.nebula.setReveal(lerp(.58, 1, sky))
+    this.scenery.update(time, pose.rush, pose.fade)
+    const stage = time < 1.25 ? 'drift' : time < LANDING_START ? 'acceleration'
+      : time < FLIGHT_DURATION - .75 ? 'arrival' : 'settling'
     if (document.body.dataset.intro !== stage) document.body.dataset.intro = stage
   }
 
-  update() {
-    if (!this.active) return
-    this.lastWallTime = performance.now()
-    this.elapsed += Math.min(this.experience.time.delta,64)/1000
-    if (this.elapsed>=FLIGHT_DURATION) this.finish()
+  advance(dt) {
+    this.elapsed = Math.min(this.elapsed + dt, FLIGHT_DURATION)
+    if (this.elapsed >= FLIGHT_DURATION) this.finish()
     else this.apply(this.elapsed)
   }
 
+  update() {
+    if (!this.active || document.hidden) return
+    this.advance(THREE.MathUtils.clamp(this.experience.time.delta, 0, 64) / 1000)
+  }
+
+  unbind() {
+    if (this.skipButton) {
+      this.skipButton.hidden = true
+      this.skipButton.removeEventListener('click', this.onSkip)
+    }
+    this.reducedMotion.removeEventListener('change', this.motionChanged)
+    window.removeEventListener('keydown', this.onKey)
+    document.removeEventListener?.('visibilitychange', this.onVisibilityChange)
+    this.hiddenAt = null
+  }
+
   finish() {
-    if (this.done) return
-    this.done=true
-    this.active=false
-    this.stopBackgroundLoop()
+    if (this.done || this.destroyed) return
+    const restoreFocus = this.skipButton && document.activeElement === this.skipButton
+    this.done = true
+    this.active = false
+    this.elapsed = FLIGHT_DURATION
+    this.unbind()
     this.apply(FLIGHT_DURATION)
-    const camera=this.experience.camera
-    camera.focus.set(0,0,0)
+    const camera = this.experience.camera
+    camera.focus.set(0, 0, 0)
     camera.orbitQuaternion.copy(camera.homeQuaternion)
-    camera.angularVelocity.x=0; camera.angularVelocity.y=0
+    camera.angularVelocity.x = camera.angularVelocity.y = 0
     camera.updateCameraTransform()
-    // Detach immediately; release GPU resources outside the HOME handoff frame.
+    // Detach immediately, release GPU resources outside the handoff frame.
     this.scenery.root.removeFromParent()
     if (window.requestIdleCallback) {
-      window.requestIdleCallback(() => this.scenery.destroy(), { timeout: 1200 })
-    } else {
-      this.scenery.destroy()
-    }
-    this.reducedMotion.removeEventListener('change',this.motionChanged)
-    window.removeEventListener('keydown',this.onKey)
-    this.experience.ready=true
+      this.disposeHandle = window.requestIdleCallback(() => {
+        this.disposeHandle = null
+        this.scenery.destroy()
+      }, { timeout: 1200 })
+    } else this.scenery.destroy()
+    this.experience.ready = true
     document.body.classList.add('scene-ready')
-    document.body.dataset.intro='complete'
+    document.body.dataset.intro = 'complete'
+    if (restoreFocus) document.getElementById('home-brand')?.focus({ preventScroll: true })
+  }
+
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.exposure?.cancel()
+    this.active = false
+    this.unbind()
+    if (this.disposeHandle !== null) window.cancelIdleCallback?.(this.disposeHandle)
+    this.scenery.destroy()
   }
 }
 
