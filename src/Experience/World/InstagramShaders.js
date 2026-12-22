@@ -16,18 +16,18 @@ vec3 curlFlow(vec3 p) {
 // Three compact moving zones in icon coordinates, through front and back.
 // Smooth union keeps their combined strength bounded when they overlap.
 float vortexMask(vec3 rest, float time) {
-  float angle=time*.48;
-  float radius=.95+.5*sin(time*.19);
+  float angle=time*.85;
+  float radius=.88+.52*sin(time*.31);
   vec2 center=vec2(cos(angle),sin(angle))*radius;
-  float angle2=-time*.37+2.094;
-  float radius2=.98+.42*sin(time*.23+1.7);
+  float angle2=-time*.72+2.094;
+  float radius2=.92+.46*sin(time*.35+1.7);
   vec2 center2=vec2(cos(angle2),sin(angle2))*radius2;
-  float angle3=time*.42+4.189;
-  float radius3=1.02+.4*sin(time*.17+3.1);
+  float angle3=time*.78+4.189;
+  float radius3=.96+.44*sin(time*.29+3.1);
   vec2 center3=vec2(cos(angle3),sin(angle3))*radius3;
-  float a=1.-smoothstep(.18,.72,length(rest.xy-center));
-  float b=1.-smoothstep(.18,.72,length(rest.xy-center2));
-  float c=1.-smoothstep(.18,.72,length(rest.xy-center3));
+  float a=1.-smoothstep(.16,.68,length(rest.xy-center));
+  float b=1.-smoothstep(.16,.68,length(rest.xy-center2));
+  float c=1.-smoothstep(.16,.68,length(rest.xy-center3));
   return 1.-(1.-a)*(1.-b)*(1.-c);
 }
 vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float stir, float pulse) {
@@ -35,20 +35,25 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
   vec3 tangent=normalize(cross(n,abs(n.z)<.9?vec3(0,0,1):vec3(0,1,0)));
   vec3 bitangent=cross(n,tangent);
   float id=seed*71.37;
-  // Most of the time the original dense icon is intact. During a pulse,
-  // neighbouring particles follow the same field rather than flying out
-  // independently along their normals.
-  float amount=.32+max(pulse*.68,stir*.65);
-  vec3 p=rest*2.8+vec3(time*.65,-time*.48,time*.37);
-  vec3 field=curlFlow(p+curlFlow(p*.65)*.5);
+  // Igloo-style continuously alive hologram: crisp recognizable core with
+  // subtle all-over grain shimmer and 3 faster roaming curl-flow plumes peeling off
+  // and curling right back onto the silhouette.
+  float amount=.62+max(pulse*.42,stir*.55);
+  vec3 p=rest*2.2+vec3(time*1.05,-time*.86,time*.68);
+  vec3 field=curlFlow(p+curlFlow(p*.72)*.68);
   vec3 surfaceFlow=field-n*dot(field,n);
-  float band=exp(-pow((rest.y-sin(time*.68)*1.25)/.65,2.));
-  vec3 stirring=surfaceFlow*(.16+.22*band);
-  float twist=sin(rest.y*2.1+time*.85)*amount*.11;
+  float mask=vortexMask(rest,time);
+  float edgeBias=smoothstep(.45,1.25,length(rest.xy));
+  float plume=pow(mask,1.15)*mix(.65,1.35,seed);
+  // Subtle continuous ambient crawl over the entire logo so it never looks static.
+  vec3 grain=(tangent*sin(time*3.4+id)+bitangent*cos(time*4.0+id*1.7)+n*sin(time*2.6+id*.6)*.45)*.014;
+  // Roaming chaotic wisps drifting outward along curl ribbons while preserving silhouette.
+  vec3 outward=normalize(vec3(rest.xy,rest.z*.35)+n*.45+vec3(.0001));
+  vec3 wispDrift=(field*.24+surfaceFlow*.14+outward*(.06+.14*edgeBias)*max(0.,sin(time*1.75+id*.37)))*plume*amount;
+  float twist=sin(rest.y*2.0+time*1.35)*amount*.08*mask;
   vec3 bend=vec3(-rest.y,rest.x,0.)*twist;
-  vec3 wave=n*sin(rest.y*3.+rest.x*2.-time*1.7)*.025*band;
-  vec3 grain=(tangent*sin(time*2.1+id)+bitangent*cos(time*2.5+id*1.7))*.004;
-  return (grain+(stirring+wave)*amount+bend)*vortexMask(rest,time)*.25;
+  vec3 wave=n*sin(rest.y*3.2+rest.x*2.1-time*2.7)*.032*mask*amount;
+  return grain+wispDrift+bend+wave;
 }
 `;
 
@@ -75,25 +80,28 @@ void main() {
   vec3 perp=delta-segment*along;
   float perpLen=length(perp);
   vec3 radialDir=perpLen>.0001?perp/perpLen:normalize(n+vec3(.001,0.,0.));
-  float speed=min(length(uVelocity),8.);
+  float speed=min(length(uVelocity),13.);
   float depthDist=abs(dot(pos-uPointer,uAxis));
-  float depthFalloff=exp(-depthDist*depthDist*1.1);
+  float depthFalloff=exp(-depthDist*depthDist*.88);
   vec3 bigCurl=curlFlow(pos*1.35+vec3(uTime*.28,-uTime*.22,uTime*.19));
-  float radius=.34+.05*noise3(rest*3.5+uTime*.4);
+  float radius=.44+min(speed*.022,.28)+.05*noise3(rest*3.4+uTime*.4);
   float influence=exp(-dot(perp,perp)/(radius*radius))*uActive;
-  float pushMask=influence*mix(.45,1.,depthFalloff);
-  float hoverMask=exp(-dot(perp,perp)/(.20*.20))*uActive*depthFalloff;
+  float wakeRadius=radius*1.32;
+  float wake=exp(-dot(perp,perp)/(wakeRadius*wakeRadius))*smoothstep(3.0,10.,speed)*uActive;
+  float pushMask=influence*mix(.50,1.,depthFalloff);
+  float hoverMask=exp(-dot(perp,perp)/(.29*.29))*uActive*depthFalloff;
   vec3 direction=uVelocity/max(length(uVelocity),.0001);
-  vec3 sweepImpulse=(direction*(1.8+speed*4.5)+radialDir*(1.2+speed*2.8)+uAxis*(speed*.9)+bigCurl*(1.6+speed*3.2))*pushMask;
-  vec3 hoverPush=(radialDir*2.4+uAxis*.5)*hoverMask;
-  vel+=(sweepImpulse+hoverPush)*mix(.75,1.30,seed)*uDt*4.2;
+  vec3 sweepImpulse=(direction*(2.0+speed*4.3)+radialDir*(1.3+speed*2.6)+uAxis*(speed*.8)+bigCurl*(1.7+speed*3.1))*pushMask;
+  vec3 wakeImpulse=(direction*(speed*.65)+bigCurl*(.9+speed*.38))*wake;
+  vec3 hoverPush=(radialDir*2.55+uAxis*.5)*hoverMask;
+  vel+=(sweepImpulse+wakeImpulse+hoverPush)*mix(.75,1.32,seed)*uDt*4.35;
   // Igloo-style Reynolds velocity steering + orthogonal curl ribbon return.
   float dist=length(off);
   vec3 homeDir=dist>.0001?-off/dist:vec3(0.);
-  float returnSpeed=mix(2.2,3.8,seed)*smoothstep(0.,.28,dist);
+  float returnSpeed=mix(1.85,3.1,seed)*smoothstep(0.,.28,dist);
   vec3 tangentCurl=bigCurl-homeDir*dot(bigCurl,homeDir);
-  vec3 desiredVel=homeDir*returnSpeed+tangentCurl*(min(dist,.9)*3.2);
-  float activeSteer=mix(2.8,4.6,seed)*(1.-min(1.,pushMask*1.15));
+  vec3 desiredVel=homeDir*returnSpeed+tangentCurl*(min(dist,1.0)*3.25);
+  float activeSteer=mix(2.25,3.85,seed)*(1.-min(1.,max(pushMask,wake*.5)*1.15));
   vel=mix(vel,desiredVel,1.-exp(-activeSteer*uDt));
   vec3 cPos=texture2D(uRest,uv).xyz+off;
   float rWall=length(cPos.xz);
@@ -112,7 +120,7 @@ void main() {
     if(outY>0.)vel.y-=ySign*outY*(.65+.35*yWall);
     vel.y-=ySign*yWall*4.2*uDt;
   }
-  vel*=min(1.,9.5/max(length(vel),.001));
+  vel*=min(1.,10.8/max(length(vel),.001));
   gl_FragColor=vec4(vel*(1.-uReset),1.);
 }`;
 
@@ -120,7 +128,7 @@ export const offsetShader = physicsUniforms + /* glsl */`
 void main() {
   vec2 uv=gl_FragCoord.xy/resolution.xy;
   vec3 off=texture2D(textureOffset,uv).xyz+texture2D(textureVelocity,uv).xyz*uDt;
-  off*=min(1.,1.55/max(length(off),.001));
+  off*=min(1.,1.60/max(length(off),.001));
   vec3 rest=texture2D(uRest,uv).xyz, pos=rest+off;
   float r=length(pos.xz); pos.xz*=min(1.,2.01/max(r,.001));
   pos.y=clamp(pos.y,-1.98,1.98);
@@ -144,13 +152,13 @@ void main() {
   vec3 previousWobble=livingOffset(aRest,aNormal,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
   vec3 deformationVelocity=(wobble-previousWobble)/max(uFrameDt,.001);
   vec3 velocity=texture2D(uParticleVelocity,aUv).xyz+deformationVelocity;
-  vSpeed=smoothstep(.025,.8,length(velocity))*uMotion;
+  vSpeed=smoothstep(.12,1.35,length(velocity))*uMotion;
   vec3 center=aRest+vec3(0.,(1.-scan)*.08,0.)+(off+wobble)*scan;
   vNormal=normalize(normalMatrix*normal);
   vMacro=normalize(normalMatrix*aNormal);
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
   float scanEdge=scan*(1.-scan)*4.;
-  vGlow=scanEdge*.28+min(length(off)*.24,.30)+changing*(.16+vSpeed*.38)*vortexMask(aRest,uTime);
+  vGlow=scanEdge*.28+min(length(off)*.11,.14)+min(length(wobble)*.22,.09)+changing*(.09+vSpeed*.18)*vortexMask(aRest,uTime);
   vSeed=aSeed;
   vRest=aRest;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*scan,1.);
@@ -169,9 +177,9 @@ void main() {
   vec3 color=vec3(.32,.56,.84)*(.24+macro*micro*.95);
   color+=vec3(.06,.2,.55)*max(0.,dot(normalize(vNormal),fill))*.55;
   color+=vec3(.1,.3,.6)*rim*.2;
-  color=mix(color,vec3(.3,.85,1.3),vSpeed*.55);
-  color+=vec3(.08,.25,.42)*vSpeed;
-  color+=vec3(.38,.92,1.45)*clamp(vGlow,0.,.55);
+  color=mix(color,vec3(.3,.85,1.3),vSpeed*.28);
+  color+=vec3(.04,.12,.22)*vSpeed;
+  color+=vec3(.32,.78,1.25)*clamp(vGlow,0.,.32);
   float sheen=pow(sin(dot(vRest,vec3(.7,1.5,.9))*2.4-uTime*1.56*uMotion)*.5+.5,8.);
   color+=vec3(.12,.25,.38)*sheen;
   color*=.88+vSeed*.24;

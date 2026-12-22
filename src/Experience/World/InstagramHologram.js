@@ -62,7 +62,9 @@ export default class InstagramHologram {
     this.prewarmHandle=null; this.prewarmViaIdle=false; this.physicsCooldown=0; this.physicsResetPending=false; this.destroyed=false
     this.pointer=new THREE.Vector2(); this.hit=new THREE.Vector3(); this.previous=new THREE.Vector3()
     this.pointerWorld=new THREE.Vector3(); this.worldScale=new THREE.Vector3()
-    this.stir=0; this.logoYaw=0; this.targetLogoYaw=0; this.previousLogoYaw=0; this.yawVelocity=0
+    this.stir=0; this.cursorStir=0; this.hoverYaw=0; this.hoverPitch=0; this.targetHoverYaw=0; this.targetHoverPitch=0
+    this.autoSpinSpeed=-0.28; this.autoSpinWeight=0
+    this.logoYaw=0; this.targetLogoYaw=0; this.previousLogoYaw=0; this.yawVelocity=0
     this.raycaster=new THREE.Raycaster(); this.plane=new THREE.Plane()
     this.center=new THREE.Vector3(); this.axis=new THREE.Vector3(); this.inverse=new THREE.Quaternion()
     this.onMove=e=>{
@@ -96,7 +98,7 @@ export default class InstagramHologram {
       if(e.pointerType==='touch')this.onLeave()
     }
     this.onLeave=()=>{this.pointerInside=false;this.pointerReady=false}
-    this.onBlur=()=>{this.onLeave();this.drag=null;this.yawVelocity=0}
+    this.onBlur=()=>{this.onLeave();this.drag=null;this.yawVelocity=0;this.targetHoverYaw=0;this.targetHoverPitch=0}
     experience.canvas.addEventListener('pointerdown',this.onDown)
     window.addEventListener('pointermove',this.onMove,{passive:true})
     window.addEventListener('pointerup',this.onUp)
@@ -226,7 +228,7 @@ export default class InstagramHologram {
     const active=!hiddenBeforeThird && e.ready && nav?.route && (inPortal || nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
-    if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
+    if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.cursorStir=0;this.hoverYaw=0;this.hoverPitch=0;this.targetHoverYaw=0;this.targetHoverPitch=0;this.autoSpinWeight=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
     if(!this.initialized)this.initialize()
     const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
     this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
@@ -254,12 +256,19 @@ export default class InstagramHologram {
     this.uniforms.uMotion.value=reduced?0:1
     this.uniforms.uTime.value=this.clock
     if(!inPortal) {
+      const canAutoSpin=!reduced && interactive && !this.drag && Math.abs(this.yawVelocity)<0.08
+      this.autoSpinWeight=THREE.MathUtils.lerp(this.autoSpinWeight,canAutoSpin?1:0,1-Math.exp(-dt*(canAutoSpin?1.4:6.0)))
       if(this.drag) {
         if((performance.now()-this.drag.t)>45) this.drag.vel*=Math.exp(-dt*14)
-      } else if(!reduced && Math.abs(this.yawVelocity)>.0005) {
-        this.targetLogoYaw+=this.yawVelocity*dt
-        this.yawVelocity*=Math.exp(-dt*2.8)
-        if(Math.abs(this.yawVelocity)<=.0005) this.yawVelocity=0
+      } else if(!reduced) {
+        if(Math.abs(this.yawVelocity)>.0005) {
+          this.targetLogoYaw+=this.yawVelocity*dt
+          this.yawVelocity*=Math.exp(-dt*2.8)
+          if(Math.abs(this.yawVelocity)<=.0005) this.yawVelocity=0
+        }
+        if(this.autoSpinWeight>0.001) {
+          this.targetLogoYaw+=this.autoSpinSpeed*this.autoSpinWeight*dt
+        }
       }
       if(reduced) {
         this.logoYaw=this.targetLogoYaw
@@ -267,18 +276,15 @@ export default class InstagramHologram {
       } else {
         this.logoYaw=THREE.MathUtils.lerp(this.logoYaw,this.targetLogoYaw,1-Math.exp(-dt*(this.drag?6:4.2)))
       }
+    } else {
+      this.autoSpinWeight=0
+      this.targetHoverYaw=0
+      this.targetHoverPitch=0
     }
     const yawSpeed=Math.abs(this.logoYaw-this.previousLogoYaw)/Math.max(dt,.001)
     this.previousLogoYaw=this.logoYaw
-    this.stir=reduced?0:THREE.MathUtils.lerp(this.stir,Math.min(yawSpeed*.3,1),1-Math.exp(-dt*4.5))
-    this.uniforms.uStir.value=this.stir
-    this.uniforms.uFlow.value=reduced?0:instagramFlowPulse(this.clock)
-    // Keep the arrival front-facing. Drag turns the logo about the installation's
-    // upright axis like a display turntable, exposing its sides without rolling.
-    this.model.rotation.set(0,this.logoYaw,0)
-    this.model.updateWorldMatrix(true,false)
+    let nearIcon=false
     if(this.gpu) {
-      let nearIcon=false
       if(interactive && this.pointerInside && !reduced) {
         e.camera.instance.getWorldDirection(this.axis)
         this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)
@@ -286,27 +292,35 @@ export default class InstagramHologram {
         this.model.getWorldQuaternion(this.inverse).invert()
         this.physics.uAxis.value.copy(this.axis).applyQuaternion(this.inverse)
         const hit=this.raycaster.ray.intersectPlane(this.plane,this.hit)
-        nearIcon=Boolean(hit && this.hit.distanceTo(this.center)<2.3)
+        nearIcon=Boolean(hit && this.hit.distanceTo(this.center)<2.6)
         if(nearIcon) {
           this.physicsCooldown=4.5
           // Keep history in world coordinates: rotating the icon under a still
           // pointer must not manufacture a perpetual cursor velocity.
           if(!this.pointerReady){this.pointerWorld.copy(this.hit);this.previous.copy(this.hit);this.pointerReady=true}
-          this.pointerWorld.lerp(this.hit,1-Math.exp(-dt*18))
+          this.pointerWorld.lerp(this.hit,1-Math.exp(-dt*25))
           this.model.getWorldScale(this.worldScale)
           this.physics.uVelocity.value.subVectors(this.pointerWorld,this.previous)
-            .applyQuaternion(this.inverse).divide(this.worldScale).divideScalar(Math.max(dt,.001)).clampLength(0,8)
+            .applyQuaternion(this.inverse).divide(this.worldScale).divideScalar(Math.max(dt,.001)).clampLength(0,13)
           this.model.worldToLocal(this.physics.uPointerFrom.value.copy(this.previous))
           this.model.worldToLocal(this.physics.uPointer.value.copy(this.pointerWorld))
           this.previous.copy(this.pointerWorld)
           this.physics.uActive.value=1
+          const localDist=this.physics.uPointer.value.length()
+          const prox=THREE.MathUtils.clamp(1-(localDist-0.9)/2.6,0,1)
+          const pSpeed=this.physics.uVelocity.value.length()
+          this.cursorStir=Math.max(this.cursorStir,THREE.MathUtils.clamp((pSpeed/13)*prox*0.85,0,1))
+          if(!this.drag) {
+            this.targetHoverYaw=THREE.MathUtils.clamp(this.physics.uVelocity.value.x*0.0032*prox+this.pointer.x*0.032,-0.065,0.065)
+            this.targetHoverPitch=THREE.MathUtils.clamp(-this.physics.uVelocity.value.y*0.0022*prox-this.pointer.y*0.024,-0.048,0.048)
+          }
         } else {
-          this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
+          this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*11))
           this.pointerReady=false
           this.physics.uActive.value=0
         }
       } else {
-        this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*12))
+        this.physics.uVelocity.value.multiplyScalar(Math.exp(-dt*11))
         this.pointerReady=false
         this.physics.uActive.value=0
       }
@@ -344,6 +358,21 @@ export default class InstagramHologram {
         this.uniforms.uParticleVelocity.value=this.zeroTexture
       }
     }
+    if(!nearIcon || this.drag || inPortal || reduced) {
+      this.targetHoverYaw*=Math.exp(-dt*4.6)
+      this.targetHoverPitch*=Math.exp(-dt*4.6)
+    }
+    this.cursorStir*=Math.exp(-dt*3.4)
+    this.hoverYaw=(reduced||inPortal)?0:THREE.MathUtils.lerp(this.hoverYaw,this.targetHoverYaw,1-Math.exp(-dt*6.0))
+    this.hoverPitch=(reduced||inPortal)?0:THREE.MathUtils.lerp(this.hoverPitch,this.targetHoverPitch,1-Math.exp(-dt*6.0))
+    const targetStir=Math.min(Math.max(yawSpeed*.3,this.cursorStir*.9),1)
+    this.stir=reduced?0:THREE.MathUtils.lerp(this.stir,targetStir,1-Math.exp(-dt*5.5))
+    this.uniforms.uStir.value=this.stir
+    this.uniforms.uFlow.value=reduced?0:instagramFlowPulse(this.clock)
+    // Keep the arrival front-facing. Auto-spin and drag turn the logo about the
+    // installation's upright axis like a display turntable, exposing its sides without rolling.
+    this.model.rotation.set(this.hoverPitch,this.logoYaw+this.hoverYaw,0)
+    this.model.updateWorldMatrix(true,false)
     this.wasReduced=reduced
   }
 
