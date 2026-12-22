@@ -130,12 +130,12 @@ void main() {
 export const particleVertex = noise + /* glsl */`
 attribute vec2 aUv;
 attribute vec3 aRest, aNormal;
-attribute float aSeed;
+attribute float aSeed, aGlyph;
 uniform sampler2D uOffset, uParticleVelocity;
 uniform float uTime, uReveal, uMorph, uSize, uMotion, uStir, uFlow;
 uniform float uPreviousTime, uPreviousFlow, uPreviousStir, uFrameDt;
 varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
+varying float vGlow, vSeed, vSpeed, vGlyph;
 void main() {
   vec3 off=texture2D(uOffset,aUv).xyz;
   float h=clamp((aRest.y+1.4)/2.8,0.,1.);
@@ -151,6 +151,7 @@ void main() {
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
   float scanEdge=scan*(1.-scan)*4.;
   vGlow=scanEdge*.28+min(length(off)*.24,.30)+changing*(.16+vSpeed*.38)*vortexMask(aRest,uTime);
+  vGlyph=aGlyph;
   vSeed=aSeed;
   vRest=aRest;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*scan,1.);
@@ -158,7 +159,7 @@ void main() {
 
 export const particleFragment = /* glsl */`
 varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
+varying float vGlow, vSeed, vSpeed, vGlyph;
 uniform float uReveal,uTime,uMotion;
 void main() {
   if(uReveal<.005) discard;
@@ -166,7 +167,8 @@ void main() {
   float macro=clamp((dot(normalize(vMacro),key)+.75)/1.75,0.,1.);
   float micro=clamp((dot(normalize(vNormal),key)+.45)/1.45,0.,1.);
   float rim=pow(1.-abs(normalize(vNormal).z),2.);
-  vec3 color=vec3(.32,.56,.84)*(.24+macro*micro*.95);
+  vec3 base=mix(vec3(.94,.97,1.),vec3(.005,.19,1.),vGlyph);
+  vec3 color=base*(.24+macro*micro*.95);
   color+=vec3(.06,.2,.55)*max(0.,dot(normalize(vNormal),fill))*.55;
   color+=vec3(.1,.3,.6)*rim*.2;
   color=mix(color,vec3(.3,.85,1.3),vSpeed*.55);

@@ -3,6 +3,7 @@ import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
 
+import { logoContours } from './HomeSign.js'
 import InstagramInstallation from './InstagramInstallation.js'
 
 export const INSTAGRAM_ROTATION_SPEED=.48
@@ -16,22 +17,17 @@ export function instagramFlowPulse(time) {
 // Same visual vocabulary as cortiz2894/hologram-particles, adapted to the
 // existing Three r170 WebGL scene. No second renderer or animation loop.
 export function instagramSurfaces() {
-  const rounded = (path, half, radius) => {
-    path.moveTo(-half+radius,-half)
-    path.lineTo(half-radius,-half); path.absarc(half-radius,-half+radius,radius,-Math.PI/2,0)
-    path.lineTo(half,half-radius); path.absarc(half-radius,half-radius,radius,0,Math.PI/2)
-    path.lineTo(-half+radius,half); path.absarc(-half+radius,half-radius,radius,Math.PI/2,Math.PI)
-    path.lineTo(-half,-half+radius); path.absarc(-half+radius,-half+radius,radius,Math.PI,Math.PI*1.5)
-    path.closePath(); return path
-  }
-  const frame=rounded(new THREE.Shape(),1.34,.5)
-  frame.holes.push(rounded(new THREE.Path(),1.12,.32))
-  const border=new THREE.ExtrudeGeometry(frame,{depth:.48,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.035,bevelThickness:.035,curveSegments:24})
-  border.translate(0,0,-.24)
-  const lens=new THREE.TorusGeometry(.65,.115,12,80)
-  lens.scale(1,1,2.2)
-  const flash=new THREE.SphereGeometry(.14,16,10); flash.scale(1,1,1.8); flash.translate(.79,.79,0)
-  return [border,lens,flash]
+  const contours=logoContours()
+  // Fit both glyphs together so the smaller 3 keeps its original alignment.
+  const bounds=new THREE.Box2().setFromPoints(contours.flat())
+  const center=bounds.getCenter(new THREE.Vector2())
+  const scale=2.68/bounds.getSize(new THREE.Vector2()).x
+  return contours.map(points=>{
+    const shape=new THREE.Shape(points.map(p=>p.sub(center).multiplyScalar(scale)))
+    return new THREE.ExtrudeGeometry(shape,{
+      depth:.48,bevelEnabled:true,bevelSegments:3,bevelSize:.025,bevelThickness:.035,
+    }).translate(0,0,-.24)
+  })
 }
 
 export function sampleInstagram(count) {
@@ -40,14 +36,16 @@ export function sampleInstagram(count) {
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
   const samplers=geometries.map(g=>new MeshSurfaceSampler(new THREE.Mesh(g)).setRandomGenerator(random).build())
   const positions=new Float32Array(count*3), normals=new Float32Array(count*3), seeds=new Float32Array(count)
+  const glyphs=new Uint8Array(count)
   const point=new THREE.Vector3(), normal=new THREE.Vector3()
   for(let i=0;i<count;i++) {
-    const pick=random(); const index=pick<.67?0:pick<.965?1:2
+    const index=random()<.52?0:1
+    glyphs[i]=index
     samplers[index].sample(point,normal)
     point.toArray(positions,i*3); normal.toArray(normals,i*3); seeds[i]=random()
   }
   geometries.forEach(g=>g.dispose())
-  return {positions,normals,seeds}
+  return {positions,normals,seeds,glyphs}
 }
 
 export default class InstagramHologram {
@@ -138,7 +136,7 @@ export default class InstagramHologram {
     const size=side===160?.0135:side===128?.0155:.0235
     const count=side*side
     this.count=count
-    const {positions,normals,seeds}=sampleInstagram(count)
+    const {positions,normals,seeds,glyphs}=sampleInstagram(count)
     const uvs=new Float32Array(count*2), rest=new Float32Array(count*4), surfaceNormals=new Float32Array(count*4)
     for(let i=0;i<count;i++) {
       uvs[i*2]=(i%side+.5)/side;uvs[i*2+1]=(Math.floor(i/side)+.5)/side
@@ -154,6 +152,7 @@ export default class InstagramHologram {
     this.geometry.index=sphere.index;this.geometry.attributes=sphere.attributes
     this.geometry.setAttribute('aRest',new THREE.InstancedBufferAttribute(positions,3))
     this.geometry.setAttribute('aNormal',new THREE.InstancedBufferAttribute(normals,3))
+    this.geometry.setAttribute('aGlyph',new THREE.InstancedBufferAttribute(glyphs,1))
     this.geometry.setAttribute('aSeed',new THREE.InstancedBufferAttribute(seeds,1))
     this.geometry.setAttribute('aUv',new THREE.InstancedBufferAttribute(uvs,2))
     this.geometry.instanceCount=count
