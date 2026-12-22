@@ -61,4 +61,21 @@ assert(advanceJourney(0,1/3600,.016)>0,'tiny input leaves home')
 assert.equal(advanceJourney(.7,.7,.016),.7,'no autoplay')
 assert.equal(advanceJourney(.3,.8,0),.3,'paused clock')
 assert.equal(advanceJourney(.3,1,.016,true),1,'reduced motion immediate')
+// Reverse during flight and preserve the small amount of forward motion
+// needed to brake. The next frames should turn back without overshooting.
+for (const hz of [30, 60, 144]) {
+  const motion = { velocity: 0 }
+  let p = .5
+  for (let i = 0; i < hz; i++) p = advanceJourney(p, .7, 1 / hz, false, motion)
+  assert(motion.velocity > 0 && p < .7)
+  const before = p
+  p = advanceJourney(p, .5, 1 / 144, false, motion)
+  assert(p > before && motion.velocity > 0, 'retargeting retains forward momentum briefly')
+  for (let i = 0; i < hz * 4 && p !== .5; i++) {
+    p = advanceJourney(p, .5, 1 / hz, false, motion)
+    assert(p >= .5 && p < .7)
+  }
+  assert.equal(p, .5)
+  assert.equal(motion.velocity, 0)
+}
 console.log('PASS: cinematic clearance, stop continuity, FOV reset, exact vertical arrival, pacing both ways, pause and reduced motion.')

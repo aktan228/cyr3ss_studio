@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Config } from './Config.js'
 import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
-import { InspectionRejoin, enforceAsteroidClearance } from './JourneyInput.js'
+import { InspectionRejoin, enforceAsteroidClearance, touchAxis } from './JourneyInput.js'
 import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
 
 const FRACTURE_END = 0.38
@@ -167,8 +167,8 @@ export default class SceneNavigation {
       const dy = this.touch.y - event.clientY
       const dx = this.touch.x - event.clientX
       if (!this.touch.axis) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
-        this.touch.axis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal'
+        this.touch.axis = touchAxis(dx, dy)
+        if (!this.touch.axis) return
       }
       if (this.touch.axis === 'vertical') {
         const swipeDy = this.touch.anchorY - event.clientY
@@ -589,6 +589,7 @@ export default class SceneNavigation {
       this.route.positions[stop + 1].copy(camera.instance.position)
       this.route.ups[stop + 1].copy(camera.instance.up)
     }
+    this.route.aspect = camera.instance.aspect
     refreshAsteroidArcs(this.route)
   }
 
