@@ -212,9 +212,8 @@ export default class Nebula {
   }
 
   setReveal(value) {
-    // Keep the blue galaxy subdued behind the copper day side on HOME.
-    const progress = this.experience.navigation?.progress ?? 0
-    this.uniforms.uReveal.value = value * THREE.MathUtils.lerp(.32, 1, THREE.MathUtils.smoothstep(progress, .02, .38))
+    // Keep the nebula, Milky Way, and distant galaxy at the calm Intro brightness across every stop.
+    this.uniforms.uReveal.value = value * 0.375
     this.group.visible = value > 0
   }
 

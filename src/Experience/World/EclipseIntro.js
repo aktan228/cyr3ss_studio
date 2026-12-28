@@ -185,14 +185,14 @@ export default class EclipseIntro {
     // distance. Restore both original transforms before the HOME handoff.
     const sky = smootherstep(time, BACKDROP_REVEAL_START, FLIGHT_DURATION)
     const farSky = 1 - smootherstep(time, -.3, 5.2)
-    world.stars.setReveal(lerp(.54, 1, sky))
+    world.stars.setReveal(1)
     world.stars.points.position.copy(camera.instance.position).multiplyScalar(1 - pose.arrival)
     world.stars.points.scale.setScalar(1 + 4.4 * farSky)
     if (world.milkyWay?.group) {
       world.milkyWay.group.position.copy(world.stars.points.position)
       world.milkyWay.group.scale.setScalar(1 + 2 * farSky)
     }
-    world.nebula.setReveal(lerp(.58, 1, sky))
+    world.nebula.setReveal(1)
     this.scenery.update(time, pose.rush, pose.fade)
     const stage = time < 1.25 ? 'drift' : time < LANDING_START ? 'acceleration'
       : time < FLIGHT_DURATION - .75 ? 'arrival' : 'settling'

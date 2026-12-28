@@ -55,9 +55,9 @@ export function applyPlanetFissure(material, uniforms) {
           #ifdef USE_EMISSIVEMAP
             vec3 bakedCrack = texture2D(emissiveMap, vEmissiveMapUv).rgb;
             float crack = max(bakedCrack.r, max(bakedCrack.g, bakedCrack.b));
-            outgoingLight += vec3(0.055, 0.27, 0.9) * crack * spread * uFissureWeb;
+            outgoingLight += vec3(0.045, 0.22, 0.75) * crack * spread * uFissureWeb;
           #endif
-          outgoingLight += vec3(.43,.81,1.2) * lip * uFissureHeat * .54;
+          outgoingLight += vec3(.28,.68,1.1) * lip * uFissureHeat * .31;
         }
         #include <opaque_fragment>
       `)

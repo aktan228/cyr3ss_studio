@@ -49,7 +49,7 @@ export function createRift(body, home, canvas) {
       uniform mat3 uFrame;
       uniform float uLift, uRadius, uPressure;
       attribute float plateId, layer;
-      varying vec2 vWall;
+      varying vec3 vWall;
     `).replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec4 motion = texelFetch(uMotion, ivec2(int(plateId), 0), 0);
@@ -63,16 +63,17 @@ export function createRift(body, home, canvas) {
         + axis * dot(axis,local) * (1. - cos(pitch)) + pivot * lift * .195 - local * lift * .15
         + pivot * smoothstep(.20, .95, uPressure) * .12;
       transformed -= position * max(0.,layer - 1.) * .045;
-      vWall = vec2(layer, lift + smoothstep(.18, .95, uPressure) * .55);
+      vWall = vec3(layer, lift + smoothstep(.18, .95, uPressure) * .55, uPressure);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
-      varying vec2 vWall;
+      varying vec3 vWall;
     `).replace('#include <opaque_fragment>', `
       if (vWall.x > .5) {
         float depth = max(0., vWall.x - 1.);
+        float openDim = 1. - .36 * smoothstep(.10, .55, vWall.z);
         outgoingLight = diffuseColor.rgb * .32 * (1. - depth)
-          + vec3(.28, 1.08, 2.35) * smoothstep(0., 1., depth) * clamp(vWall.y, 0., 1.8);
+          + vec3(.22, .92, 2.15) * smoothstep(0., 1., depth) * clamp(vWall.y, 0., 1.45) * openDim;
       }
       #include <opaque_fragment>
     `)
@@ -99,8 +100,8 @@ export function createRift(body, home, canvas) {
       void main() {
         float face = clamp(dot(normalize(vCoreNormal), normalize(vView)), 0., 1.);
         float falloff = smoothstep(0., .85, face);
-        vec3 rim = vec3(.05, .36, 1.15);
-        vec3 light = mix(rim, vec3(.85, 1.85, 3.0), falloff);
+        vec3 rim = vec3(.04, .34, 1.10);
+        vec3 light = mix(rim, vec3(.34, 1.05, 2.0), falloff);
         gl_FragColor = vec4(light * uRadiance, 1.);
       }
     `,
@@ -122,7 +123,7 @@ export function createRift(body, home, canvas) {
       const fade = smooth(p, .55, .82)
       mantle.visible = fade < 1
       mantle.scale.setScalar(radius * (1 + .035 * smooth(p, .10, .43) - .48 * smooth(p, .45, .72)) * (1 - fade))
-      radiance.value = (1 + .55 * smooth(p, .06, .43) - .35 * smooth(p, .46, .68)) * (1 - fade)
+      radiance.value = (1 + .02 * smooth(p, .06, .34) - .48 * smooth(p, .38, .66)) * (1 - fade)
       return transition.value > 0
     },
     update(dt, camera) {

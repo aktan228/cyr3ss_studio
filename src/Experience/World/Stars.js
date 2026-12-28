@@ -84,7 +84,8 @@ export default class Stars {
 
   setReveal(value) {
     this.points.visible = value > 0
-    this.material.uniforms.uOpacity.value = value
+    // Match the calm Intro sky brightness across the entire experience.
+    this.material.uniforms.uOpacity.value = value * 0.375
   }
 
   update() {

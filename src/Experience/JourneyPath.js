@@ -58,26 +58,13 @@ export function refreshAsteroidArcs(route) {
   route.arcs = [0, 1].map(i => {
     const start = positions[i + 2], end = positions[i + 3]
     const near = start.distanceTo(targets[i]), far = end.distanceTo(targets[i + 1])
-    const sign = i ? 1 : -1
-    const side = turnSides[i], back = approachDirections[i]
-    // Cross the sight line between the two bodies. Looking in the direction
-    // of travel here would leave both rocks outside a phone's field of view.
-    // Broader low sweep at 01, closer rising pass at 02. Retain lateral
-    // clearance on phones where the lens starts farther from the rock.
-    const span = lerp(i ? 7.65 : 9.65, i ? 9.95 : 10.3, route.portrait)
-    const c1 = start.clone().addScaledVector(side, sign * span)
-      .addScaledVector(back, -.36 * near).addScaledVector(up, sign * 2.15)
-    const c2 = targets[i].clone().addScaledVector(side, sign * (2.6 + route.portrait * 2))
-      .addScaledVector(back, i ? -6.55 : -5.35).addScaledVector(up, sign * (i ? 1.95 : 3.25))
-    if (i === 1) {
-      // Keep the original arrival tangent that the SOCIALS shot follows.
-      const chord = end.clone().sub(start)
-      const outside = new THREE.Vector3().crossVectors(chord, up).normalize()
-      if (outside.dot(start.clone().sub(targets[i])) < 0) outside.negate()
-      c2.copy(start).lerp(end, .5).addScaledVector(outside, chord.length() * .42)
-      c2.lerp(end, .31)
-    }
-    const curve = new THREE.CubicBezierCurve3(start, c1, c2, end)
+    const chord = end.clone().sub(start)
+    const outside = new THREE.Vector3().crossVectors(chord, up).normalize()
+    if (outside.dot(start.clone().sub(targets[i])) < 0) outside.negate()
+    // Single-sided arc avoids wide S-curve detours around Asteroids 1 and 2
+    // while keeping clean clearance and the arrival tangent into Asteroid 3.
+    const control = start.clone().lerp(end, .5).addScaledVector(outside, chord.length() * .38)
+    const curve = new THREE.QuadraticBezierCurve3(start, control, end)
     return { curve, near, far }
   })
   // Express both asteroid legs in seconds at the same nominal world speed.
@@ -169,12 +156,10 @@ export function journeyPose(route, progress, position, focus, up) {
     // on its own clock, with only a small correction on the tighter bend.
     const correction = curve.getUtoTmapping(u) - u
     curve.getPoint(u + correction * (index === 2 ? .58 : .46), position)
-    // Dip below the basalt shoulder, then crest the mineral ridge.
-    // A quartic window preserves the endpoints and their tangents.
+    // Gentle vertical phrasing only, keeping the main single-sided arc clean.
     const arcWeight = 16 * envelope * (1 - .36 * route.portrait)
-    const lift = index === 2 ? -.94 : 1.23
+    const lift = index === 2 ? -.22 : .28
     position.addScaledVector(route.up, lift * arcWeight * (1.38 - .76 * arcTime))
-    position.addScaledVector(route.turnSides[index - 2], arcWeight * (arcTime - .5) * lift * 1.8)
     // The second turn is wider. Pick up its destination earlier, while
     // the near silhouette is still crossing the frame. Rewind retraces it.
     const lead = (index === 2 ? .024 : .063) * (1 - route.portrait * .42)

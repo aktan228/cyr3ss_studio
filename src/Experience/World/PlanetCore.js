@@ -12,6 +12,9 @@ import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
 import { createPlanetChips } from './PlanetChips.js'
 import { seatShardSign } from './ShardSign.js'
 
+// Temporarily disabled at the author's request; leave sign helpers intact for easy restoration.
+const SHOW_SHARD_SIGNS = false
+
 export default class PlanetCore {
   constructor() {
     this.experience = new Experience()
@@ -197,7 +200,7 @@ export default class PlanetCore {
       const up = new THREE.Vector3().fromBufferAttribute(ups, i)
       const frame = new THREE.Matrix4().lookAt(view, new THREE.Vector3(), up)
       this.shardFrames[id] = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
-      if (id > 0) {
+      if (SHOW_SHARD_SIGNS && id > 0) {
         const axis = new THREE.Vector3().fromBufferAttribute(axes, i)
         this.addShardSign(id, this.shardCenters[id], axis, frame, signSurfaces)
       }
@@ -273,7 +276,7 @@ export default class PlanetCore {
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
     this.fissureUniforms.uFissureWeb.value = smooth(p, 0.045, 0.37) * cooling
     this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
-    this.interiorHeat.value = .24 * smooth(p, .14, .42) * (1 - smooth(p, .52, .81))
+    this.interiorHeat.value = .11 * smooth(p, .14, .42) * (1 - smooth(p, .52, .81))
     this.shardVeins.value = smooth(p, .64, .90)
     this.remainderOpacity.value = 1 - smooth(p, 0.41, 0.50)
     this.fractureUniforms.uTurn.value = phases.turn
