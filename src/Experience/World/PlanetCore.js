@@ -3,9 +3,10 @@ import { buildShardOutlines } from './ShardOutline.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
 import { Config } from '../Config.js'
-import { applyRockSurface } from './RockSurface.js'
+import { applyRockSurface, mineralField } from './RockSurface.js'
 import { createFractureUniforms, applyFractureMotion, fracturePhases, assignBurstExits } from './FractureMotion.js'
 import { createFloatingGlyph, createHomeHologram } from './HomeSign.js'
+import { markFractureEdges } from './RiftPlates.js'
 import { createRift } from './RiftSurface.js'
 import PlanetBurst from './PlanetBurst.js'
 import { applyPlanetFissure, createFissureUniforms } from './PlanetFissure.js'
@@ -34,6 +35,7 @@ export default class PlanetCore {
     this.group.add(this.burst.group)
     this.destroyed = false
     this.fractureUniforms = createFractureUniforms()
+    this.field = mineralField()
     this.interiorHeat = { value: 0 }
     this.shardVeins = { value: 0 }
     this.remainderOpacity = { value: 1 }
@@ -149,7 +151,7 @@ export default class PlanetCore {
           if (noise >= uRemainderOpacity) discard;
         `)
     }
-    remainder.customProgramCacheKey = () => 'planet-crust-dispersal-v1'
+    remainder.customProgramCacheKey = () => 'planet-crust-dispersal-v2'
     for (const material of [crust, remainder]) applyPlanetFissure(material, this.fissureUniforms)
     for (const material of [crust, interior, remainder]) this.materials.add(material)
     const signSurfaces = []
@@ -159,6 +161,11 @@ export default class PlanetCore {
       mesh.material.dispose()
       if (name.includes('Remainder')) {
         mesh.material = remainder
+        const params = mesh.geometry.getAttribute('_fracture_params')
+        if (params) {
+          mesh.geometry.setAttribute('fractureParams', params)
+          markFractureEdges(mesh.geometry)
+        }
         this.remainderMesh = mesh
         return
       }
@@ -172,15 +179,31 @@ export default class PlanetCore {
       const cut = name.includes('Interior')
       signSurfaces.push({ geometry: mesh.geometry, crust: !cut })
       mesh.material = cut ? interior : crust
-      if (cut) this.cutGeometry = mesh.geometry
+      if (cut) {
+        this.cutMesh = mesh
+        this.cutGeometry = mesh.geometry
+      } else {
+        this.outerMesh = mesh
+        this.outerGeometry = mesh.geometry
+        markFractureEdges(this.outerGeometry)
+      }
       mesh.frustumCulled = false
     })
     this.fractureAsset.quaternion.copy(this.body.quaternion)
     this.model.add(this.fractureAsset)
-    this.chips = createPlanetChips(this.body, this.experience.camera.homeQuaternion,
-      this.framingRadius, this.experience.sizes.width < 768)
-    this.rift = createRift(this.body, this.experience.camera.homeQuaternion, this.experience.canvas)
+    const home = this.experience.camera.homeQuaternion
+    this.rift = createRift(this.body, home, this.experience.canvas, this.field, {
+      fractureAsset: this.fractureAsset,
+      outerMesh: this.outerMesh,
+      remainderMesh: this.remainderMesh,
+      cutMesh: this.cutMesh,
+      fissureUniforms: this.fissureUniforms,
+      fractureUniforms: this.fractureUniforms,
+    })
+    for (const material of this.rift.materials || []) this.materials.add(material)
     this.rift.bindFragments([crust, interior, remainder])
+    this.fissureUniforms.uFissureTouch.value = this.rift.touch
+    this.chips = createPlanetChips(this.body, this.outerGeometry, this.rift.exitFrame, this.experience.sizes.width < 768)
     this.body.material.visible = false
     this.shardCenters = []
     this.shardAxes = []
@@ -274,10 +297,10 @@ export default class PlanetCore {
     const heat = smooth(p, 0.02, 0.41) * (1 - smooth(p, 0.44, 0.96))
     const reduced = this.motionPreference.matches
     this.fissureUniforms.uFissureOpen.value = smooth(p, 0.22, 0.43) * cooling
-    this.fissureUniforms.uFissureWeb.value = smooth(p, 0.045, 0.37) * cooling
+    this.fissureUniforms.uFissureWeb.value = smooth(p, 0.015, 0.34) * cooling
     this.fissureUniforms.uFissureHeat.value = heat * (reduced ? 0.4 : 1)
-    this.interiorHeat.value = .11 * smooth(p, .14, .42) * (1 - smooth(p, .52, .81))
-    this.shardVeins.value = smooth(p, .64, .90)
+    this.interiorHeat.value = (.22 + .08 * smooth(p, .10, .38)) * (1 - smooth(p, .46, .71))
+    this.shardVeins.value = .18 + .82 * smooth(p, .52, .90)
     this.remainderOpacity.value = 1 - smooth(p, 0.41, 0.50)
     this.fractureUniforms.uTurn.value = phases.turn
     this.fractureUniforms.uBurst.value = phases.burst
@@ -286,13 +309,12 @@ export default class PlanetCore {
     this.burst.setProgress(p, reduced)
     if (this.chips) {
       this.chips.progress.value = p
-      this.chips.mesh.visible = !reduced && p > 0.19 && p < 0.69
-      this.chips.mesh.quaternion.copy(this.body.quaternion)
+      this.chips.mesh.visible = !reduced && p > 0.14 && p < 0.88
+      if (this.chips.mesh.visible) this.chips.resolution.value = this.experience.sizes.height * this.experience.sizes.pixelRatio
     }
     if (!this.fracturesReady) return
     this.fractureAsset.visible = this.rift.setProgress(p)
     this.body.visible = p < .82
-    this.remainderMesh.visible = this.remainderOpacity.value > 0
     const signOpacity = THREE.MathUtils.smoothstep(this.fractureProgress, 0.75, 0.88)
     for (const sign of this.shardSigns) {
       sign.visible = signOpacity > 0
@@ -331,7 +353,7 @@ export default class PlanetCore {
   disposeModel() {
     const geometries = new Set(), materials = new Set(), textures = new Set()
     this.model?.traverse(mesh => {
-      if (!mesh.isMesh) return
+      if (!mesh.isMesh && !mesh.isPoints) return
       geometries.add(mesh.geometry)
       if (mesh.isInstancedMesh) mesh.dispose()
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
@@ -348,6 +370,7 @@ export default class PlanetCore {
     this.destroyed = true
     this.rift?.dispose()
     this.homeHologram.dispose()
+    this.field?.dispose()
     this.burst.dispose()
     this.disposeModel()
     this.group.removeFromParent()

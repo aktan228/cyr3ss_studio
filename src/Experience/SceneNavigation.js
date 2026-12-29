@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Config } from './Config.js'
-import { createJourneyPath, refreshAsteroidArcs, journeyPose, arrivalDistance, arrivalDirection, VISIT_STOPS } from './JourneyPath.js'
+import { createJourneyPath, refreshAsteroidArcs, journeyPose, buildDynamicStatueArrival, arrivalDistance, arrivalDirection, VISIT_STOPS, PATH_STOPS } from './JourneyPath.js'
 import JourneyFlight, { advanceJourney } from './JourneyFlight.js'
 import { InspectionRejoin, enforceAsteroidClearance, touchAxis } from './JourneyInput.js'
 import { BURST_IMPACT_PHASE } from './World/PlanetBurst.js'
@@ -54,6 +54,7 @@ export default class SceneNavigation {
       t: 0,
       target: 0,
       velocity: 0,
+      motion: { velocity: 0 },
       speedScale: MIN_SCROLL_SPEED_SCALE,
       reassemble: false,
       showInstagram: false,
@@ -346,14 +347,31 @@ export default class SceneNavigation {
       const endStop = dir > 0
         ? (VISIT_STOPS.find(stop => stop > this.progress) ?? target)
         : (VISIT_STOPS.findLast(stop => stop < this.progress) ?? target)
-      journeyPose(this.route, endStop, this.targetCamera.position, this.targetFocus, this.targetCamera.up)
-      this.targetCamera.lookAt(this.targetFocus)
-      this.flight.apply(this.route, endStop, this.targetCamera, this.reducedMotion.matches)
-      const midProgress = endStop === 0 ? Math.min(this.progress, 0.38) : (this.progress + endStop) * 0.5
-      journeyPose(this.route, midProgress, this.midPosition, this.midFocus, this.midUp)
-      this.inspectionRejoin.capture(this.progress, target, camera.instance, this.referenceCamera, this.referenceFocus,
-        this.inspecting ? camera.focus : this.inspectionRejoin.pivot, this.targetCamera.position,
-        this.targetCamera.quaternion, this.midPosition, this.route.targets)
+      if (endStop === 1 && this.progress === PATH_STOPS[4]) {
+        // Dynamic overhead dive straight from the user's orbited Asteroid 3 pose:
+        // never races back around Asteroid 3 to the default arrival position.
+        this.route.dynamicArrival = buildDynamicStatueArrival(
+          this.route, camera.instance, this.inspecting ? camera.focus : this.inspectionRejoin.pivot
+        )
+        this.inspectionRejoin.active = false
+      } else if (endStop === 1 && this.progress < 0.86) {
+        // Mid-spiral interruption still blends smoothly onto the active curve.
+        this.inspectionRejoin.captureBlend(
+          this.progress, endStop, camera.instance, this.referenceCamera,
+          this.inspecting ? camera.focus : this.inspectionRejoin.pivot, 0.89
+        )
+      } else {
+        if (endStop <= PATH_STOPS[4]) this.route.dynamicArrival = null
+        const rejoinStop = endStop === 0 && this.progress > PATH_STOPS[1] ? PATH_STOPS[1] : endStop
+        journeyPose(this.route, rejoinStop, this.targetCamera.position, this.targetFocus, this.targetCamera.up)
+        this.targetCamera.lookAt(this.targetFocus)
+        this.flight.apply(this.route, rejoinStop, this.targetCamera, this.reducedMotion.matches)
+        const midProgress = rejoinStop !== endStop ? null : (this.progress + endStop) * 0.5
+        if (midProgress !== null) journeyPose(this.route, midProgress, this.midPosition, this.midFocus, this.midUp)
+        this.inspectionRejoin.capture(this.progress, rejoinStop, camera.instance, this.referenceCamera, this.referenceFocus,
+          this.inspecting ? camera.focus : this.inspectionRejoin.pivot, this.targetCamera.position,
+          this.targetCamera.quaternion, midProgress === null ? null : this.midPosition, this.route.targets)
+      }
       this.inspecting = false
     }
     this.targetProgress = target
@@ -385,6 +403,7 @@ export default class SceneNavigation {
     const portal = this.portal
     portal.active = true
     portal.velocity = 0
+    portal.motion.velocity = 0
     portal.speedScale = THREE.MathUtils.clamp(speedScale, MIN_SCROLL_SPEED_SCALE, MAX_SCROLL_SPEED_SCALE)
     if (targetEnd === 1) {
       portal.t = 0
@@ -433,18 +452,29 @@ export default class SceneNavigation {
   updatePortal(dt) {
     const portal = this.portal
     const dir = Math.sign(portal.target - portal.t)
+    const reassembling = portal.reassemble && portal.t >= 0.5 && dir > 0
     if (dir !== 0) {
-      const dist = Math.abs(portal.target - portal.t)
-      const baseSpeed = 0.36 * portal.speedScale
-      const desiredSpeed = dir * baseSpeed * THREE.MathUtils.clamp(dist * 4.5, 0.25, 1)
-      const accel = 1 - Math.exp(-dt * 12)
-      portal.velocity = THREE.MathUtils.lerp(portal.velocity, desiredSpeed, accel)
-      const step = portal.velocity * dt
-      if (Math.abs(step) >= dist || Math.sign(portal.target - (portal.t + step)) !== dir) {
-        portal.t = portal.target
+      if (reassembling) {
+        // Drive the reassembly half with the exact same advanceJourney curve and
+        // speed as returning from Asteroid 1 (p: 0.50 -> 0.00).
+        const curP = 0.5 * (1 - THREE.MathUtils.clamp((portal.t - 0.5) / 0.5, 0, 1))
+        const nextP = advanceJourney(curP, 0, dt, this.reducedMotion.matches, portal.motion, this.route?.travelTimes, portal.speedScale)
+        portal.t = nextP <= 0 ? 1 : 0.5 + 0.5 * (1 - nextP / 0.5)
         portal.velocity = 0
       } else {
-        portal.t = THREE.MathUtils.clamp(portal.t + step, 0, 1)
+        portal.motion.velocity = 0
+        const dist = Math.abs(portal.target - portal.t)
+        const baseSpeed = 0.36 * portal.speedScale
+        const desiredSpeed = dir * baseSpeed * THREE.MathUtils.clamp(dist * 4.5, 0.25, 1)
+        const accel = 1 - Math.exp(-dt * 12)
+        portal.velocity = THREE.MathUtils.lerp(portal.velocity, desiredSpeed, accel)
+        const step = portal.velocity * dt
+        if (Math.abs(step) >= dist || Math.sign(portal.target - (portal.t + step)) !== dir) {
+          portal.t = portal.target
+          portal.velocity = 0
+        } else {
+          portal.t = THREE.MathUtils.clamp(portal.t + step, 0, 1)
+        }
       }
     }
     const camera = this.experience.camera
@@ -454,10 +484,10 @@ export default class SceneNavigation {
     const warpPulse = Math.exp(-Math.pow((t - 0.5) / 0.14, 2))
     camera.instance.fov = Config.camera.fov + (reduced ? 0 : 7 * warpPulse)
     camera.instance.updateProjectionMatrix()
-    world.nebula.setReveal(1 - 0.45 * warpPulse)
-    world.stars.setReveal(1 - 0.25 * warpPulse)
 
     if (t < 0.5) {
+      world.nebula.setReveal(1 - 0.45 * warpPulse)
+      world.stars.setReveal(1 - 0.25 * warpPulse)
       portal.showInstagram = true
       world.planetCore.group.visible = false
       const u = THREE.MathUtils.clamp(t / 0.5, 0, 1)
@@ -482,16 +512,38 @@ export default class SceneNavigation {
       portal.showInstagram = false
       world.planetCore.group.visible = true
       const v = THREE.MathUtils.clamp((t - 0.5) / 0.5, 0, 1)
-      const emerge = 1 - Math.pow(1 - v, 2.2)
       this.portalDir.set(0, 0, 1).applyQuaternion(portal.homeQuat).normalize()
-      this.portalFar.copy(this.portalDir).multiplyScalar(portal.homeDistance + 28)
       this.portalNear.copy(this.portalDir).multiplyScalar(portal.homeDistance)
-      camera.instance.position.copy(this.portalFar).lerp(this.portalNear, emerge)
-      camera.instance.up.copy(portal.homeUp)
-      camera.instance.lookAt(0, 0, 0)
       if (portal.reassemble) {
-        world.planetCore.setFracture(1 - THREE.MathUtils.smootherstep(v, 0.04, 0.92))
+        // Reuse the exact Asteroid 1 -> Planet choreography: arrive at HOME by
+        // p = PATH_STOPS[1] (0.26), then hold still watching fracture sweep 1 -> 0
+        // with the identical backdrop dimming and push kick.
+        const p = 0.5 * (1 - v)
+        const approachRaw = THREE.MathUtils.clamp((p - PATH_STOPS[1]) / (0.5 - PATH_STOPS[1]), 0, 1)
+        const approach = THREE.MathUtils.lerp(approachRaw, THREE.MathUtils.smoothstep(approachRaw, 0, 1), 0.30)
+        this.portalFar.copy(this.portalDir).multiplyScalar(portal.homeDistance + 12)
+        camera.instance.position.copy(this.portalNear).lerp(this.portalFar, approach)
+        camera.instance.up.copy(portal.homeUp)
+        camera.instance.lookAt(0, 0, 0)
+        const fracture = THREE.MathUtils.clamp(p / FRACTURE_END, 0, 1)
+        world.planetCore.setFracture(reduced ? 0 : fracture)
+        if (!reduced) {
+          const push = THREE.MathUtils.smootherstep(fracture, 0, .23) * (1 - THREE.MathUtils.smootherstep(fracture, .25, .53))
+          camera.instance.translateZ(-.18 * push)
+        }
+        const backdropPhase = p / FRACTURE_END
+        const dim = reduced ? 0 : THREE.MathUtils.smootherstep(backdropPhase, 0, 0.40)
+          * (1 - THREE.MathUtils.smootherstep(backdropPhase, 0.49, 1.40))
+        world.nebula.setReveal(Math.min(1 - 0.45 * warpPulse, 1 - 0.68 * dim))
+        world.stars.setReveal(Math.min(1 - 0.25 * warpPulse, 1 - 0.45 * dim))
       } else {
+        world.nebula.setReveal(1 - 0.45 * warpPulse)
+        world.stars.setReveal(1 - 0.25 * warpPulse)
+        const emerge = 1 - Math.pow(1 - v, 2.2)
+        this.portalFar.copy(this.portalDir).multiplyScalar(portal.homeDistance + 28)
+        camera.instance.position.copy(this.portalFar).lerp(this.portalNear, emerge)
+        camera.instance.up.copy(portal.homeUp)
+        camera.instance.lookAt(0, 0, 0)
         world.planetCore.setFracture(0)
       }
     }
@@ -511,6 +563,7 @@ export default class SceneNavigation {
     this.portal.active = false
     this.portal.showInstagram = false
     this.portal.velocity = 0
+    this.portal.motion.velocity = 0
     this.transitioning = false
     this.manual = false
     this.scrubbing = false
@@ -684,6 +737,7 @@ export default class SceneNavigation {
       this.transitioning = false
       if (stop === 4) this.portalUnlocked = true
       if (stop === 0) this.planetAssembled = true
+      if (stop <= 3 && this.route) this.route.dynamicArrival = null
       camera.focus.copy(atHome ? new THREE.Vector3() : this.route.targets[stop - 1])
       camera.distance = atHome ? this.route.homeDistance : camera.instance.position.distanceTo(camera.focus)
       camera.targetDistance = camera.distance

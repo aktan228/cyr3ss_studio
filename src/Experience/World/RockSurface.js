@@ -1,3 +1,23 @@
+import * as THREE from 'three'
+
+export function mineralField() {
+  const n = 32, pixels = new Uint8Array(n * n * n)
+  let seed = 0x0177641b
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    pixels[i] = seed >>> 24
+  }
+  const field = new THREE.Data3DTexture(pixels, n, n, n)
+  field.name = 'Basalt inclusions'
+  field.format = THREE.RedFormat
+  field.wrapR = field.wrapS = field.wrapT = THREE.RepeatWrapping
+  field.minFilter = THREE.LinearMipmapLinearFilter
+  field.magFilter = THREE.LinearFilter
+  field.generateMipmaps = true
+  field.needsUpdate = true
+  return field
+}
+
 export const rockNoiseGLSL = `
       float rockHash(vec3 p) {
         p = fract(p * 0.1031);

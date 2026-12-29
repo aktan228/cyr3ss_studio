@@ -64,7 +64,7 @@ export default class Experience {
     if (!this.ready && !this.intro.active) return
     this.intro.update()
     this.navigation.update()
-    if (!this.intro.active && !this.navigation.transitioning) this.camera.update()
+    if (!this.intro.active && !this.navigation.transitioning && !this.navigation.portal.active) this.camera.update()
     this.navigation.applyBurstCamera()
     this.world.update()
     this.asteroidHologram.update()

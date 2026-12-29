@@ -77,11 +77,74 @@ const gazeTurn = new THREE.Quaternion()
 const outgoing = new THREE.Vector3()
 const incoming = new THREE.Vector3()
 
+// Capture a dynamic overhead arrival starting directly from the user's current
+// orbited camera pose around Asteroid 3 — zero flying back to the default start.
+export function buildDynamicStatueArrival(route, camera, pivot) {
+  const target = route.targets[3]
+  const end = route.positions[5]
+  const vertical = route.up
+  const front = end.clone().sub(target).normalize()
+  const distance = end.distanceTo(target)
+  const start = camera.position.clone()
+  const startOffset = start.clone().sub(target)
+  const startHeight = Math.max(0.01, startOffset.dot(vertical))
+  const startLateral = startOffset.clone()
+    .addScaledVector(front, -startOffset.dot(front))
+    .addScaledVector(vertical, -startHeight)
+  const c2 = target.clone()
+    .addScaledVector(front, -distance * 1.75)
+    .addScaledVector(startLateral, -0.45)
+    .addScaledVector(vertical, startHeight * 0.88)
+  const depDir = c2.clone().sub(start).normalize().addScaledVector(vertical, 0.14).normalize()
+  const c1 = start.clone().addScaledVector(depDir, startOffset.length() * 0.34)
+  // Sidestep c1 cleanly around Asteroid 3 if the camera started on its far side.
+  const obstacle = route.targets[2]
+  if (obstacle) {
+    const safeRadius = 3.55
+    const chord = c2.clone().sub(start)
+    const chordLenSq = Math.max(1e-6, chord.lengthSq())
+    const pt = new THREE.Vector3(), diff = new THREE.Vector3(), perp = new THREE.Vector3()
+    for (let iter = 0; iter < 4; iter++) {
+      let worstPen = 0, worstS = 0.5
+      const pushDir = new THREE.Vector3()
+      for (let k = 1; k <= 12; k++) {
+        const s = k / 16
+        const inv = 1 - s
+        pt.copy(start).multiplyScalar(inv * inv)
+          .addScaledVector(c1, 2 * inv * s)
+          .addScaledVector(c2, s * s)
+        diff.subVectors(pt, obstacle)
+        const pen = safeRadius - diff.length()
+        if (pen > worstPen) {
+          worstPen = pen
+          worstS = s
+          perp.copy(diff).addScaledVector(chord, -diff.dot(chord) / chordLenSq)
+          if (perp.lengthSq() > 1e-4) pushDir.copy(perp).normalize()
+          else pushDir.crossVectors(chord, vertical).normalize()
+        }
+      }
+      if (worstPen <= 0.01) break
+      c1.addScaledVector(pushDir, (worstPen + 0.25) / Math.max(0.25, 2 * worstS * (1 - worstS)))
+    }
+  }
+  const fromDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize()
+  return {
+    start,
+    c1,
+    fromDir,
+    fromDist: pivot ? Math.max(1, start.distanceTo(pivot)) : start.distanceTo(route.focuses[4]),
+    up: camera.up.clone().normalize(),
+  }
+}
+
 // Single C-infinity quartic Bezier from Asteroid 3 over the top of Instagram to front:
-// continues smoothly from Asteroid 2->3's arrival tangent, sweeps through a near-90°
-// (~80-83°) overhead view without sharp corners, and settles monotonically into hero framing.
+// continues smoothly from Asteroid 2->3's arrival tangent (or directly from the
+// user's orbited camera pose when route.dynamicArrival is set), sweeps through a
+// near-90° (~80-83°) overhead view without sharp corners, and settles monotonically
+// into hero framing.
 function statueArrivalPose(route, raw, position, focus, up) {
-  const target = route.targets[3], start = route.positions[4], end = route.positions[5]
+  const dyn = route.dynamicArrival
+  const target = route.targets[3], start = dyn ? dyn.start : route.positions[4], end = route.positions[5]
   const front = end.clone().sub(target).normalize(), vertical = route.up
   const distance = end.distanceTo(target)
   const startOffset = start.clone().sub(target)
@@ -96,7 +159,7 @@ function statueArrivalPose(route, raw, position, focus, up) {
     : target.clone().sub(start).normalize()
   const depDir = inTan.clone().addScaledVector(vertical, -0.18).normalize()
   const c0 = start
-  const c1 = start.clone().addScaledVector(depDir, startOffset.length() * 0.34)
+  const c1 = dyn ? dyn.c1 : start.clone().addScaledVector(depDir, startOffset.length() * 0.34)
   const c2 = target.clone()
     .addScaledVector(front, -distance * 1.75)
     .addScaledVector(startLateral, -0.45)
@@ -122,18 +185,20 @@ function statueArrivalPose(route, raw, position, focus, up) {
   const offset = position.clone().sub(target)
   const y = offset.dot(vertical)
   const fCoord = offset.dot(front)
-  const fromDir = route.focuses[4].clone().sub(start).normalize()
+  const fromDir = dyn ? dyn.fromDir.clone() : route.focuses[4].clone().sub(start).normalize()
+  const fromDist = dyn ? dyn.fromDist : start.distanceTo(route.focuses[4])
+  const startUp = dyn ? dyn.up : route.ups[4]
   const toDir = target.clone().sub(position).normalize()
   const gazeT = smooth(raw, 0, 0.50)
   gazeTurn.setFromUnitVectors(fromDir, toDir)
   const lookDir = fromDir.applyQuaternion(new THREE.Quaternion().slerp(gazeTurn, gazeT))
   focus.copy(position).addScaledVector(
     lookDir,
-    THREE.MathUtils.lerp(start.distanceTo(route.focuses[4]), offset.length(), gazeT),
+    THREE.MathUtils.lerp(fromDist, offset.length(), gazeT),
   )
   const projPhi = Math.atan2(y, fCoord)
   const orbitUp = vertical.clone().multiplyScalar(Math.cos(projPhi)).addScaledVector(front, -Math.sin(projPhi)).normalize()
-  up.copy(route.ups[4]).lerp(orbitUp, gazeT).normalize()
+  up.copy(startUp).lerp(orbitUp, gazeT).normalize()
   return position
 }
 

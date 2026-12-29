@@ -69,19 +69,44 @@ export class InspectionRejoin {
   constructor() {
     this.startQuat = new THREE.Quaternion()
     this.targetQuat = new THREE.Quaternion()
+    this.orbitOffset = new THREE.Quaternion()
+    this.quatOffset = new THREE.Quaternion()
+    this.identity = new THREE.Quaternion()
+    this.tmpQuat = new THREE.Quaternion()
+    this.tmpDir = new THREE.Vector3()
+    this.startDir = new THREE.Vector3()
+    this.refDir = new THREE.Vector3()
     this.p0 = new THREE.Vector3()
     this.p1 = new THREE.Vector3()
     this.p2 = new THREE.Vector3()
     this.pivot = new THREE.Vector3()
+    this.startDist = 0
+    this.blendMode = false
     this.active = false
   }
+  captureBlend(progress, target, actual, reference, orbitFocus, endProgress) {
+    this.direction = Math.sign(target - progress)
+    this.start = progress
+    this.span = Math.max(.0001, Math.abs(endProgress - progress))
+    this.pivot.copy(orbitFocus)
+    this.startDir.subVectors(actual.position, this.pivot)
+    this.startDist = Math.max(0.001, this.startDir.length())
+    this.startDir.divideScalar(this.startDist)
+    this.refDir.subVectors(reference.position, this.pivot).normalize()
+    this.orbitOffset.setFromUnitVectors(this.refDir, this.startDir)
+    this.quatOffset.copy(reference.quaternion).invert().premultiply(actual.quaternion)
+    if (this.quatOffset.w < 0) {
+      this.quatOffset.set(-this.quatOffset.x, -this.quatOffset.y, -this.quatOffset.z, -this.quatOffset.w)
+    }
+    this.blendMode = true
+    this.active = true
+  }
   capture(progress, target, actual, reference, focus, orbitFocus, targetPosition, targetQuaternion, midPosition, obstacles) {
+    this.blendMode = false
     const direction = Math.sign(target - progress)
     this.direction = direction
-    const stop = direction > 0 ? VISIT_STOPS.find(p => p > progress)
-      : [...VISIT_STOPS].reverse().find(p => p < progress)
     this.start = progress
-    this.span = Math.max(.0001, Math.abs((stop ?? target) - progress))
+    this.span = Math.max(.0001, Math.abs(target - progress))
     this.pivot.copy(orbitFocus)
     this.p0.copy(actual.position)
     this.p2.copy(targetPosition ?? reference.position)
@@ -95,7 +120,9 @@ export class InspectionRejoin {
       const safeRadius = 3.55
       const count = Math.min(3, obstacles.length)
       const pt = new THREE.Vector3(), diff = new THREE.Vector3(), chord = new THREE.Vector3().subVectors(this.p2, this.p0)
-      for (let iter = 0; iter < 4; iter++) {
+      const chordLenSq = Math.max(1e-6, chord.lengthSq())
+      const perp = new THREE.Vector3()
+      for (let iter = 0; iter < 6; iter++) {
         let worstPen = 0, worstS = 0.5
         const pushDir = new THREE.Vector3()
         for (let i = 0; i < count; i++) {
@@ -114,8 +141,11 @@ export class InspectionRejoin {
             if (pen > worstPen) {
               worstPen = pen
               worstS = s
-              if (dist > 1e-3) {
-                pushDir.copy(diff).divideScalar(dist)
+              // Push perpendicular to the chord so points collinear with an
+              // obstacle center sidestep cleanly instead of sliding along it.
+              perp.copy(diff).addScaledVector(chord, -diff.dot(chord) / chordLenSq)
+              if (perp.lengthSq() > 1e-4) {
+                pushDir.copy(perp).normalize()
               } else {
                 pushDir.crossVectors(chord, actual.up)
                 if (pushDir.lengthSq() < 1e-4) pushDir.set(0, 1, 0)
@@ -140,6 +170,25 @@ export class InspectionRejoin {
   apply(progress, camera, focus) {
     if (!this.active) return
     const u = THREE.MathUtils.clamp(Math.abs(progress - this.start) / this.span, 0, 1)
+    if (this.blendMode) {
+      // C2 spherical blend around the pivot straight onto the live canonical curve:
+      // zero position gap, zero velocity kink, zero corner at merge, and never
+      // cuts inside the asteroid even after a 180° orbit.
+      const w = 1 - THREE.MathUtils.smootherstep(u, 0, 1)
+      this.tmpDir.subVectors(camera.position, this.pivot)
+      const refDist = Math.max(0.001, this.tmpDir.length())
+      this.tmpDir.divideScalar(refDist)
+      this.tmpQuat.copy(this.identity).slerp(this.orbitOffset, w)
+      this.tmpDir.applyQuaternion(this.tmpQuat)
+      const dist = THREE.MathUtils.lerp(refDist, this.startDist, w)
+      camera.position.copy(this.pivot).addScaledVector(this.tmpDir, dist)
+      this.tmpQuat.copy(this.identity).slerp(this.quatOffset, w)
+      camera.quaternion.premultiply(this.tmpQuat)
+      camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+      camera.updateMatrixWorld()
+      if (u >= 1) this.active = false
+      return
+    }
     const s = THREE.MathUtils.smootherstep(u, 0, 1)
     const inv = 1 - s
     camera.position.set(

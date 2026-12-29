@@ -32,30 +32,7 @@ export function logoContours() {
   return glyphs.map(glyph => traceGlyph(glyph).getPoints(16))
 }
 
-// The first 12% of this loop matches the header wordmark's glitch timing.
-const jolt = [[0, 0, 0], [.02, -2, 1], [.04, 0, 0], [.06, 3, -1], [.08, 0, 0], [.10, -2, 1], [.12, 0, 0]]
-const redCuts = [
-  [0, -4, 0, .8, .15, .48], [.03, 5, 1, .65, .58, .12], [.06, 0, 0, 0, .58, .12],
-  [.08, -4, 0, .8, .15, .48], [.10, 5, 1, .65, .58, .12], [.12, 0, 0, 0, .58, .12],
-]
-const blueCuts = [
-  [0, 4, 1, .9, .48, .15], [.03, -5, 0, .7, .12, .58], [.06, 0, 0, 0, .12, .58],
-  [.08, 4, 1, .9, .48, .15], [.10, -5, 0, .7, .12, .58], [.12, 0, 0, 0, .12, .58],
-]
-
-function glitchFrame(keys, phase, layer) {
-  const next = keys.findIndex(([stop]) => stop > phase)
-  const from = keys[next - 1], to = keys[next]
-  const weight = (phase - from[0]) / (to[0] - from[0])
-  const at = axis => THREE.MathUtils.lerp(from[axis], to[axis], weight)
-  layer.shift.value.set(at(1), -at(2)).multiplyScalar(0.0045)
-  if (from.length > 3) {
-    layer.alpha.value = at(3)
-    layer.cut.value.set(-0.405 + at(5) * 0.86, 0.455 - at(4) * 0.86)
-  }
-}
-
-export function createHomeHologram(homeQuaternion, radius, canvas) {
+export function createHomeHologram(homeQuaternion, radius) {
   const group = new THREE.Group()
   group.name = 'C3 hologram'
   group.position.set(0, 0, radius * 1.07).applyQuaternion(homeQuaternion)
@@ -66,10 +43,6 @@ export function createHomeHologram(homeQuaternion, radius, canvas) {
   const opacity = { value: 0 }
   const time = { value: 0 }
   const base = { shift: { value: new THREE.Vector2() }, alpha: { value: 1 }, cut: { value: new THREE.Vector2(-1, 1) } }
-  const echoes = [redCuts, blueCuts].map((keys, i) => ({
-    keys, meshes: [], shift: { value: new THREE.Vector2() }, alpha: { value: 0 },
-    cut: { value: new THREE.Vector2() }, tint: { value: new THREE.Color(i ? 0x12aaff : 0xff2357) },
-  }))
   const letters = glyphs.map((glyph, index) => {
     const geometry = new THREE.ShapeGeometry(traceGlyph(glyph), 40)
     const material = new THREE.ShaderMaterial({
@@ -108,45 +81,8 @@ export function createHomeHologram(homeQuaternion, radius, canvas) {
     })
     const mesh = new THREE.Mesh(geometry, material)
     group.add(mesh)
-    echoes.forEach((layer, i) => {
-      const overlay = material.clone()
-      overlay.uniforms = { opacity, time, shift: layer.shift, alpha: layer.alpha, cut: layer.cut, tint: layer.tint }
-      const echo = new THREE.Mesh(geometry, overlay)
-      echo.renderOrder = i + 1
-      echo.visible = false
-      layer.meshes.push(echo)
-      group.add(echo)
-    })
     return mesh
   })
-
-  const pointer = new THREE.Vector2()
-  const raycaster = new THREE.Raycaster()
-  const sphere = new THREE.Sphere()
-  const nearRock = new THREE.Vector3()
-  let onCanvas = false
-  let hoverTime = 0
-  function movePointer(event) {
-    const rect = canvas.getBoundingClientRect()
-    onCanvas = event.pointerType !== 'touch' && rect.width > 0 && rect.height > 0
-    if (onCanvas) pointer.set(2 * (event.clientX - rect.left) / rect.width - 1,
-      1 - 2 * (event.clientY - rect.top) / rect.height)
-  }
-  function leaveCanvas() { onCanvas = false }
-  canvas.addEventListener('pointermove', movePointer, { passive: true })
-  canvas.addEventListener('pointerleave', leaveCanvas)
-  function canHover(camera, body) {
-    if (!onCanvas || !group.visible || !camera) return false
-    camera.updateWorldMatrix(true, false)
-    raycaster.setFromCamera(pointer, camera)
-    group.updateWorldMatrix(true, true)
-    const [hit] = raycaster.intersectObjects(letters, false)
-    if (!hit) return false
-    body.updateWorldMatrix(true, false)
-    sphere.copy(body.geometry.boundingSphere).applyMatrix4(body.matrixWorld)
-    const rock = raycaster.ray.intersectSphere(sphere, nearRock)
-    return !rock || rock.distanceTo(raycaster.ray.origin) > hit.distance
-  }
 
   return {
     group,
@@ -154,24 +90,11 @@ export function createHomeHologram(homeQuaternion, radius, canvas) {
       opacity.value = reveal * (1 - THREE.MathUtils.smoothstep(fracture, 0.04, 0.36))
       group.visible = opacity.value > 0
     },
-    update(dt, camera, body) {
+    update(dt) {
       if (group.visible) time.value += dt
-      const hovered = canHover(camera, body)
-      const phase = (hoverTime % 2) / 2
-      const glitch = hovered && phase < .12
-      if (glitch) glitchFrame(jolt, phase, base)
-      else base.shift.value.set(0, 0)
-      for (const layer of echoes) {
-        if (glitch) glitchFrame(layer.keys, phase, layer)
-        for (const mesh of layer.meshes) mesh.visible = glitch
-      }
-      hoverTime = hovered ? hoverTime + dt : 0
     },
     dispose() {
-      canvas.removeEventListener('pointermove', movePointer)
-      canvas.removeEventListener('pointerleave', leaveCanvas)
       group.removeFromParent()
-      for (const layer of echoes) for (const mesh of layer.meshes) mesh.material.dispose()
       for (const { geometry, material } of letters) {
         geometry.dispose()
         material.dispose()
