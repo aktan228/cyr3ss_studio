@@ -719,7 +719,8 @@ export default class SceneNavigation {
     const reducedIndex = p < 0.35 ? 0 : p < 0.60 ? 1 : p < 0.75 ? 2 : p < 0.90 ? 3 : 4
     journeyPose(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance.position, this.lookTarget, camera.instance.up)
     camera.instance.lookAt(this.lookTarget)
-    this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced || this.inspectionRejoin.active)
+    this.flight.updateLens(dt, reduced || stop >= 0)
+    this.flight.apply(this.route, reduced ? VISIT_STOPS[reducedIndex] : p, camera.instance, reduced, this.inspectionRejoin.active)
     if (!reduced) {
       const push = THREE.MathUtils.smootherstep(fracture, 0, .23) * (1 - THREE.MathUtils.smootherstep(fracture, .25, .53))
       camera.instance.translateZ(-.18 * push)

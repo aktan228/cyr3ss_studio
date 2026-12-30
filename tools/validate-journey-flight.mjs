@@ -22,7 +22,8 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
     assert([...pose.position.toArray(),...pose.quaternion.toArray()].every(Number.isFinite))
     assert(Math.abs(pose.quaternion.length()-1)<1e-9)
     maxFov=Math.max(maxFov,pose.fov)
-    assert.equal(pose.fov,45,'no lens zoom anywhere along the route')
+    assert(pose.fov >= 45 && pose.fov <= 47.27)
+    if (p <= .26 || p >= .896) assert.equal(pose.fov,45)
     if(p>=.4) clearance=Math.min(clearance,...route.targets.map(t=>pose.position.distanceTo(t)))
     if(p>=.896) {
       const base=new THREE.Vector3();journeyPose(route,p,base,new THREE.Vector3(),new THREE.Vector3())
@@ -30,7 +31,17 @@ for (const aspect of [1.6, 390/844, 844/390]) for (const rolled of [false, true]
     }
   }
   assert(clearance>1.6,`camera clearance ${clearance}`)
-  assert.equal(maxFov,45)
+  const scale = 1 - .42 * route.portrait
+  assert(Math.abs(maxFov - (45 + 1.85 * scale)) < 1e-6)
+  for (const [p, gain] of [[.38,.85],[.6,1.15],[.75,1.85],[.848,.85]]) {
+    assert(Math.abs(sample(p).fov - (45 + gain * scale)) < 1e-6)
+    assert.equal(sample(p,true).fov,45)
+  }
+  flight.velocity = -2.45
+  flight.updateLens(1/60,false)
+  assert(sample(.75).fov > maxFov && sample(.75).fov < maxFov + .42)
+  flight.updateLens(1/60,true)
+  assert.equal(flight.lensLoad,0)
   for(const stop of VISIT_STOPS) {
     const before=sample(Math.max(0,stop-1e-7)), exact=sample(stop), after=sample(Math.min(1,stop+1e-7))
     assert.equal(exact.fov,45)

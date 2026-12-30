@@ -59,20 +59,27 @@ export function advanceJourney(progress, target, dt, reduced = false, motion, ti
 export default class JourneyFlight {
   constructor() {
     this.velocity = 0
+    this.lensLoad = 0
     this.rotation = new THREE.Euler(0, 0, 0, 'YXZ')
     this.turn = new THREE.Quaternion()
     this.right = new THREE.Vector3()
     this.up = new THREE.Vector3()
   }
 
-  apply(route, progress, camera, reduced = false) {
+  updateLens(dt, settled) {
+    const force = THREE.MathUtils.smoothstep(Math.abs(this.velocity), 1.4, 2.45)
+    this.lensLoad = settled ? 0 : THREE.MathUtils.damp(this.lensLoad, force,
+      force > this.lensLoad ? 6 : 4, dt)
+  }
+
+  apply(route, progress, camera, reduced = false, rejoining = false) {
     let index = 0
     while (index < PATH_STOPS.length - 2 && progress > PATH_STOPS[index + 1]) index++
     const raw = THREE.MathUtils.clamp((progress - PATH_STOPS[index]) / (PATH_STOPS[index + 1] - PATH_STOPS[index]), 0, 1)
     // Leave HOME still while the shell separates. Keep SOCIALS arrival calm and level.
     const u = raw
     const arcStrength = index === 4 ? 0 : (index >= 1 && index <= 3 ? 0.15 : 1)
-    const envelope = reduced || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2 * arcStrength
+    const envelope = reduced || rejoining || index === 0 || u === 0 || u === 1 ? 0 : Math.sin(Math.PI * u) ** 2 * arcStrength
     const wave = Math.sin(Math.PI * 2 * u)
     const sign = index % 2 ? 1 : -1
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion)
@@ -84,8 +91,16 @@ export default class JourneyFlight {
     this.turn.setFromEuler(this.rotation)
     camera.quaternion.multiply(this.turn)
     camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
-    // Keep object scale stable: changing the lens reads as pulling away.
-    const fov = Config.camera.fov
+    // Settle the lens before the overhead dive. Orbit re-entry can suppress
+    // the camera offsets independently, keeping the lens continuous.
+    const end = index === 4 ? .896 : PATH_STOPS[index + 1]
+    let fov = Config.camera.fov
+    if (!reduced && index > 0 && progress > PATH_STOPS[index] && progress < end) {
+      const phase = (progress - PATH_STOPS[index]) / (end - PATH_STOPS[index])
+      const weight = Math.sin(Math.PI * phase) ** 2
+      const travel = index === 3 ? 1.85 : index === 2 ? 1.15 : .85
+      fov += (travel + .42 * this.lensLoad) * weight * (1 - .42 * route.portrait)
+    }
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() }
     camera.updateMatrixWorld()
   }
