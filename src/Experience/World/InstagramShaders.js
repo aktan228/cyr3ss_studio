@@ -57,7 +57,27 @@ vec3 livingOffset(vec3 rest, vec3 surfaceNormal, float seed, float time, float s
 }
 `;
 
-export const physicsUniforms = /* glsl */`
+// Shared by both simulation passes and the instanced particle renderer.
+const shapeMorph = /* glsl */`
+uniform sampler2D uC3, uC3Normals;
+uniform float uShape;
+float shapePhase(float seed, vec3 origin) {
+  float delay=.18*seed+.12*clamp(.5+.34*origin.x,0.,1.);
+  return smoothstep(delay,delay+.7,uShape);
+}
+vec3 shapePoint(vec3 origin,vec3 target,float t,float seed) {
+  float arc=4.*t*(1.-t);
+  float angle=seed*6.2831853;
+  vec3 bend=vec3(-origin.y,origin.x,0.)*.16+vec3(cos(angle)*.13,sin(angle)*.13,.36*sin(3.*angle));
+  return mix(origin,target,t)+bend*arc;
+}
+vec3 shapeNormal(vec3 n,vec2 uv,float t) {
+  vec3 blended=mix(n,texture2D(uC3Normals,uv).xyz,t);
+  return dot(blended,blended)<.00001?n:normalize(blended);
+}
+`;
+
+export const physicsUniforms = shapeMorph + /* glsl */`
 uniform sampler2D uRest, uNormals;
 uniform float uDt, uTime, uActive, uReset, uStir, uFlow;
 uniform vec3 uPointer, uPointerFrom, uVelocity, uAxis;
@@ -67,10 +87,12 @@ export const velocityShader = physicsUniforms + noise + /* glsl */`
 void main() {
   vec2 uv=gl_FragCoord.xy/resolution.xy;
   vec4 anchor=texture2D(uRest,uv);
-  vec3 rest=anchor.xyz, off=texture2D(textureOffset,uv).xyz;
+  float phase=shapePhase(anchor.w,anchor.xyz);
+  vec3 rest=shapePoint(anchor.xyz,texture2D(uC3,uv).xyz,phase,anchor.w);
+  vec3 off=texture2D(textureOffset,uv).xyz;
   vec3 vel=texture2D(textureVelocity,uv).xyz;
   float seed=anchor.w;
-  vec3 n=normalize(texture2D(uNormals,uv).xyz);
+  vec3 n=shapeNormal(texture2D(uNormals,uv).xyz,uv,phase);
   vec3 pos=rest+livingOffset(rest,n,seed,uTime,uStir,uFlow)+off;
   vec3 delta=pos-uPointerFrom;
   vec3 segment=uPointer-uPointerFrom;
@@ -103,7 +125,7 @@ void main() {
   vec3 desiredVel=homeDir*returnSpeed+tangentCurl*(min(dist,1.0)*3.25);
   float activeSteer=mix(2.25,3.85,seed)*(1.-min(1.,max(pushMask,wake*.5)*1.15));
   vel=mix(vel,desiredVel,1.-exp(-activeSteer*uDt));
-  vec3 cPos=texture2D(uRest,uv).xyz+off;
+  vec3 cPos=rest+off;
   float rWall=length(cPos.xz);
   float wallPush=smoothstep(1.68,2.01,rWall);
   if(wallPush>.001){
@@ -129,13 +151,15 @@ void main() {
   vec2 uv=gl_FragCoord.xy/resolution.xy;
   vec3 off=texture2D(textureOffset,uv).xyz+texture2D(textureVelocity,uv).xyz*uDt;
   off*=min(1.,1.60/max(length(off),.001));
-  vec3 rest=texture2D(uRest,uv).xyz, pos=rest+off;
+  vec4 anchor=texture2D(uRest,uv);
+  vec3 rest=shapePoint(anchor.xyz,texture2D(uC3,uv).xyz,shapePhase(anchor.w,anchor.xyz),anchor.w);
+  vec3 pos=rest+off;
   float r=length(pos.xz); pos.xz*=min(1.,2.01/max(r,.001));
   pos.y=clamp(pos.y,-1.98,1.98);
   gl_FragColor=vec4((pos-rest)*(1.-uReset),1.);
 }`;
 
-export const particleVertex = noise + /* glsl */`
+export const particleVertex = shapeMorph + noise + /* glsl */`
 attribute vec2 aUv;
 attribute vec3 aRest, aNormal;
 attribute float aSeed;
@@ -143,30 +167,35 @@ uniform sampler2D uOffset, uParticleVelocity;
 uniform float uTime, uReveal, uMorph, uSize, uMotion, uStir, uFlow;
 uniform float uPreviousTime, uPreviousFlow, uPreviousStir, uFrameDt;
 varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
+varying float vGlow, vSeed, vSpeed, vShape, vGlyph;
 void main() {
   vec3 off=texture2D(uOffset,aUv).xyz;
-  float h=clamp((aRest.y+1.4)/2.8,0.,1.);
+  vec4 target=texture2D(uC3,aUv);
+  vShape=shapePhase(aSeed,aRest);
+  vGlyph=target.w;
+  vec3 rest=shapePoint(aRest,target.xyz,vShape,aSeed);
+  vec3 surface=shapeNormal(aNormal,aUv,vShape);
+  float h=clamp((rest.y+1.4)/2.8,0.,1.);
   float scan=smoothstep(h*.72+aSeed*.14,h*.72+aSeed*.14+.18,uReveal*1.06);
-  vec3 wobble=livingOffset(aRest,aNormal,aSeed,uTime,uStir,uFlow)*uMotion;
-  vec3 previousWobble=livingOffset(aRest,aNormal,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
+  vec3 wobble=livingOffset(rest,surface,aSeed,uTime,uStir,uFlow)*uMotion;
+  vec3 previousWobble=livingOffset(rest,surface,aSeed,uPreviousTime,uPreviousStir,uPreviousFlow)*uMotion;
   vec3 deformationVelocity=(wobble-previousWobble)/max(uFrameDt,.001);
   vec3 velocity=texture2D(uParticleVelocity,aUv).xyz+deformationVelocity;
   vSpeed=smoothstep(.12,1.35,length(velocity))*uMotion;
-  vec3 center=aRest+vec3(0.,(1.-scan)*.08,0.)+(off+wobble)*scan;
+  vec3 center=rest+vec3(0.,(1.-scan)*.08,0.)+(off+wobble)*scan;
   vNormal=normalize(normalMatrix*normal);
-  vMacro=normalize(normalMatrix*aNormal);
+  vMacro=normalize(normalMatrix*surface);
   float changing=clamp(abs(uFlow-uPreviousFlow)/max(uFrameDt,.001),0.,1.);
   float scanEdge=scan*(1.-scan)*4.;
-  vGlow=scanEdge*.28+min(length(off)*.11,.14)+min(length(wobble)*.22,.09)+changing*(.09+vSpeed*.18)*vortexMask(aRest,uTime);
+  vGlow=.38*vShape*(1.-vShape)+scanEdge*.28+min(length(off)*.11,.14)+min(length(wobble)*.22,.09)+changing*(.09+vSpeed*.18)*vortexMask(rest,uTime);
   vSeed=aSeed;
-  vRest=aRest;
+  vRest=rest;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*uSize*(.7+aSeed*.5)*scan,1.);
 }`;
 
 export const particleFragment = /* glsl */`
 varying vec3 vNormal, vMacro, vRest;
-varying float vGlow, vSeed, vSpeed;
+varying float vGlow, vSeed, vSpeed, vShape, vGlyph;
 uniform float uReveal,uTime,uMotion;
 void main() {
   if(uReveal<.005) discard;
@@ -182,6 +211,8 @@ void main() {
   color+=vec3(.32,.78,1.25)*clamp(vGlow,0.,.32);
   float sheen=pow(sin(dot(vRest,vec3(.7,1.5,.9))*2.4-uTime*1.56*uMotion)*.5+.5,8.);
   color+=vec3(.12,.25,.38)*sheen;
+  vec3 brand=mix(vec3(.94,.97,1.),vec3(.005,.23,1.),vGlyph);
+  color=mix(color,brand*(.47+.75*macro*micro)+color*.23,vShape);
   color*=.88+vSeed*.24;
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>

@@ -389,6 +389,58 @@ body[data-world='socials'] .scroll-hint { display: none; }
 @media(max-width:600px) { .site-legal { left:18px; font-size:10px; } }
 
 /* Holographic Instagram CTA (shown only on the completed SOCIALS chapter) */
+.social-shapes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: clamp(60px, 12vw, 280px);
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .25s, visibility 0s .25s;
+}
+body.scene-ready[data-world='socials'][data-world-transition='complete'] .social-shapes {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.social-shapes button {
+  width: clamp(48px, 6vw, 88px);
+  height: 48px;
+  padding: 8px;
+  border: 0;
+  color: #dceeff;
+  background: transparent;
+  cursor: pointer;
+}
+body[data-world='socials'][data-world-transition='complete'] .social-shapes button { pointer-events: auto; }
+.social-shapes svg { display: block; stroke: currentColor; fill: none; transition: transform .32s ease; }
+.social-shapes button:first-child:hover svg { transform: translateX(-5px); }
+.social-shapes button:last-child:hover svg { transform: translateX(5px); }
+.social-shapes button:focus-visible { outline: 1px solid #93caff; }
+.social-shapes output {
+  position: absolute;
+  left: 50%;
+  bottom: max(74px, calc(env(safe-area-inset-bottom) + 68px));
+  transform: translateX(-50%);
+  font: 500 12px var(--font-mono);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #dcf0ff;
+}
+@media (max-width: 760px) and (min-height: 541px) {
+  .social-shapes { inset: auto 0 max(108px, calc(env(safe-area-inset-bottom) + 100px)); padding-inline: 10vw; }
+  .social-shapes output { position: static; transform: none; }
+}
+@media (max-height: 540px) {
+  .social-shapes output { bottom: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .social-shapes, .social-shapes svg { transition: none; }
+  .social-shapes button:hover svg { transform: none; }
+}
 .instagram-contact-root {
   position: absolute;
   left: 50%;

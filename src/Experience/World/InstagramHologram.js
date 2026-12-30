@@ -3,6 +3,7 @@ import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { velocityShader, offsetShader, particleVertex, particleFragment } from './InstagramShaders.js'
 
+import { logoContours } from './HomeSign.js'
 import InstagramInstallation from './InstagramInstallation.js'
 
 export const INSTAGRAM_ROTATION_SPEED=.48
@@ -34,20 +35,74 @@ export function instagramSurfaces() {
   return [border,lens,flash]
 }
 
+function c3Surfaces() {
+  const contours=logoContours()
+  // Fit both glyphs together so the smaller 3 keeps its original alignment.
+  const bounds=new THREE.Box2().setFromPoints(contours.flat())
+  const center=bounds.getCenter(new THREE.Vector2())
+  const scale=2.68/bounds.getSize(new THREE.Vector2()).x
+  return contours.map(points=>{
+    const shape=new THREE.Shape(points.map(p=>p.sub(center).multiplyScalar(scale)))
+    return new THREE.ExtrudeGeometry(shape,{
+      depth:.48,bevelEnabled:true,bevelSegments:3,bevelSize:.025,bevelThickness:.035,
+    }).translate(0,0,-.24)
+  })
+}
+
 export function sampleInstagram(count) {
-  const geometries=instagramSurfaces()
+  return sampleSurface(count, instagramSurfaces())
+}
+
+function sampleSurface(count, geometries, glyphs) {
   let seed=1701
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
   const samplers=geometries.map(g=>new MeshSurfaceSampler(new THREE.Mesh(g)).setRandomGenerator(random).build())
   const positions=new Float32Array(count*3), normals=new Float32Array(count*3), seeds=new Float32Array(count)
   const point=new THREE.Vector3(), normal=new THREE.Vector3()
   for(let i=0;i<count;i++) {
-    const pick=random(); const index=pick<.67?0:pick<.965?1:2
+    const pick = random()
+    const index = glyphs ? Number(pick >= .52) : pick < .67 ? 0 : pick < .965 ? 1 : 2
+    if (glyphs) glyphs[i] = index
     samplers[index].sample(point,normal)
     point.toArray(positions,i*3); normal.toArray(normals,i*3); seeds[i]=random()
   }
   geometries.forEach(g=>g.dispose())
   return {positions,normals,seeds}
+}
+
+// Pair nearby angular sectors, then match the inner and outer contours
+// within each sector. The same instance keeps its seed and brush velocity.
+function surfaceOrder(points) {
+  const count = points.length / 3
+  const keys = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    const x = points[i*3], y = points[i*3+1]
+    const sector = Math.floor(Math.atan2(y, x) * 16)
+    keys[i] = sector * 4 + Math.hypot(x, y) + points[i*3+2] * .15
+  }
+  return Uint32Array.from(keys, (_, i) => i).sort((a,b) => keys[a] - keys[b])
+}
+
+function c3Targets(positions, side) {
+  const count = side * side
+  const glyphs = new Uint8Array(count)
+  const target = sampleSurface(count, c3Surfaces(), glyphs)
+  const from = surfaceOrder(positions), to = surfaceOrder(target.positions)
+  const rest = new Float32Array(count * 4), normals = new Float32Array(count * 4)
+  for (let i = 0; i < count; i++) {
+    const dest = from[i] * 4, src = to[i] * 3
+    for (let axis = 0; axis < 3; axis++) {
+      rest[dest + axis] = target.positions[src + axis]
+      normals[dest + axis] = target.normals[src + axis]
+    }
+    rest[dest+3] = glyphs[to[i]]
+  }
+  const texture = data => {
+    const map = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType)
+    map.needsUpdate = true
+    return map
+  }
+  return { uC3: {value:texture(rest)}, uC3Normals: {value:texture(normals)}, uShape: {value:0} }
 }
 
 export default class InstagramHologram {
@@ -99,6 +154,18 @@ export default class InstagramHologram {
     }
     this.onLeave=()=>{this.pointerInside=false;this.pointerReady=false}
     this.onBlur=()=>{this.onLeave();this.drag=null;this.yawVelocity=0;this.targetHoverYaw=0;this.targetHoverPitch=0}
+    this.shapeTarget = 0
+    this.shapeControls = document.querySelector?.('.social-shapes')
+    this.switchShape = event => {
+      if (!this.isInteractive()) return
+      if (event.type === 'keydown' && !['ArrowLeft','ArrowRight'].includes(event.key)) return
+      if (event.type === 'click' && !event.target.closest('button')) return
+      event.preventDefault()
+      this.shapeTarget = 1 - this.shapeTarget
+      this.shapeControls.querySelector('output').textContent = this.shapeTarget ? 'C3' : 'Instagram'
+    }
+    this.shapeControls?.addEventListener('click', this.switchShape)
+    this.shapeControls?.addEventListener('keydown', this.switchShape)
     experience.canvas.addEventListener('pointerdown',this.onDown)
     window.addEventListener('pointermove',this.onMove,{passive:true})
     window.addEventListener('pointerup',this.onUp)
@@ -151,6 +218,8 @@ export default class InstagramHologram {
     this.normalTexture=new THREE.DataTexture(surfaceNormals,side,side,THREE.RGBAFormat,THREE.FloatType);this.normalTexture.needsUpdate=true
     this.zeroTexture=new THREE.DataTexture(new Uint8Array(4),1,1);this.zeroTexture.needsUpdate=true
     this.uniforms={uTime:{value:0},uReveal:{value:0},uMorph:{value:1},uMotion:{value:1},uStir:{value:0},uFlow:{value:0},uSize:{value:size},uOffset:{value:this.zeroTexture},uParticleVelocity:{value:this.zeroTexture},uPreviousTime:{value:0},uPreviousFlow:{value:0},uPreviousStir:{value:0},uFrameDt:{value:.016}}
+    this.shapeUniforms = c3Targets(positions, side)
+    Object.assign(this.uniforms, this.shapeUniforms)
     const sphere=new THREE.IcosahedronGeometry(1,0)
     this.geometry=new THREE.InstancedBufferGeometry()
     this.geometry.index=sphere.index;this.geometry.attributes=sphere.attributes
@@ -170,7 +239,7 @@ export default class InstagramHologram {
       this.physics={uRest:{value:this.restTexture},uNormals:{value:this.normalTexture},uTime:this.uniforms.uTime,uStir:this.uniforms.uStir,uFlow:this.uniforms.uFlow,uDt:{value:0},uActive:{value:0},uReset:{value:1},uPointer:{value:new THREE.Vector3()},uPointerFrom:{value:new THREE.Vector3()},uVelocity:{value:new THREE.Vector3()},uAxis:{value:new THREE.Vector3(0,0,1)}}
       for(const variable of [this.offset,this.velocity]) {
         this.gpu.setVariableDependencies(variable,[this.offset,this.velocity])
-        Object.assign(variable.material.uniforms,this.physics)
+        Object.assign(variable.material.uniforms,this.physics,this.shapeUniforms)
       }
       const error=this.gpu.init()
       if(error) {this.gpu.dispose();this.gpu=null}
@@ -231,6 +300,9 @@ export default class InstagramHologram {
     if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.cursorStir=0;this.hoverYaw=0;this.hoverPitch=0;this.targetHoverYaw=0;this.targetHoverPitch=0;this.autoSpinWeight=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
     if(!this.initialized)this.initialize()
     const reduced=this.preference.matches,dt=Math.min(e.time.delta/1000,.032)
+    const shape = this.shapeUniforms.uShape
+    const step = Math.min(e.time.delta, 64) / 1150
+    shape.value = reduced ? this.shapeTarget : THREE.MathUtils.clamp(this.shapeTarget, shape.value-step, shape.value+step)
     this.uniforms.uPreviousTime.value=this.uniforms.uTime.value
     this.uniforms.uPreviousFlow.value=this.uniforms.uFlow.value
     this.uniforms.uPreviousStir.value=this.uniforms.uStir.value
@@ -377,6 +449,10 @@ export default class InstagramHologram {
   }
 
   destroy() {
+    this.shapeControls?.removeEventListener('click', this.switchShape)
+    this.shapeControls?.removeEventListener('keydown', this.switchShape)
+    this.shapeUniforms?.uC3.value.dispose()
+    this.shapeUniforms?.uC3Normals.value.dispose()
     this.destroyed=true
     if(this.prewarmHandle!==null) {
       if(this.prewarmViaIdle && typeof window!=='undefined' && typeof window.cancelIdleCallback==='function') window.cancelIdleCallback(this.prewarmHandle)
