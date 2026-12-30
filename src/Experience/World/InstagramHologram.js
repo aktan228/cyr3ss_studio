@@ -53,6 +53,11 @@ export function sampleInstagram(count) {
   return sampleSurface(count, instagramSurfaces())
 }
 
+export function sampleC3(count) {
+  const glyphs = new Uint8Array(count)
+  return { ...sampleSurface(count, c3Surfaces(), glyphs), glyphs }
+}
+
 function sampleSurface(count, geometries, glyphs) {
   let seed=1701
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -85,8 +90,7 @@ function surfaceOrder(points) {
 
 function c3Targets(positions, side) {
   const count = side * side
-  const glyphs = new Uint8Array(count)
-  const target = sampleSurface(count, c3Surfaces(), glyphs)
+  const target = sampleC3(count)
   const from = surfaceOrder(positions), to = surfaceOrder(target.positions)
   const rest = new Float32Array(count * 4), normals = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
@@ -95,7 +99,7 @@ function c3Targets(positions, side) {
       rest[dest + axis] = target.positions[src + axis]
       normals[dest + axis] = target.normals[src + axis]
     }
-    rest[dest+3] = glyphs[to[i]]
+    rest[dest+3] = target.glyphs[to[i]]
   }
   const texture = data => {
     const map = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType)
@@ -157,11 +161,22 @@ export default class InstagramHologram {
     this.shapeTarget = 0
     this.shapeControls = document.querySelector?.('.social-shapes')
     this.switchShape = event => {
-      if (!this.isInteractive()) return
       if (event.type === 'keydown' && !['ArrowLeft','ArrowRight'].includes(event.key)) return
-      if (event.type === 'click' && !event.target.closest('button')) return
+      if (event.type === 'click') {
+        const button = event.target.closest('button')
+        if (!button) return
+        if (button.hasAttribute('data-contact')) return document.getElementById('contact-open').click()
+        if (button.hasAttribute('data-home')) return this.experience.navigation.select(0)
+      }
+      if (!this.isInteractive()) return
       event.preventDefault()
       this.shapeTarget = 1 - this.shapeTarget
+      this.shapeControls.classList.toggle('show-c3', !!this.shapeTarget)
+      this.shapeControls.querySelector('.social-preview').setAttribute('aria-label',
+        this.shapeTarget ? 'Show Instagram hologram' : 'Show CYR3S hologram')
+      if (event.target.closest('.social-current')) {
+        this.shapeControls.querySelector(this.shapeTarget ? '[data-home]' : '#instagram-contact').focus()
+      }
       this.shapeControls.querySelector('output').textContent = this.shapeTarget ? 'C3' : 'Instagram'
     }
     this.shapeControls?.addEventListener('click', this.switchShape)
@@ -295,6 +310,8 @@ export default class InstagramHologram {
     if(nav?.portal?.active && !nav.portal.showInstagram) { this.group.visible=false; this.onBlur(); return }
     const hiddenBeforeThird=!inPortal && nav.progress<=0.79
     const active=!hiddenBeforeThird && e.ready && nav?.route && (inPortal || nav.progress>.80 || this.assembly>.001 || this.reveal>.001)
+    if (!active && this.inactive) return
+    this.inactive = !active
     this.group.visible=!!active
     const interactive=!!active && this.isInteractive()
     if(!active) {this.assembly=0;this.morph=1;this.reveal=0;this.stir=0;this.cursorStir=0;this.hoverYaw=0;this.hoverPitch=0;this.targetHoverYaw=0;this.targetHoverPitch=0;this.autoSpinWeight=0;this.logoYaw=0;this.targetLogoYaw=0;this.previousLogoYaw=0;this.yawVelocity=0;this.physicsCooldown=0;this.physicsResetPending=true;this.onBlur();return}
@@ -356,7 +373,10 @@ export default class InstagramHologram {
     const yawSpeed=Math.abs(this.logoYaw-this.previousLogoYaw)/Math.max(dt,.001)
     this.previousLogoYaw=this.logoYaw
     let nearIcon=false
-    if(this.gpu) {
+    const needsBrush = this.pointerInside || this.pointerReady || this.physicsCooldown ||
+      (reduced && this.physicsResetPending) || reduced !== this.wasReduced ||
+      this.uniforms.uOffset.value !== this.zeroTexture
+    if(this.gpu && needsBrush) {
       if(interactive && this.pointerInside && !reduced) {
         e.camera.instance.getWorldDirection(this.axis)
         this.model.getWorldPosition(this.center);this.plane.setFromNormalAndCoplanarPoint(this.axis,this.center)

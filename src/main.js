@@ -27,7 +27,8 @@ try {
 
 
 // Keep the header action independent of the canvas drag controls.
-document.querySelector('#home-brand').addEventListener('click', () => {
+const homeBrand = document.querySelector('#home-brand')
+function returnHome() {
   if (!experience?.ready) return
   if (experience.navigation.targetProgress > 0 || experience.navigation.progress > 0) {
     experience.navigation.select(0)
@@ -39,7 +40,11 @@ document.querySelector('#home-brand').addEventListener('click', () => {
   camera.angularVelocity = { x: 0, y: 0 }
   camera.orbitQuaternion.copy(camera.homeQuaternion)
   experience.intro.fitCamera()
-})
+}
+homeBrand.addEventListener('click', returnHome)
 
-if (import.meta.hot) import.meta.hot.dispose(() => experience?.explorePanel?.destroy())
-if (import.meta.hot) import.meta.hot.dispose(() => experience?.contactPanel?.destroy())
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  homeBrand.removeEventListener('click', returnHome)
+  arrival.destroy()
+  experience?.destroy()
+})

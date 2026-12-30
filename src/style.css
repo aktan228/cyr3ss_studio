@@ -96,70 +96,131 @@ html, body {
   }
 }
 
-/* Compact blue loading readout; EclipseIntro controls the following scene. */
-/* The opening frame is rendered behind a single opaque curtain. */
+/* The opaque backdrop hides the warm-up renders until the flight is ready. */
 .arrival-loader {
+  --mark: min(54vw, 33vh, 360px);
   position: fixed;
   z-index: 10;
   inset: 0;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  background: #02050a;
+  isolation: isolate;
+  background: radial-gradient(ellipse 64% 65% at 50% 44%, #09192d 0%, #040b15 42%, #010308 90%);
   color: #ecf6ff;
   transition: opacity .46s cubic-bezier(.4, 0, .22, 1);
 }
-.arrival-content {
-  position: relative; text-align: center; width: min(72vw, clamp(204px, 22vw, 306px));
-  padding-bottom: 30px;
+.arrival-emblem {
+  position: absolute;
+  width: var(--mark);
+  top: 44%;
+  left: 50%;
+  pointer-events: none;
 }
-.arrival-loader:not(.is-error) .arrival-status {
-  position: absolute; width: auto; height: auto; margin: 0;
-  inset: auto auto 0 3px; clip: auto; overflow: visible;
-  font: 500 10px/1.2 var(--font-mono); letter-spacing: .15em; color: #9bb6d2;
+/* The same contours are already visible while the JS bundle downloads. */
+.arrival-emblem::before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  aspect-ratio: 394 / 342;
+  transform: translate(-50%, -50%);
+  background: url('/brand/c3.svg') center / contain no-repeat;
+  mask-image: radial-gradient(circle at center, black .6px, transparent 1.3px);
+  mask-size: 3px 3px;
+  opacity: .73;
 }
-.arrival-loader.is-complete .arrival-status { color: #d9eeff; }
+.has-hologram .arrival-emblem::before, .is-error .arrival-emblem::before { opacity: 0; }
+.arrival-particles {
+  position: absolute;
+  width: 300%;
+  height: auto;
+  aspect-ratio: 3 / 1.75;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+.has-hologram .arrival-particles { opacity: 1; }
 .arrival-logo {
   display: block;
-  width: 100%;
+  position: absolute;
+  width: clamp(108px, 60%, 175px);
   height: auto;
-  transition: transform .48s ease, opacity .32s ease;
+  transform: translate(-50%, -50%);
+  top: calc(var(--mark) * .655);
 }
-.arrival-meter { position: relative; margin: clamp(22px, 3.7vh, 34px) 3px 0; height: 1px; background: #213041; }
+.arrival-loader.is-error .arrival-logo { top: 0; }
+.arrival-loader.is-error .arrival-particles { display: none; }
+.arrival-content {
+  position: absolute;
+  bottom: max(env(safe-area-inset-bottom), 12%);
+  width: min(78vw, 344px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 500 11px/1.4 ui-monospace, Consolas, monospace;
+  color: #adc8e2;
+}
+.arrival-status { font-size: 10px; letter-spacing: .16em; white-space: nowrap; }
+.arrival-loader:not(.is-error) .arrival-status { width: 12.5em; }
+.arrival-meter {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  flex: 1;
+}
 .arrival-line {
+  position: relative;
+  height: 1px;
+  flex: 1;
+  background: #243447;
+}
+.arrival-line::before, .arrival-line::after {
+  content: '';
   position: absolute;
   inset: 0;
-  background: #92caff;
-  transform-origin: left;
-  transform: scaleX(var(--progress));
-  transition: transform .04s linear;
+  background: #84c5ff;
 }
+.arrival-line::before { transform: scaleX(var(--progress)); transform-origin: left; }
 .arrival-line::after {
-  content: ''; position: absolute; right: 0; top: -1px; width: 5px; height: 3px;
-  background: #dcf3ff; box-shadow: 0 0 8px #91ceff9c;
+  left: calc(100% * var(--progress));
+  width: 4px;
+  height: 3px;
+  transform: translate(-50%, -1px);
+  background: white;
+  box-shadow: 0 0 7px 1px #3ea5ff;
 }
-.is-preparing .arrival-line { background: #bfdeff; }
 .arrival-number {
-  position: absolute;
-  top: 18px;
-  right: 0;
-  font: 500 11px/1 var(--font-mono);
+  width: 4.6ch;
+  text-align: right;
+  color: #e1f2ff;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .1em;
-  color: #b6cae0;
+  letter-spacing: .06em;
 }
 .arrival-loader.is-leaving { opacity: 0; pointer-events: none; }
-.is-leaving .arrival-logo { transform: scale(1.022); opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .arrival-number { transition: color .16s; }
-  .is-complete .arrival-number { color: white; }
-  .arrival-meter, .arrival-status { transition: translate .28s ease, opacity .21s ease; }
-  .is-leaving :is(.arrival-meter,.arrival-status) { opacity: 0; translate: 0 5px; }
+  .arrival-emblem::before, .arrival-particles { transition: opacity .18s ease; }
+  .arrival-logo, .arrival-content { transition: opacity .23s ease, translate .32s ease; }
+  .is-leaving :is(.arrival-logo,.arrival-content) { opacity: 0; translate: 0 6px; }
   #skip-intro { transition: opacity .3s; }
   body[data-intro='settling'] #skip-intro:not(:focus-visible,:hover) { opacity: .54; }
 }
 .arrival-retry { margin-top: 18px; padding: 12px 16px; border: 1px solid #6c87a1; background: transparent; color: #e7f3ff; font: 11px var(--font-mono); letter-spacing: .1em; cursor: pointer; }
 .arrival-retry:focus-visible, #skip-intro:focus-visible { outline: 2px solid #92caff; outline-offset: 4px; }
-.is-error .arrival-status { position: static; width: auto; height: auto; margin-top: 42px; padding: 0; overflow: visible; clip: auto; white-space: normal; font-size: 11px; line-height: 1.7; color: #d4e8ff; }
+.arrival-loader.is-error .arrival-content {
+  bottom: max(5%, env(safe-area-inset-bottom));
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+}
+.is-error .arrival-meter { display: none; }
+.is-error .arrival-status { white-space: normal; }
+.is-error .arrival-retry { margin-top: 0; }
+@media (max-height: 460px) {
+  .arrival-loader { --mark: min(32vh, 45vw); }
+  .arrival-emblem { top: 39%; }
+  .arrival-content { bottom: 8%; }
+  .is-error .arrival-emblem { top: 29%; }
+}
 #skip-intro {
   position: fixed;
   bottom: max(18px, env(safe-area-inset-bottom), 3.5vh);
@@ -406,81 +467,89 @@ body.scene-ready[data-world='socials'][data-world-transition='complete'] .social
   opacity: 1;
   transition-delay: 0s;
 }
-.social-shapes button {
+.social-shapes > button {
   width: clamp(48px, 6vw, 88px);
   height: 48px;
   padding: 8px;
-  border: 0;
   color: #dceeff;
-  background: transparent;
-  cursor: pointer;
 }
-body[data-world='socials'][data-world-transition='complete'] .social-shapes button { pointer-events: auto; }
-.social-shapes svg { display: block; stroke: currentColor; fill: none; transition: transform .32s ease; }
-.social-shapes button:first-child:hover svg { transform: translateX(-5px); }
-.social-shapes button:last-child:hover svg { transform: translateX(5px); }
-.social-shapes button:focus-visible { outline: 1px solid #93caff; }
-.social-shapes output {
+.social-shapes button { border: 0; background: transparent; cursor: pointer; }
+body[data-world='socials'][data-world-transition='complete'] .social-shapes :is(button,a) { pointer-events: auto; }
+.social-shapes svg { display: block; stroke: currentColor; fill: none; }
+.social-shapes > button:first-child:hover svg { transform: translateX(-5px); }
+.social-shapes > button:last-child:hover svg { transform: translateX(5px); }
+.social-shapes :focus-visible { outline: 1px solid #93caff; outline-offset: 3px; }
+
+.social-strip {
   position: absolute;
   left: 50%;
-  bottom: max(74px, calc(env(safe-area-inset-bottom) + 68px));
+  bottom: max(2.5vh, calc(env(safe-area-inset-bottom) + 12px));
   transform: translateX(-50%);
-  font: 500 12px var(--font-mono);
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: #dcf0ff;
+  display: grid;
+  grid-template-columns: 1fr 1.32fr 1fr;
+  width: min(94vw, 520px);
+  font: 500 15px/1.2 var(--font-mono);
+  letter-spacing: .035em;
+  text-shadow: 0 1px 6px #000;
 }
+.social-strip :is(button,a), .social-preview > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  color: #edf7ff;
+  text-decoration: none;
+}
+.social-strip :is(button,a) { min-height: 48px; width: 100%; }
+.social-strip > button { opacity: .56; }
+.social-strip > button:is(:hover,:focus-visible) { opacity: 1; }
+.social-strip :is(svg,img) { width: 19px; height: 19px; stroke-width: 1.65; }
+.social-current {
+  position: relative;
+  font-weight: 600;
+  text-shadow: 0 0 12px #86c9ff80;
+}
+.social-current::before, .social-current::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(currentColor 0 0) left top,
+              linear-gradient(currentColor 0 0) right top,
+              linear-gradient(currentColor 0 0) left bottom,
+              linear-gradient(currentColor 0 0) right bottom;
+  background-size: 10px 2px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 4px #a8dbff80);
+}
+.social-current::after { background-size: 2px 10px; }
+.social-shapes:not(.show-c3) :is(.ig-label,[data-home]),
+.show-c3 :is(.c3-label,#instagram-contact) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .social-shapes > button svg, .social-strip > button,
+  .social-current::before, .social-current::after { transition: transform .32s ease, opacity .24s; }
+  .social-current:is(:hover,:focus-within)::before,
+  .social-current:is(:hover,:focus-within)::after { transform: scale(1.05,1.08); }
+  .social-current > * { animation: social-focus .36s ease-out; }
+}
+@keyframes social-focus { from { opacity: .32; transform: translateY(4px); } }
 @media (max-width: 760px) and (min-height: 541px) {
-  .social-shapes { inset: auto 0 max(108px, calc(env(safe-area-inset-bottom) + 100px)); padding-inline: 10vw; }
-  .social-shapes output { position: static; transform: none; }
+  .social-shapes { inset: auto 0 max(112px, calc(env(safe-area-inset-bottom) + 100px)); padding-inline: 10vw; }
+  .social-strip { top: calc(100% + 10px); bottom: auto; }
+}
+@media (max-width: 600px) {
+  .social-strip { font-size: 12px; letter-spacing: 0; }
+  .social-strip :is(button,a), .social-preview > span { gap: 4px; }
+  .social-strip :is(svg,img) { width: 15px; height: 15px; }
+  .social-current a span { display: none; }
 }
 @media (max-height: 540px) {
-  .social-shapes output { bottom: 56px; }
+  .social-strip { bottom: max(8px, env(safe-area-inset-bottom)); width: min(62vw, 460px); font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .social-shapes, .social-shapes svg { transition: none; }
-  .social-shapes button:hover svg { transform: none; }
-}
-.instagram-contact-root {
-  position: absolute;
-  left: 50%;
-  bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px));
-  z-index: 4;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(-50%) translateY(10px);
-  transition: opacity 550ms ease, transform 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 550ms;
-  pointer-events: none;
-}
-body.scene-ready[data-world='socials'][data-world-transition='complete'] .instagram-contact-root {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-  transition: opacity 550ms ease, transform 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
-  pointer-events: auto;
-}
-.instagram-contact-root .holo-panel {
-  position: relative;
-  top: auto;
-  left: auto;
-  display: inline-flex;
-  min-height: 46px;
-  padding: 10px 20px;
-  white-space: nowrap;
-  transition: border-color 220ms ease, color 220ms ease, background-color 220ms ease, box-shadow 220ms ease;
-}
-.instagram-contact-root .holo-panel::after { top: 50%; transform: translateY(-50%); }
-.instagram-contact-root .holo-explore { gap: 14px; letter-spacing: .14em; }
-.instagram-contact-root .holo-explore > :last-child { line-height: 1; }
-.instagram-contact-root .holo-explore:hover,
-.instagram-contact-root .holo-explore:focus-visible { box-shadow: inset 0 0 24px #0088ff1a, 0 0 22px #0088ff20; }
-@media (max-width: 600px) {
-  .instagram-contact-root { bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px)); }
-  .instagram-contact-root .holo-panel { min-height: 42px; padding: 9px 18px; }
-  .instagram-contact-root .holo-explore { gap: 12px; font-size: 11px; letter-spacing: .12em; }
-}
-@media (max-height: 540px) { .instagram-contact-root { bottom: 8px; } .instagram-contact-root .holo-panel { min-height: 42px; padding: 9px 20px; } }
-@media (prefers-reduced-motion: reduce) {
-  .instagram-contact-root, .instagram-contact-root .holo-panel { transition: none; }
-  .instagram-contact-root { transform: translateX(-50%); }
+  .social-shapes { transition: none; }
+  .social-shapes > button:hover svg { transform: none; }
 }

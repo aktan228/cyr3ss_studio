@@ -19,6 +19,8 @@ export default class Camera {
     this.isDragging = false
     this.previousPointer = { x: 0, y: 0 }
     this.angularVelocity = { x: 0, y: 0 }
+    this.axis = new THREE.Vector3()
+    this.rotation = new THREE.Quaternion()
     this.friction = 0.94
 
     this.setInstance()
@@ -37,7 +39,13 @@ export default class Camera {
     this.scene.add(this.instance)
   }
 
+  destroy() {
+    this.events.abort()
+  }
+
   setOrbitControls() {
+    this.events = new AbortController()
+    const options = { signal: this.events.signal }
     window.addEventListener('pointerdown', (e) => {
       const navigation = this.experience.navigation
       if (!this.experience.ready || (navigation?.index === 4 && navigation.progress === 1) || e.pointerType === 'touch' || e.target !== this.canvas) return
@@ -45,7 +53,7 @@ export default class Camera {
       this.isDragging = true
       this.previousPointer = { x: e.clientX, y: e.clientY }
       this.angularVelocity = { x: 0, y: 0 }
-    })
+    }, options)
 
     window.addEventListener('pointermove', (e) => {
       if (!this.isDragging) return
@@ -60,39 +68,28 @@ export default class Camera {
       this.applyOrbitRotation(this.angularVelocity.x, this.angularVelocity.y)
 
       this.previousPointer = { x: e.clientX, y: e.clientY }
-    })
+    }, options)
 
     const stopDragging = () => {
       this.isDragging = false
     }
 
-    window.addEventListener('pointerup', stopDragging)
-    window.addEventListener('pointerleave', stopDragging)
+    window.addEventListener('pointerup', stopDragging, options)
+    window.addEventListener('pointerleave', stopDragging, options)
   }
 
   applyOrbitRotation(deltaX, deltaY) {
     // Screen-space axes relative to current camera view
-    const axisY = new THREE.Vector3(0, 1, 0).applyQuaternion(this.instance.quaternion)
-    const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(this.instance.quaternion)
-
-    const qY = new THREE.Quaternion().setFromAxisAngle(axisY, deltaX)
-    const qX = new THREE.Quaternion().setFromAxisAngle(axisX, deltaY)
-
-    this.orbitQuaternion.premultiply(qY)
-    this.orbitQuaternion.premultiply(qX)
+    this.axis.set(0, 1, 0).applyQuaternion(this.instance.quaternion)
+    this.orbitQuaternion.premultiply(this.rotation.setFromAxisAngle(this.axis, deltaX))
+    this.axis.set(1, 0, 0).applyQuaternion(this.instance.quaternion)
+    this.orbitQuaternion.premultiply(this.rotation.setFromAxisAngle(this.axis, deltaY))
   }
 
   updateCameraTransform() {
     // Position camera on sphere of radius `distance` around (0, 0, 0)
-    const offset = new THREE.Vector3(0, 0, this.distance)
-    offset.applyQuaternion(this.orbitQuaternion)
-
-    this.instance.position.copy(offset).add(this.focus)
-
-    // Calculate camera up-vector from quaternion so it never locks
-    const upVector = new THREE.Vector3(0, 1, 0).applyQuaternion(this.orbitQuaternion)
-    this.instance.up.copy(upVector)
-
+    this.instance.position.set(0, 0, this.distance).applyQuaternion(this.orbitQuaternion).add(this.focus)
+    this.instance.up.set(0, 1, 0).applyQuaternion(this.orbitQuaternion)
     this.instance.lookAt(this.focus)
   }
 

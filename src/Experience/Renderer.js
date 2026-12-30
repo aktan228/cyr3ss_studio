@@ -22,8 +22,7 @@ export default class Renderer {
     })
 
     this.instance.setClearColor(Config.colors.bg, 1)
-    this.instance.setSize(this.sizes.width, this.sizes.height)
-    this.instance.setPixelRatio(this.sizes.pixelRatio)
+    this.resize()
 
     // Cinematic Color Grading Pipeline
     this.instance.toneMapping = THREE.ACESFilmicToneMapping
@@ -32,8 +31,7 @@ export default class Renderer {
   }
 
   resize() {
-    this.instance.setSize(this.sizes.width, this.sizes.height)
-    this.instance.setPixelRatio(this.sizes.pixelRatio)
+    this.instance.setDrawingBufferSize(this.sizes.width, this.sizes.height, this.sizes.pixelRatio)
   }
 
   update() {

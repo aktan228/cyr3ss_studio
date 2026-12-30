@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { VISIT_STOPS } from './JourneyPath.js'
 import Experience from './Experience.js'
 import WaterRipple from '../UI/WaterRipple.js'
 
@@ -34,12 +35,80 @@ export default class PostProcessing {
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
     this.instance.addPass(this.outputPass)
+    this.pixelRatio = this.renderer.getPixelRatio()
+    this.bloomScale = 1
+    this.level = 0
+    this.recoveryWindows = 6
+    this.windowsSinceUpgrade = Infinity
+    this.resetSamples()
+  }
+
+  resetSamples() {
+    this.slowWindows = this.fastWindows = 0
+    this.sampleCount = this.sampleDuration = this.longFrames = 0
   }
 
   resize() {
+    this.resetSamples()
     this.instance.setSize(this.sizes.width, this.sizes.height)
-    this.instance.setPixelRatio(this.sizes.pixelRatio)
+    if (this.pixelRatio !== this.sizes.pixelRatio) {
+      this.pixelRatio = this.sizes.pixelRatio
+      this.instance.setPixelRatio(this.pixelRatio)
+    }
     this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
+    if (this.bloomScale < 1) this.setBloomScale(this.bloomScale)
+  }
+
+  setBloomScale(scale) {
+    const { width, height, pixelRatio } = this.sizes
+    this.bloomScale = scale
+    this.bloomPass.setSize(Math.round(width * pixelRatio * scale), Math.round(height * pixelRatio * scale))
+    this.resetSamples()
+  }
+
+  adaptQuality() {
+    const { ready, navigation, contactPanel, explorePanel, time, camera, world } = this.experience
+    if (!ready || contactPanel?.isOpen || explorePanel?.isOpen || document.hidden || this.water?.enabled) return
+    if (!(time.delta > 0)) return
+    this.sampleDuration += Math.min(64, time.delta)
+    if (time.delta > 25) this.longFrames++
+    this.sampleCount++
+    // Include the cost of travel. Only allocate buffers at a settled stop,
+    // never while scrubbing, inspecting a paused shot or turning the logo.
+    if (this.sampleCount < 90 || navigation.transitioning || navigation.portal?.active || navigation.touch ||
+      !VISIT_STOPS.includes(navigation.progress) ||
+      camera.isDragging || world.instagram.drag || world.instagram.physicsCooldown > 0 ||
+      (world.instagram.group?.visible && world.instagram.shapeUniforms?.uShape.value !== world.instagram.shapeTarget)) return
+    const mean = this.sampleDuration / this.sampleCount
+    // Catch repeated stalls even when fast frames hide them in the mean.
+    const stalls = this.longFrames / this.sampleCount
+    this.sampleCount = this.sampleDuration = this.longFrames = 0
+    this.slowWindows = mean > 22 || stalls > .12 ? this.slowWindows + 1 : 0
+    this.fastWindows = mean < 17.6 && stalls < .03 ? this.fastWindows + 1 : 0
+    this.windowsSinceUpgrade++
+    const next = this.slowWindows >= 2 ? Math.min(2, this.level + 1)
+      : this.fastWindows >= this.recoveryWindows ? Math.max(0, this.level - 1) : this.level
+    if (next === this.level) return
+    // Back off if restoring detail immediately dropped the frame rate.
+    if (next < this.level) this.windowsSinceUpgrade = 0
+    else if (this.windowsSinceUpgrade <= 4) {
+      this.recoveryWindows = Math.min(48, this.recoveryWindows * 2)
+      this.windowsSinceUpgrade = Infinity
+    } else this.recoveryWindows = 6
+    this.level = next
+    this.slowWindows = 0
+    const low = next === 2
+    const sizes = this.sizes
+    sizes.renderScale = low ? .8 : 1
+    const ratio = sizes.scaledRatio()
+    if (ratio !== sizes.pixelRatio) {
+      sizes.pixelRatio = this.pixelRatio = ratio
+      this.renderer.setPixelRatio(ratio)
+      this.instance.setPixelRatio(ratio)
+    }
+    this.setBloomScale(low ? .56 : next ? .75 : 1)
+    const density = low ? .62 : next ? .84 : 1
+    world.planetCore.setQuality(density)
   }
 
   warmExploreWater() {
@@ -73,5 +142,23 @@ export default class PostProcessing {
 
   update() {
     this.instance.render()
+  }
+
+  destroy() {
+    this.releaseBuffers()
+  }
+
+  releaseBuffers() {
+    if (this.water) {
+      for (const target of this.water.targets) target.dispose()
+      this.water.simulation.dispose()
+      this.water.display.dispose()
+      this.water.quad.dispose()
+      this.water.clearPending = true
+    }
+    // Three r170 omits the high-pass shader from UnrealBloomPass.dispose().
+    this.bloomPass.materialHighPassFilter.dispose()
+    for (const pass of this.instance.passes) pass.dispose?.()
+    this.instance.dispose()
   }
 }

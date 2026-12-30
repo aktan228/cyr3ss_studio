@@ -1,4 +1,5 @@
 import { LoadingManager } from 'three'
+import ArrivalMark from './ArrivalMark.js'
 
 export default class ArrivalLoader {
   constructor(onReady, prepareScene) {
@@ -8,6 +9,7 @@ export default class ArrivalLoader {
     this.meter = this.root.querySelector('.arrival-meter')
     this.retry = this.root.querySelector('.arrival-retry')
     this.motion = matchMedia('(prefers-reduced-motion: reduce)')
+    this.mark = new ArrivalMark(this.root, this.motion)
     this.lastTick = performance.now()
     this.progress = 0
     this.target = 0
@@ -28,7 +30,7 @@ export default class ArrivalLoader {
   }
 
   update() {
-    if (this.failed || this.revealed) return
+    if (this.destroyed || this.failed || this.revealed) return
     const now = performance.now()
     const dt = Math.min(120, now - this.lastTick)
     this.lastTick = now
@@ -42,6 +44,7 @@ export default class ArrivalLoader {
     if (percent !== this.lastPercent) {
       this.number.textContent = percent + '%'
       this.meter.setAttribute('aria-valuenow', percent)
+      this.mark.setProgress(percent / 100)
       this.lastPercent = percent
     }
     this.meter.style.setProperty('--progress', this.progress / 100)
@@ -49,7 +52,7 @@ export default class ArrivalLoader {
   }
 
   async complete() {
-    if (this.failed || this.preparing || this.finished) return
+    if (this.destroyed || this.failed || this.preparing || this.finished) return
     this.preparing = true
     clearTimeout(this.timeout)
     this.target = 90
@@ -60,7 +63,7 @@ export default class ArrivalLoader {
         this.target = Math.max(this.target, 90 + 10 * fraction)
         this.update()
       })
-      if (this.failed) return
+      if (this.destroyed || this.failed) return
       this.target = 100
       this.finished = true
       this.update()
@@ -76,11 +79,15 @@ export default class ArrivalLoader {
     clearInterval(this.tick)
     this.root.classList.add('is-complete')
     this.status.textContent = 'LOADING COMPLETE'
+    this.mark.leave()
     this.revealTimer = setTimeout(() => {
       if (this.failed) return
       this.root.classList.add('is-leaving')
       this.onReady()
-      this.removeTimer = setTimeout(() => this.root.remove(), this.motion.matches ? 0 : 480)
+      this.removeTimer = setTimeout(() => {
+        this.root.remove()
+        this.destroy()
+      }, this.motion.matches ? 0 : 480)
     }, this.motion.matches ? 0 : 90)
   }
 
@@ -92,9 +99,10 @@ export default class ArrivalLoader {
   }
 
   fail(message = 'UNABLE TO START — PLEASE RETRY') {
-    if (this.failed) return
+    if (this.destroyed || this.failed) return
     this.failed = true
     this.clearTimers()
+    this.mark.destroy()
     this.status.textContent = message
     this.root.classList.remove('is-leaving')
     this.root.classList.add('is-error')
@@ -102,8 +110,9 @@ export default class ArrivalLoader {
   }
 
   destroy() {
-    this.failed = true
+    this.destroyed = true
     this.clearTimers()
+    this.mark.destroy()
     this.retry.removeEventListener('click', this.onRetry)
     this.manager.onLoad = this.manager.onProgress = this.manager.onError = undefined
   }

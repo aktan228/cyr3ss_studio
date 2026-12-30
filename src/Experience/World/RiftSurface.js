@@ -291,6 +291,7 @@ function createLegacyRift(body, home, canvas, field) {
   mantle.scale.setScalar(radius)
   body.add(shell, mantle)
   return {
+    motionTexture: lift.texture,
     touch: lift.touchPoint,
     exitFrame,
     bindFragments(materials) {
@@ -385,6 +386,7 @@ export function createRift(body, home, canvas, field, fractureMeshes = null) {
   remainderMesh.visible = false
 
   return {
+    motionTexture: lift.texture,
     touch: lift.touchPoint,
     exitFrame,
     materials: [shardMaterial, remainderMaterial],

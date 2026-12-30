@@ -285,6 +285,17 @@ export default class PlanetCore {
       this.fractureUniforms.uBurstTargets.value[index].copy(exit))
   }
 
+  setQuality(density) {
+    const { points, rubble } = this.burst
+    const grains = points.geometry
+    grains.setDrawRange(0, Math.round(grains.attributes.position.count * density * 2 / 3))
+    rubble.count = Math.round(rubble.instanceMatrix.count * density)
+    if (this.chips) {
+      const geometry = this.chips.mesh.geometry
+      geometry.setDrawRange(0, Math.round(geometry.attributes.position.count * density))
+    }
+  }
+
   setFracture(progress) {
     this.fractureProgress = THREE.MathUtils.clamp(progress, 0, 1)
     const phases = fracturePhases(this.fractureProgress)
