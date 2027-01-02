@@ -14,6 +14,7 @@ const common = `
   uniform float uReveal;
   uniform float uTime;
   uniform float uMotion;
+  uniform float uAtmosphereBlur;
   varying vec2 vUv;
   float border(vec2 uv) {
     vec2 edge = smoothstep(vec2(0.0), vec2(0.12), uv)
@@ -31,7 +32,11 @@ const common = `
     float value = 0.0;
     float weight = 0.5;
     for (int i = 0; i < 4; i++) {
-      value += noise(p) * weight;
+      float octave = noise(p);
+      // Suppress only the finest undulations in fast flight. Blending
+      // towards the mean keeps the overall amount of light unchanged.
+      if (i == 3) octave = mix(octave, .5, uAtmosphereBlur);
+      value += octave * weight;
       p = p * 2.07 + 13.7;
       weight *= 0.5;
     }
@@ -59,7 +64,7 @@ export const dustFragment = `
   uniform float uLayer;
   uniform float uAbsorption;
   void main() {
-    vec3 photo = texture2D(uPhoto, vUv).rgb;
+    vec3 photo = texture2D(uPhoto, vUv, uAtmosphereBlur).rgb;
     float light = galaxyLuminance(photo);
     float radius = length((vUv - vec2(0.501, 0.511)) * vec2(1.0, 1.32));
     float arms = smoothstep(0.05, 0.16, radius) * (1.0 - smoothstep(0.42, 0.65, radius));
@@ -93,7 +98,7 @@ export const mistFragment = `
     float strands = smoothstep(0.18, 0.78, cloud);
     // Sample expanded coordinates so the mist follows M81's luminous arms.
     vec2 photoUv = centered * uExtent + vec2(0.501, 0.511);
-    vec3 photo = texture2D(uPhoto, clamp(photoUv, 0.0, 1.0)).rgb;
+    vec3 photo = texture2D(uPhoto, clamp(photoUv, 0.0, 1.0), uAtmosphereBlur).rgb;
     float arms = smoothstep(0.015, 0.18, galaxyLuminance(photo));
     float envelope = smoothstep(0.08, 0.22, worldRadius)
       * (1.0 - smoothstep(0.46, 1.08, worldRadius + (warp.x - 0.5) * 0.10));

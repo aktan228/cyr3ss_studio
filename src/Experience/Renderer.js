@@ -16,7 +16,9 @@ export default class Renderer {
   setInstance() {
     this.instance = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      // The canvas only receives a fullscreen triangle. LensPass resolves
+      // the real scene edges from the composer's colour and depth textures.
+      antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
     })

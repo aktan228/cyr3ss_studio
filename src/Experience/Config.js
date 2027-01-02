@@ -36,6 +36,15 @@ export const Config = {
     damping: 0.05,
   },
 
+  // Scene optics. Keep the original exposure and the HUD independent.
+  optics: {
+    edgeSmoothing: 0.88, // 0..1, at the actual render resolution
+    bumpIntensity: 1.16, // multiplier of the authored scales, 1 = original
+    motionBlurMs: 4.5, // effective exposure, independent of frame rate
+    chromaticAberrationPx: .36, // max per-channel shift at the edge, CSS pixels
+    atmosphereBlur: .55, // extra mip bias for distant vapour in fast flight
+  },
+
   // Interactive Controls & Rotation
   controls: {
     autoRotate: false, // Turned off by default as requested!

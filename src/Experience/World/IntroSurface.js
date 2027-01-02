@@ -1,17 +1,18 @@
 // Texture-preserving PBR finish for the downloaded intro models.
 import * as THREE from 'three'
+import { Config } from '../Config.js'
 
 export function applyIntroSurface(material, { planet = false, sunDirection } = {}) {
   material.roughness = planet ? 0.86 : 0.94
   material.metalness = 0
-  const strength = planet ? .6 : .85
+  const strength = (planet ? .6 : .85) * Config.optics.bumpIntensity
   material.normalScale?.set(strength, sunDirection && material.normalScale.y < 0 ? -strength : strength)
   if (sunDirection) material.side = THREE.FrontSide
   if (planet && !material.normalMap && material.map) {
     // Mercury and Tatooine only have albedo. Recover a restrained dry relief
     // from local differences, reusing the resident, mip-filtered colour map.
     material.bumpMap = material.map
-    material.bumpScale = 1.25
+    material.bumpScale = 1.25 * Config.optics.bumpIntensity
   }
   material.onBeforeCompile = shader => {
     if (sunDirection) shader.uniforms.uIntroSun = { value: sunDirection }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import LensPass from './LensPass.js'
 import { VISIT_STOPS } from './JourneyPath.js'
 import Experience from './Experience.js'
 import WaterRipple from '../UI/WaterRipple.js'
@@ -29,13 +29,22 @@ export default class PostProcessing {
       0.82   // threshold: only bright highlights glow
     )
 
-    this.outputPass = new OutputPass()
+    this.outputPass = new LensPass()
 
     this.instance = new EffectComposer(this.renderer)
+    // Feed the composer actual, integral drawing-buffer dimensions. With
+    // fractional DPR it otherwise keeps a fractional viewport/depth size.
+    this.instance.setPixelRatio(1)
+    this.syncBufferSize()
+    // Keep scene depth on a single target. The optional ripple only needs
+    // a colour buffer, and the last pass always writes directly to screen.
+    const sceneTarget = this.instance.readBuffer
+    sceneTarget.depthTexture = new THREE.DepthTexture(sceneTarget.width, sceneTarget.height)
+    this.instance.writeBuffer.depthBuffer = false
+    this.outputPass.uniforms.tDepth.value = sceneTarget.depthTexture
     this.instance.addPass(this.renderPass)
     this.instance.addPass(this.bloomPass)
     this.instance.addPass(this.outputPass)
-    this.pixelRatio = this.renderer.getPixelRatio()
     this.bloomScale = 1
     this.level = 0
     this.recoveryWindows = 6
@@ -48,21 +57,22 @@ export default class PostProcessing {
     this.sampleCount = this.sampleDuration = this.longFrames = 0
   }
 
+  syncBufferSize() {
+    const { width, height } = this.renderer.domElement
+    this.instance.setSize(width, height)
+    this.bloomPass.resolution.set(width, height)
+  }
+
   resize() {
     this.resetSamples()
-    this.instance.setSize(this.sizes.width, this.sizes.height)
-    if (this.pixelRatio !== this.sizes.pixelRatio) {
-      this.pixelRatio = this.sizes.pixelRatio
-      this.instance.setPixelRatio(this.pixelRatio)
-    }
-    this.bloomPass.resolution.set(this.sizes.width, this.sizes.height)
+    this.syncBufferSize()
     if (this.bloomScale < 1) this.setBloomScale(this.bloomScale)
   }
 
   setBloomScale(scale) {
-    const { width, height, pixelRatio } = this.sizes
+    const { width, height } = this.renderer.domElement
     this.bloomScale = scale
-    this.bloomPass.setSize(Math.round(width * pixelRatio * scale), Math.round(height * pixelRatio * scale))
+    this.bloomPass.setSize(Math.round(width * scale), Math.round(height * scale))
     this.resetSamples()
   }
 
@@ -102,9 +112,9 @@ export default class PostProcessing {
     sizes.renderScale = low ? .8 : 1
     const ratio = sizes.scaledRatio()
     if (ratio !== sizes.pixelRatio) {
-      sizes.pixelRatio = this.pixelRatio = ratio
+      sizes.pixelRatio = ratio
       this.renderer.setPixelRatio(ratio)
-      this.instance.setPixelRatio(ratio)
+      this.syncBufferSize()
     }
     this.setBloomScale(low ? .56 : next ? .75 : 1)
     const density = low ? .62 : next ? .84 : 1
@@ -141,6 +151,12 @@ export default class PostProcessing {
   }
 
   update() {
+    const ripple = this.water?.enabled === true
+    const blur = this.outputPass.motion.update(this.experience, this.level, ripple)
+    this.experience.world.nebula.uniforms.uAtmosphereBlur.value = blur
+    // RenderPass and bloom stay in place. Balance WaterRipple's swap so
+    // the next frame always starts on the target with scene depth.
+    this.outputPass.needsSwap = ripple
     this.instance.render()
   }
 
@@ -149,6 +165,7 @@ export default class PostProcessing {
   }
 
   releaseBuffers() {
+    this.outputPass.motion.reset()
     if (this.water) {
       for (const target of this.water.targets) target.dispose()
       this.water.simulation.dispose()

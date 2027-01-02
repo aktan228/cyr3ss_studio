@@ -83,6 +83,9 @@ export default class PlanetCore {
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         for (const material of materials) {
           if (mesh.name === 'Imported_Planet') {
+            // Cloned by both the lifting plates and the exposed outer shards.
+            // Keep the sign of the glTF tangent-space Y component.
+            material.normalScale.multiplyScalar(Config.optics.bumpIntensity)
             material.emissive.set(Config.colors.cyr3sBlue)
             // Keep the baked crack brightness, replacing its purple hue with brand blue.
             material.onBeforeCompile = shader => {

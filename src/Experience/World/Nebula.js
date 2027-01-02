@@ -37,6 +37,7 @@ export default class Nebula {
       uReveal: { value: 0 },
       uTime: { value: 0 },
       uMotion: { value: 0 },
+      uAtmosphereBlur: { value: 0 },
       uPixelRatio: { value: this.experience.sizes.pixelRatio },
       uPhoto: { value: null },
       uNoise: { value: createNoiseTexture() },

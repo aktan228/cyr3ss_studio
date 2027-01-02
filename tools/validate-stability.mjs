@@ -38,8 +38,15 @@ const fx = Object.assign(Object.create(PostProcessing.prototype), {
     world: { instagram: {}, planetCore: { setQuality() {} } }
   },
   sizes: { width: 800, height: 600, scaledRatio() { return this.renderScale }, pixelRatio: 1 },
-  renderer: { setPixelRatio() {} }, instance: { setPixelRatio() {} },
-  bloomPass: { setSize() {} }
+  renderer: {
+    domElement: { width: 800, height: 600 },
+    setPixelRatio(ratio) {
+      this.domElement.width = Math.floor(800 * ratio)
+      this.domElement.height = Math.floor(600 * ratio)
+    }
+  },
+  instance: { setSize(width, height) { this.pixels = [width, height] } },
+  bloomPass: { resolution: new THREE.Vector2(), setSize() {} }
 })
 fx.resetSamples()
 function sample(windows, stalls) {
@@ -68,6 +75,7 @@ fx.adaptQuality()
 assert.equal(fx.level, 1)
 sample(2, 15)
 assert.equal(fx.sizes.pixelRatio, .8)
+assert.deepEqual(fx.instance.pixels, [640,480])
 sample(5, 0)
 assert.equal(fx.level, 2)
 sample(1, 0)
@@ -77,6 +85,10 @@ assert.equal(fx.recoveryWindows, 12)
 sample(24, 0)
 assert.equal(fx.level, 0)
 assert.equal(fx.bloomScale, 1)
+fx.renderer.domElement = { width: 624, height: 1350 }
+Object.assign(fx.sizes, { width: 390, height: 844, pixelRatio: 1.6 })
+fx.resize()
+assert.deepEqual(fx.instance.pixels, [624,1350], 'Match the actual drawing buffer at fractional DPR')
 
 // The intro may release its own materials, never the buffers used by HOME.
 const home = Object.assign(Object.create(AsteroidFlybys.prototype), {

@@ -43,6 +43,7 @@ export default class Experience {
     // targets and a fresh clock, preserving the navigation pose.
     this.events = new AbortController()
     const options = { signal: this.events.signal }
+    document.addEventListener('visibilitychange', () => this.postProcessing.outputPass.motion.reset(), options)
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault()
       this.time.suspend(true)

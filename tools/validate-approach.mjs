@@ -14,6 +14,7 @@ function setup(aspect) {
   globalThis.matchMedia=()=>({matches:false})
   const camera=Object.assign(Object.create(Camera.prototype),{
     instance:new THREE.PerspectiveCamera(45,aspect,.1,600),focus:new THREE.Vector3(),
+    axis:new THREE.Vector3(),rotation:new THREE.Quaternion(),
     distance:8.5,targetDistance:8.5,angularVelocity:{x:0,y:0},friction:.94,isDragging:false,
     homeQuaternion:new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12,2.15,0,'YXZ')),
   })
